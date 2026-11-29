@@ -1,0 +1,69 @@
+using UnityEngine;
+
+namespace NightShift
+{
+    /// <summary>Third-person chase camera: spring-damped follow with look-ahead, speed FOV, drift roll, wall avoidance,
+    /// a lower bumper-cam option (V) and a cinematic orbit for the title screen.</summary>
+    public class ChaseCam : MonoBehaviour
+    {
+        public static ChaseCam I;
+        public Transform target; public CabController car; Camera cam;
+        Vector3 pos, vel; Vector3 look; float fov = 62, rollZ; public int view; // 0 chase, 1 far, 2 bumper
+        public bool orbit; float orbitT; public Vector3 orbitCenter;
+
+        public static ChaseCam Create(Camera c) { var cc = c.gameObject.AddComponent<ChaseCam>(); cc.cam = c; I = cc; return cc; }
+        public void Snap() { if (target == null) return; Compute(out var p, out var l); pos = p; look = l; vel = Vector3.zero; transform.position = p; transform.LookAt(l); }
+
+        void Compute(out Vector3 p, out Vector3 l)
+        {
+            var t = target.position; var f = target.forward; f.y = 0; f.Normalize();
+            var v = car != null ? car.rb.linearVelocity : Vector3.zero; var vflat = new Vector3(v.x, 0, v.z);
+            bool fly = car != null && car.flying;
+            float dist = view == 1 ? 11 : view == 2 ? 0 : (fly ? 9.5f : 6.8f), height = view == 1 ? 4.2f : view == 2 ? 1.05f : (fly ? 3.4f : 2.35f);
+            if (view == 2) { p = target.TransformPoint(new Vector3(0, 1.05f, 2.9f)); l = p + f * 20; return; }
+            var back = Vector3.Lerp(f, vflat.sqrMagnitude > 4 ? vflat.normalized : f, .35f).normalized;
+            p = t - back * dist + Vector3.up * height + Vector3.up * Mathf.Clamp(-v.y * .15f, -1.5f, 1.5f);
+            l = t + f * (4 + Mathf.Min(vflat.magnitude * .12f, 6)) + Vector3.up * (fly ? 1.4f : 1.15f);
+        }
+
+        void LateUpdate()
+        {
+            float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            if (orbit)
+            {
+                orbitT += dt * .035f;
+                var p = orbitCenter + new Vector3(Mathf.Cos(orbitT) * 34, 9 + Mathf.Sin(orbitT * .7f) * 3, Mathf.Sin(orbitT) * 34);
+                transform.position = p; transform.LookAt(orbitCenter + Vector3.up * 7); cam.fieldOfView = 55; return;
+            }
+            if (target == null) return;
+            Compute(out var want, out var wantLook);
+            // keep the camera out of walls
+            var from = target.position + Vector3.up * 1.6f; var dir = want - from; float d = dir.magnitude;
+            if (view != 2 && Physics.SphereCast(from, .35f, dir / Mathf.Max(d, .001f), out var hit, d, 1 << 10, QueryTriggerInteraction.Ignore)) want = from + dir.normalized * Mathf.Max(hit.distance - .2f, 1.2f);
+            pos = view == 2 ? want : Vector3.SmoothDamp(pos, want, ref vel, .12f, Mathf.Infinity, dt);
+            look = Vector3.Lerp(look, wantLook, 1 - Mathf.Exp(-dt * 12));
+            transform.position = pos + CamShake.Offset;
+            transform.rotation = Quaternion.LookRotation(look - pos, Vector3.up);
+            float speed = car != null ? car.Speed : 0;
+            float wantFov = 62 + Mathf.Clamp01((speed - 10) / 40) * 12 + (car != null && car.boosting ? 8 : 0);
+            fov = Mathf.Lerp(fov, wantFov, 1 - Mathf.Exp(-dt * 4)); cam.fieldOfView = fov;
+            float wantRoll = car != null ? -car.steerIn * Mathf.Clamp01(speed / 30) * (car.flying ? 6 : 2.5f) : 0;
+            rollZ = Mathf.Lerp(rollZ, wantRoll, 1 - Mathf.Exp(-dt * 3));
+            transform.rotation *= Quaternion.Euler(0, 0, rollZ);
+        }
+    }
+
+    public static class CamShake
+    {
+        static float amp; static float t;
+        public static void Kick(float a) { amp = Mathf.Max(amp, a * .35f); }
+        public static Vector3 Offset
+        {
+            get
+            {
+                t += Time.unscaledDeltaTime; amp = Mathf.MoveTowards(amp, 0, Time.unscaledDeltaTime * .8f);
+                return new Vector3(Mathf.PerlinNoise(t * 23, 0) - .5f, Mathf.PerlinNoise(0, t * 21) - .5f, 0) * amp;
+            }
+        }
+    }
+}

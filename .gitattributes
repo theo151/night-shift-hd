@@ -1,0 +1,7 @@
+* text=auto
+*.png binary
+*.jpg binary
+*.ttf binary
+*.bytes binary
+*.ps1 text eol=crlf
+*.bat text eol=crlf

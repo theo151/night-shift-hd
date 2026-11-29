@@ -1,0 +1,108 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace NightShift
+{
+    /// <summary>
+    /// People from the block-character kit (chars.nsm, one shared rig, meshes named "kind__part"): walkers circling the
+    /// blocks on the sidewalks, idlers loitering at shopfronts, and passengers waving for a cab. Animation is the rig's
+    /// own clips (Walk, Idle, Talk, Wave, Lean, Shrug, Knock) sampled onto the bone transforms.
+    /// </summary>
+    public class Peds : MonoBehaviour
+    {
+        public static Peds I;
+        public class Ped
+        {
+            public Transform t; public Transform[] bones; public string clip = "Idle"; public float time, rate = 1;
+            public Vector3[] path; public int seg; public float s, speed; public bool walker; public string kind;
+        }
+        readonly List<Ped> peds = new(); Nsm nsm; Rng r; City city;
+        readonly Dictionary<string, GameObject> templates = new(); Transform tplRoot;
+        public static readonly string[] Walkers = { "pedA", "pedB", "pedC", "pedD", "pedE", "pedF" };
+        public static readonly string[] Passengers = { "kiki", "juno", "fence", "vip", "exec", "monk", "android", "guard", "inspector", "moss", "pedA", "pedC", "pedE" };
+        const float Scale = .88f;
+
+        public static Peds Create(City c, int walkers, int idlers) { var go = new GameObject("Peds"); I = go.AddComponent<Peds>(); I.Build(c, walkers, idlers); return I; }
+
+        GameObject Template(string kind)
+        {
+            if (templates.TryGetValue(kind, out var t)) return t;
+            if (tplRoot == null) { var g = new GameObject("[ped templates]"); g.SetActive(false); g.transform.SetParent(transform); tplRoot = g.transform; }
+            t = nsm.Spawn("Puppets", tplRoot); t.name = kind;
+            var prefix = kind + "__";
+            foreach (var mf in t.GetComponentsInChildren<MeshFilter>(true)) if (!mf.name.StartsWith(prefix)) DestroyImmediate(mf.gameObject);
+            templates[kind] = t; return t;
+        }
+
+        public Ped Spawn(string kind, Vector3 pos, Quaternion rot)
+        {
+            var go = Instantiate(Template(kind), transform); go.name = kind; go.SetActive(true);
+            go.transform.SetPositionAndRotation(pos, rot); go.transform.localScale = Vector3.one * Scale;
+            var map = new Dictionary<string, Transform>(); foreach (var tr in go.GetComponentsInChildren<Transform>(true)) map[tr.name] = tr;
+            var clip = nsm.clips["Idle"]; var bones = new Transform[clip.bones.Length];
+            for (int i = 0; i < bones.Length; i++) map.TryGetValue(clip.bones[i], out bones[i]);
+            var p = new Ped { t = go.transform, bones = bones, kind = kind, time = r.Range(0f, 5f) };
+            peds.Add(p); return p;
+        }
+        public void Remove(Ped p) { peds.Remove(p); if (p.t != null) Destroy(p.t.gameObject); }
+
+        void Build(City c, int walkers, int idlers)
+        {
+            city = c; r = new Rng(91); nsm = Nsm.Get("chars");
+            for (int k = 0; k < walkers; k++)
+            {
+                int bi = r.Range(0, c.nx), bj = r.Range(0, c.nz);
+                float o = City.Road + City.Walk * .55f;
+                float x0 = bi * City.P + o, x1 = (bi + 1) * City.P - o, z0 = bj * City.P + o, z1 = (bj + 1) * City.P - o;
+                var path = new[] { new Vector3(x0, City.Kerb, z0), new Vector3(x1, City.Kerb, z0), new Vector3(x1, City.Kerb, z1), new Vector3(x0, City.Kerb, z1) };
+                if (r.Chance(.5f)) System.Array.Reverse(path);
+                int seg = r.Range(0, 4); float s = r.Range(0f, 1f);
+                var a = path[seg]; var b = path[(seg + 1) % 4];
+                var ped = Spawn(Walkers[r.Range(0, Walkers.Length)], Vector3.Lerp(a, b, s), Quaternion.LookRotation(b - a));
+                ped.walker = true; ped.path = path; ped.seg = seg; ped.s = s * Vector3.Distance(a, b); ped.speed = r.Range(1.1f, 1.6f); ped.clip = "Walk"; ped.rate = ped.speed / 1.35f;
+            }
+            for (int k = 0; k < idlers; k++)
+            {
+                if (c.hailSpots.Count == 0) break;
+                var hp = c.hailSpots[r.Range(0, c.hailSpots.Count)];
+                // step back from the kerb toward the shopfront
+                var toward = NearestFacadeDir(hp);
+                var pos = hp + toward * r.Range(1.6f, 2.6f) + new Vector3(r.Range(-2f, 2f), 0, r.Range(-2f, 2f)) * .3f;
+                var ped = Spawn(Walkers[r.Range(0, Walkers.Length)], pos, Quaternion.LookRotation(-toward + Random.insideUnitSphere * .5f));
+                ped.clip = r.Pick("Idle", "Talk", "Lean", "Shrug", "Idle");
+            }
+        }
+
+        public Vector3 NearestFacadeDir(Vector3 p)
+        {
+            // which way is the nearest building line from a sidewalk point
+            float lx = Mathf.Repeat(p.x, City.P), lz = Mathf.Repeat(p.z, City.P);
+            float dxl = lx, dxr = City.P - lx, dzl = lz, dzr = City.P - lz;
+            float m = Mathf.Min(Mathf.Min(dxl, dxr), Mathf.Min(dzl, dzr));
+            if (m == dxl) return Vector3.right; if (m == dxr) return Vector3.left; if (m == dzl) return Vector3.forward; return Vector3.back;
+        }
+
+        int frame;
+        void Update()
+        {
+            float dt = Time.deltaTime; frame++;
+            var cam = Camera.main; var cp = cam != null ? cam.transform.position : Vector3.zero;
+            for (int i = 0; i < peds.Count; i++)
+            {
+                var p = peds[i]; if (p.t == null) continue;
+                if (p.walker)
+                {
+                    var a = p.path[p.seg]; var b = p.path[(p.seg + 1) % 4]; float len = Vector3.Distance(a, b);
+                    p.s += p.speed * dt;
+                    if (p.s >= len) { p.s -= len; p.seg = (p.seg + 1) % 4; a = p.path[p.seg]; b = p.path[(p.seg + 1) % 4]; len = Vector3.Distance(a, b); }
+                    p.t.position = Vector3.Lerp(a, b, p.s / len);
+                    p.t.rotation = Quaternion.Slerp(p.t.rotation, Quaternion.LookRotation(b - a), dt * 6);
+                }
+                p.time += dt * p.rate;
+                float d2 = (p.t.position - cp).sqrMagnitude;
+                if (d2 > 90 * 90 && (frame + i) % 6 != 0) continue;
+                if (nsm.clips.TryGetValue(p.clip, out var clip)) Nsm.Sample(clip, p.bones, p.time);
+            }
+        }
+    }
+}

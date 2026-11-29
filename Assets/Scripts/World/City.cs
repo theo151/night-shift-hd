@@ -1,0 +1,529 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+
+namespace NightShift
+{
+    /// <summary>
+    /// Lantern Row, built at start-up from the Blender module kit: a grid of streets (left-hand traffic, wet asphalt,
+    /// raised paved sidewalks, kerbs, painted lines and zebra crossings), blocks lined with buildings assembled from
+    /// facade modules (shops on the ground floor, four facade styles above, balconies, AC units, fire escapes, rooftop
+    /// tanks and condensers), neon blade signs and shop signs with coloured spill lights, sodium street lamps,
+    /// overhead cables strung with paper lanterns, steam vents, wall screens and holographic ads.
+    /// Each building is one merged mesh; colliders are boxes.
+    /// </summary>
+    public class City : MonoBehaviour
+    {
+        public static City I;
+        public const float P = 78f, Road = 5.5f, Walk = 3.5f, Kerb = .16f;   // grid pitch, half road width, sidewalk width, kerb height
+        public int nx = 5, nz = 5;
+        const int MaxSpill = 380;
+        public float SizeX => nx * P; public float SizeZ => nz * P;
+        public readonly List<Bounds> buildings = new();
+        public readonly List<Vector3> hailSpots = new();
+        public readonly List<(Vector3 pos, Vector3 fwd)> parkSpots = new();
+        Nsm bld, kit; Rng r;
+        Transform root;
+        static Material M(string n) => Mats.City(n);
+
+        // sign atlas slots
+        public class Slot { public Rect uv; public Color col; public float aspect; public int frames; public float fw; }
+        public readonly Dictionary<string, List<Slot>> slots = new();
+
+        public static City Create(int seed)
+        {
+            var go = new GameObject("City"); I = go.AddComponent<City>(); I.Build(seed); return I;
+        }
+
+        void LoadSlots()
+        {
+            var ta = Resources.Load<TextAsset>("Data/signs");
+            var j = Json.Parse(ta.text) as Dictionary<string, object>;
+            foreach (var kv in j)
+            {
+                var l = new List<Slot>();
+                foreach (var o in (List<object>)kv.Value)
+                {
+                    var uv = Json.Fa(o, "uv"); var c = Json.Fa(o, "col");
+                    l.Add(new Slot { uv = Rect.MinMaxRect(uv[0], uv[1], uv[2], uv[3]), col = new Color(c[0], c[1], c[2]), aspect = Json.F(o, "aspect", 1), frames = Json.I(o, "frames", 1), fw = Json.F(o, "fw") });
+                }
+                slots[kv.Key] = l;
+            }
+        }
+
+        void Build(int seed)
+        {
+            r = new Rng(seed); root = transform;
+            bld = Nsm.Get("buildings"); kit = Nsm.Get("props");
+            LoadSlots();
+            BuildGround();
+            BuildStreetLife();      // lamps, kerbside props and their lights first: they get the light budget before signs
+            BuildCables();
+            for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++) BuildBlock(i, j);
+            BuildOuter();
+            signs.Bake("Signs", root, false);
+            frames.Bake("SignFrames", root);
+            Debug.Log($"[NightShift] city: {buildings.Count} buildings, {lightCount} lights");
+        }
+
+        // ------------------------------------------------------------------ ground
+        void BuildGround()
+        {
+            var mb = new MeshBuilder(); float m = 260;
+            mb.QuadW(M("Asphalt"), new Vector3(-m, 0, -m), new Vector3(SizeX + m, 0, -m), new Vector3(SizeX + m, 0, SizeZ + m), new Vector3(-m, 0, SizeZ + m), -m, -m);
+            // sidewalk slabs around each block, with kerb faces
+            var paint = new MeshBuilder();
+            for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++)
+            {
+                float x0 = i * P + Road, x1 = (i + 1) * P - Road, z0 = j * P + Road, z1 = (j + 1) * P - Road;
+                mb.QuadW(M("Paving"), new Vector3(x0, Kerb, z0), new Vector3(x1, Kerb, z0), new Vector3(x1, Kerb, z1), new Vector3(x0, Kerb, z1), x0, z0);
+                mb.Box(M("Kerb"), new Vector3(x0, 0, z0), new Vector3(x1, Kerb, z1), 8 | 4);
+            }
+            // lane paint: centre double line, dashed lane edges, zebra crossings at every junction
+            var white = M("PaintWhite"); var yellow = M("PaintYellow"); const float y = .012f;
+            for (int i = 0; i <= nx; i++) for (int j = 0; j < nz; j++) StreetPaint(paint, white, yellow, new Vector3(i * P, y, j * P), Vector3.forward, y);
+            for (int j = 0; j <= nz; j++) for (int i = 0; i < nx; i++) StreetPaint(paint, white, yellow, new Vector3(i * P, y, j * P), Vector3.right, y);
+            var g = mb.Bake("Ground", root); g.layer = 10; AddBox(g, new Vector3(SizeX / 2, -.5f, SizeZ / 2), new Vector3(SizeX + 2 * m, 1, SizeZ + 2 * m));
+            for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++)
+            {
+                float x0 = i * P + Road, x1 = (i + 1) * P - Road, z0 = j * P + Road, z1 = (j + 1) * P - Road;
+                AddBox(g, new Vector3((x0 + x1) / 2, Kerb / 2, (z0 + z1) / 2), new Vector3(x1 - x0, Kerb, z1 - z0));
+            }
+            paint.Bake("Paint", root, false);
+        }
+        void StreetPaint(MeshBuilder mb, Material white, Material yellow, Vector3 a, Vector3 dir, float y)
+        {
+            var side = new Vector3(dir.z, 0, -dir.x);
+            float s0 = Road + 4.5f, s1 = P - Road - 4.5f;     // between the crossings
+            for (int k = -1; k <= 1; k += 2) Strip(mb, yellow, a + dir * s0 + side * (.12f * k), a + dir * s1 + side * (.12f * k), .1f);
+            for (float s = s0; s < s1; s += 6) for (int k = -1; k <= 1; k += 2) Strip(mb, white, a + dir * s + side * (Road - .3f) * k, a + dir * Mathf.Min(s + 3, s1) + side * (Road - .3f) * k, .12f);
+            for (int e = 0; e < 2; e++)   // zebra crossing next to each junction
+            {
+                float s = e == 0 ? Road + 1.2f : P - Road - 1.2f;
+                for (float t = -Road + .6f; t < Road - .4f; t += 1.0f) Strip(mb, white, a + dir * (s - 1.3f) + side * t, a + dir * (s + 1.3f) + side * t, .5f);
+            }
+        }
+        static void Strip(MeshBuilder mb, Material m, Vector3 a, Vector3 b, float w)
+        {
+            var d = (b - a).normalized; var s = new Vector3(d.z, 0, -d.x) * (w / 2);
+            mb.Quad(m, a + s, a - s, b - s, b + s, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+        }
+
+        // ------------------------------------------------------------------ blocks and buildings
+        enum Style { Mansion, Old, Office, Hive }
+        static readonly string[] WallFor = { "Wall_tile", "Wall_render", "Wall_concrete", "Wall_brick", "Wall_metal" };
+
+        void BuildBlock(int i, int j)
+        {
+            float x0 = i * P + Road + Walk, x1 = (i + 1) * P - Road - Walk, z0 = j * P + Road + Walk, z1 = (j + 1) * P - Road - Walk;
+            float w = x1 - x0;    // 60
+            float centrality = 1 - Vector2.Distance(new Vector2(i + .5f, j + .5f), new Vector2(nx / 2f, nz / 2f)) / (nx * .7f);
+            // north (+z) and south (-z) rows span the full width and own the corners; east/west rows fill between
+            float dN = r.Pick(16f, 20f), dS = r.Pick(16f, 20f);
+            Row(x0, x1, z1, Vector3.forward, dN, true, true, centrality);
+            Row(x0, x1, z0, Vector3.back, dS, true, true, centrality);
+            float mz0 = z0 + dS, mz1 = z1 - dN;
+            Row(mz0, mz1, x1, Vector3.right, r.Pick(16f, 20f), false, false, centrality);
+            Row(mz0, mz1, x0, Vector3.left, r.Pick(16f, 20f), false, false, centrality);
+            // courtyard filler: low roofs so the block looks solid from the air
+            var mb = new MeshBuilder();
+            mb.Box(M("Wall_concrete"), new Vector3(x0 + 18, 0, mz0), new Vector3(x1 - 18, r.Range(6f, 11f), mz1), 4);
+            mb.Bake("Courtyard", root);
+        }
+
+        /// <summary>A row of lots along one street-facing edge. a..b runs along the edge; `line` is the facade plane coordinate.</summary>
+        void Row(float a, float b, float line, Vector3 outward, float depth, bool cornerA, bool cornerB, float centrality)
+        {
+            float u = a;
+            while (b - u >= 8)
+            {
+                float rest = b - u; float wlot = Mathf.Min(rest, r.Pick(8f, 12f, 12f, 16f, 20f));
+                if (rest - wlot < 8) wlot = rest;
+                wlot = Mathf.Floor(wlot / 4) * 4; if (wlot < 4) break;
+                Lot(u, u + wlot, line, outward, depth, centrality, cornerA && u == a, cornerB && u + wlot >= b - .01f);
+                u += wlot;
+            }
+        }
+
+        int lightCount;
+        static System.Func<float, float, float, Vector3> Frame(Vector3 outward, float line) =>
+            outward.x != 0 ? (c, y, o) => new Vector3(line + outward.x * o, y, c) : (c, y, o) => new Vector3(c, y, line + outward.z * o);
+
+        void Lot(float a, float b, float line, Vector3 outward, float depth, float centrality, bool cornerLo, bool cornerHi)
+        {
+            var W = Frame(outward, line);
+            Quaternion rot = Quaternion.LookRotation(outward, Vector3.up);   // module +Z → outward
+            float lo = a, hi = b; float width = hi - lo; int cols = Mathf.RoundToInt(width / 4);
+
+            var style = (Style)r.Weighted(4, 2.2f, 1.2f + centrality, 2.5f);
+            int floors = style == Style.Office ? r.Range(6, 14) : style == Style.Hive ? r.Range(5, 11) : style == Style.Old ? r.Range(3, 7) : r.Range(4, 10);
+            if (r.Chance(.12f + .2f * Mathf.Max(0, centrality))) floors = r.Range(14, 32);
+            float H = 4.4f + floors * 3.2f;
+            string wallName = style switch
+            {
+                Style.Mansion => r.Chance(.7f) ? "Wall_tile" : "Wall_render",
+                Style.Old => r.Chance(.6f) ? "Wall_brick" : "Wall_render",
+                Style.Office => r.Chance(.5f) ? "Wall_metal" : "Wall_concrete",
+                _ => r.Chance(.55f) ? "Wall_render" : "Wall_concrete",
+            };
+            Color tint = wallName switch
+            {
+                "Wall_tile" => r.Pick(new Color(.95f, .92f, .86f), new Color(.75f, .78f, .8f), new Color(.85f, .72f, .6f), new Color(.6f, .66f, .62f), new Color(.92f, .9f, .9f)),
+                "Wall_render" => r.Pick(new Color(.9f, .85f, .78f), new Color(.75f, .55f, .45f), new Color(.6f, .65f, .7f), new Color(.8f, .78f, .6f), new Color(.55f, .6f, .55f), new Color(.85f, .4f, .3f)),
+                "Wall_brick" => r.Pick(new Color(1, 1, 1), new Color(.8f, .75f, .72f), new Color(.6f, .55f, .55f)),
+                _ => new Color(r.Range(.7f, 1f), r.Range(.7f, 1f), r.Range(.7f, 1f)),
+            };
+            var wallMat = M(wallName);
+            var mb = new MeshBuilder();
+            var C = new Dictionary<string, Material>
+            {
+                ["Wall"] = wallMat, ["Trim"] = M("Trim"), ["Frame"] = M("Frame"), ["Metal"] = M("Metal"), ["Shutter"] = M("Shutter"), ["Fascia"] = M("Fascia"),
+                ["Wood"] = M("Wood"), ["Cloth"] = r.Chance(.5f) ? M("Cloth") : M("ClothBlue"), ["Lamp"] = M("Lamp"), ["Dark"] = M("Dark"), ["Grate"] = M("Metal"), ["Awning"] = M("Cloth")
+            };
+            string[] upper = style switch
+            {
+                Style.Mansion => new[] { "U_door", "U_win1", "U_door", "U_win2" },
+                Style.Old => new[] { "U_brick", "U_brick", "U_win2", "U_vent" },
+                Style.Office => r.Chance(.6f) ? new[] { "U_office" } : new[] { "U_strip" },
+                _ => new[] { "U_win2", "U_vent", "U_win1", "U_plain", "U_win2" },
+            };
+
+            // ---- core box behind the facades (inset 0.3 on every street face)
+            float inLo = cornerLo ? .3f : 0, inHi = cornerHi ? .3f : 0;
+            Vector3 c0 = W(lo + inLo, 0, -.3f), c1 = W(hi - inHi, H, -depth);
+            var bmin = Vector3.Min(c0, c1); var bmax = Vector3.Max(c0, c1);
+            mb.Box(wallMat, bmin, bmax, 4);
+            buildings.Add(new Bounds((bmin + bmax) / 2, bmax - bmin + new Vector3(.6f, 0, .6f)));
+            mb.QuadW(M("Roof"), new Vector3(bmin.x, H + .01f, bmin.z), new Vector3(bmax.x, H + .01f, bmin.z), new Vector3(bmax.x, H + .01f, bmax.z), new Vector3(bmin.x, H + .01f, bmax.z), bmin.x, bmin.z);
+
+            Facade(mb, W, rot, lo, cols, floors, H, style, upper, C, true);
+            // corner buildings: the side street gets a facade too
+            var along = outward.x != 0 ? Vector3.forward : Vector3.right;
+            if (cornerLo || cornerHi)
+            {
+                float sideLen = depth - .3f; int scols = Mathf.FloorToInt(sideLen / 4);
+                foreach (bool isLo in new[] { true, false })
+                {
+                    if (isLo ? !cornerLo : !cornerHi) continue;
+                    var out2 = isLo ? -along : along; float line2 = isLo ? lo : hi;
+                    var W2 = Frame(out2, line2); var rot2 = Quaternion.LookRotation(out2, Vector3.up);
+                    float lineCoord = outward.x != 0 ? line : line;   // facade line along the side street axis
+                    float s0 = (outward.x != 0 ? outward.x : outward.z) > 0 ? line - .3f - scols * 4 : line + .3f;
+                    Facade(mb, W2, rot2, s0, scols, floors, H, style, upper, C, true);
+                }
+            }
+            // rooftop kit
+            int nk = r.Range(1, 4);
+            for (int k = 0; k < nk; k++)
+            {
+                var kp = new Vector3(Mathf.Lerp(bmin.x + 2, bmax.x - 2, r.Value), H, Mathf.Lerp(bmin.z + 2, bmax.z - 2, r.Value));
+                PutKit(mb, r.Pick("Kit_tank", "Kit_hvac", "Kit_hvac", "Kit_antenna"), kp, Quaternion.Euler(0, r.Pick(0f, 90f, 180f, 270f), 0));
+            }
+            var go = mb.Bake(style + "_" + buildings.Count, root);
+            go.layer = 10;
+            var rend = go.GetComponent<MeshRenderer>();
+            if (rend != null) { int ws = Mats.Slot(rend, wallMat.name); if (ws >= 0) Mats.Tint(rend, ws, tint.linear); }
+            AddBox(go, (bmin + bmax) / 2, bmax - bmin + new Vector3(.6f, 0, .6f));
+            if (floors >= 14)
+            {
+                AircraftLight(new Vector3(bmin.x + .5f, H + 1.5f, bmin.z + .5f)); AircraftLight(new Vector3(bmax.x - .5f, H + 1.5f, bmax.z - .5f));
+                if (r.Chance(.6f)) WallScreen(W(Mathf.Lerp(lo, hi, .5f), 0, .35f), rot, H, width);
+            }
+            if (r.Chance(.3f)) hailSpots.Add(W((lo + hi) / 2, Kerb, Walk - .6f));
+        }
+        static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
+
+        /// <summary>Modules for one facade: `cols` 4 m columns starting at coordinate `start` along the street.</summary>
+        void Facade(MeshBuilder mb, System.Func<float, float, float, Vector3> W, Quaternion rot, float start, int cols, int floors, float H, Style style, string[] upper, Dictionary<string, Material> C, bool shops)
+        {
+            if (cols <= 0) return;
+            for (int c = 0; c < cols; c++)
+            {
+                float uc = start + 2 + c * 4;
+                Vector3 basePos = W(uc, 0, 0);
+                string g = shops ? r.Pick("G_shop", "G_shop", "G_halfshutter", "G_shutter", "G_noren", "G_door", "G_wall") : "G_wall";
+                PutModule(mb, g, basePos, rot, C, r.Range(8, 16));
+                if (g == "G_shop" || g == "G_halfshutter" || g == "G_noren") ShopSign(basePos, rot);
+                if (g == "G_shutter" && r.Chance(.5f)) PutKit(mb, "Kit_awning", basePos + Vector3.up * 3.35f, rot, awning: true);
+                string col = upper[r.Range(0, upper.Length)];
+                for (int f = 0; f < floors; f++)
+                {
+                    float y = 4.4f + f * 3.2f; var p = basePos + Vector3.up * y;
+                    string mod = col; if (style == Style.Hive && r.Chance(.35f)) mod = upper[r.Range(0, upper.Length)];
+                    PutModule(mb, mod, p, rot, C, -1);
+                    if (style == Style.Mansion && mod == "U_door") PutKit(mb, r.Chance(.6f) ? "Kit_balconyB" : "Kit_balcony", p, rot);
+                    else if ((mod == "U_win1" || mod == "U_win2" || mod == "U_brick") && r.Chance(style == Style.Hive ? .7f : .35f)) PutKit(mb, "Kit_ac", p + rot * new Vector3(r.Range(-1.2f, 1.2f), .35f, 0), rot);
+                    if (style == Style.Hive && r.Chance(.08f)) PutKit(mb, "Kit_dish", p + rot * new Vector3(r.Range(-1.5f, 1.5f), 2.4f, 0), rot * Quaternion.Euler(0, r.Range(-30f, 30f), 0));
+                    if (style != Style.Office && f > 0 && r.Chance(.05f)) PutKit(mb, "Kit_meter", p + rot * new Vector3(1.7f, .2f, 0), rot);
+                }
+                if (style == Style.Old || style == Style.Mansion)
+                    for (int f = 0; f <= floors; f++) PutModule(mb, "Band", basePos + Vector3.up * (4.4f + f * 3.2f - .02f), rot, C, -1);
+                if (style == Style.Old) PutModule(mb, "Cornice", basePos + Vector3.up * H, rot, C, -1);
+                PutModule(mb, "Parapet", basePos + Vector3.up * (H + (style == Style.Old ? .7f : 0)), rot, C, -1);
+                if (r.Chance(.55f) && c % 2 == 0) BladeSign(basePos + rot * new Vector3(r.Chance(.5f) ? -1.9f : 1.9f, 0, 0), rot, Mathf.Min(floors, 3));
+            }
+            if (style == Style.Old && cols >= 3 && r.Chance(.5f))
+            {
+                float uc = start + 2 + r.Range(1, cols - 1) * 4;
+                for (int f = 0; f < floors - 1; f++) PutKit(mb, "Kit_fire", W(uc, 4.4f + f * 3.2f, 0), rot, mirror: f % 2 == 1);
+            }
+            PutModule(mb, "Pilaster", W(start + .3f, 0, 0), rot, C, -1, H / 3.2f);
+            PutModule(mb, "Pilaster", W(start + cols * 4 - .3f, 0, 0), rot, C, -1, H / 3.2f);
+        }
+
+        void PutModule(MeshBuilder mb, string name, Vector3 pos, Quaternion rot, Dictionary<string, Material> C, int shopTile, float yScale = 1)
+        {
+            var mesh = bld.MeshByName(name, out var mn); if (mesh == null) return;
+            var mats = new Material[mn.Length]; int glassSlot = -1, shopSlot = -1;
+            int tile = r.Range(0, 8); string win = r.Weighted(5f, 2.2f, 3f) switch { 0 => "WinLit", 1 => "WinDim", _ => "WinDark" };
+            for (int k = 0; k < mn.Length; k++)
+            {
+                if (mn[k] == "Glass") { mats[k] = M(win); glassSlot = k; }
+                else if (mn[k] == "ShopGlass") { mats[k] = M("ShopGlass"); shopSlot = k; }
+                else mats[k] = C.TryGetValue(mn[k], out var m) ? m : M("Dark");
+            }
+            int t = tile, st = shopTile >= 0 ? shopTile : r.Range(8, 16);
+            mb.Add(mesh, mats, Matrix4x4.TRS(pos, rot, new Vector3(1, yScale, 1)), (s, uv) =>
+            {
+                if (s == glassSlot) return Atlas(t, uv);
+                if (s == shopSlot) return Atlas(st, uv);
+                return uv;
+            });
+        }
+        static Vector2 Atlas(int tile, Vector2 uv) { int tx = tile % 4, ty = 3 - tile / 4; return new Vector2((tx + Mathf.Clamp01(uv.x) * .96f + .02f) / 4f, (ty + Mathf.Clamp01(uv.y) * .96f + .02f) / 4f); }
+
+        readonly Dictionary<string, List<(Mesh mesh, Material[] mats, Matrix4x4 local)>> kitCache = new();
+        void PutKit(MeshBuilder mb, string root, Vector3 pos, Quaternion rot, bool mirror = false, bool awning = false)
+        {
+            // kit roots are hierarchies: cache every mesh node with its transform relative to the root
+            if (!kitCache.TryGetValue(root, out var parts))
+            {
+                parts = new List<(Mesh, Material[], Matrix4x4)>();
+                var tpl = kit.Spawn(root); var inv = tpl.transform.worldToLocalMatrix;
+                foreach (var mf in tpl.GetComponentsInChildren<MeshFilter>(true)) parts.Add((mf.sharedMesh, mf.GetComponent<MeshRenderer>().sharedMaterials, inv * mf.transform.localToWorldMatrix));
+                Destroy(tpl); kitCache[root] = parts;
+            }
+            var m0 = Matrix4x4.TRS(pos, rot, mirror ? new Vector3(-1, 1, 1) : Vector3.one);
+            foreach (var (mesh, mats0, local) in parts)
+            {
+                var mats = mats0;
+                if (awning) { mats = (Material[])mats0.Clone(); var cl = r.Chance(.5f) ? M("Cloth") : M("ClothBlue"); for (int k = 0; k < mats.Length; k++) if (mats[k] != null && mats[k].name == "AwnTint") mats[k] = cl; }
+                mb.Add(mesh, mats, m0 * local);
+            }
+        }
+
+        // ------------------------------------------------------------------ signs and lights
+        readonly MeshBuilder signs = new();
+        Slot PickSlot(string kind) { var l = slots[kind]; return l[r.Range(0, l.Count)]; }
+        void SignQuad(MeshBuilder mb, Vector3 center, Quaternion rot, float w, float h, Slot s, bool both)
+        {
+            var R = rot * Vector3.right * (w / 2); var U = Vector3.up * (h / 2);
+            Vector2 a = new(s.uv.xMin, s.uv.yMin), b = new(s.uv.xMax, s.uv.yMin), c = new(s.uv.xMax, s.uv.yMax), d = new(s.uv.xMin, s.uv.yMax);
+            if (s.frames > 1) { b.x = c.x = s.uv.xMin + s.fw; }
+            var m = M("Sign");
+            mb.Quad(m, center - R - U, center + R - U, center + R + U, center - R + U, a, b, c, d);
+            if (both) mb.Quad(m, center + R - U, center - R - U, center - R + U, center + R + U, a, b, c, d);
+        }
+        void BladeSign(Vector3 basePos, Quaternion facadeRot, int maxFloors)
+        {
+            var s = PickSlot("v"); float h = r.Range(2.6f, 3.8f); float w = h * s.aspect;
+            float y = r.Range(4.6f, 4.4f + Mathf.Max(1, maxFloors - 1) * 3.2f);
+            var rot = facadeRot * Quaternion.Euler(0, 90, 0);    // perpendicular to the wall
+            var c = basePos + facadeRot * new Vector3(0, 0, .25f + w / 2 + .15f) + Vector3.up * (y + h / 2);
+            SignQuad(signs, c, rot, w, h, s, true);
+            foreach (float yy in new[] { h / 2 - .1f, -h / 2 + .1f })
+            {
+                var wallP = basePos + Vector3.up * (y + h / 2 + yy); var signP = c + Vector3.up * yy - facadeRot * Vector3.forward * (w / 2);
+                frames.Box(M("Metal"), Vector3.Min(wallP, signP) - new Vector3(.025f, .025f, .025f), Vector3.Max(wallP, signP) + new Vector3(.025f, .025f, .025f));
+            }
+            if (r.Chance(.4f)) SpillLight(c + facadeRot * Vector3.forward * .6f, s.col, 16, 1600);
+        }
+        void ShopSign(Vector3 basePos, Quaternion rot)
+        {
+            var s = PickSlot(r.Chance(.8f) ? "h" : "sq"); float w = s.aspect >= 1.5f ? 3.3f : 1.1f; float h = w / s.aspect;
+            var c = basePos + Vector3.up * 3.78f + rot * new Vector3(0, 0, .14f);
+            SignQuad(signs, c, rot, w, Mathf.Min(h, .9f), s, false);
+            if (r.Chance(.2f)) SpillLight(c + rot * Vector3.forward * 1.2f + Vector3.down * 1.4f, s.col, 11, 900);
+        }
+        readonly MeshBuilder frames = new();
+        void WallScreen(Vector3 basePos, Quaternion rot, float H, float width)
+        {
+            var s = PickSlot(r.Chance(.5f) ? "wall" : "bb"); float h = Mathf.Min(H * .45f, 26f); float w = Mathf.Min(h * s.aspect, width - 2);
+            h = w / s.aspect;
+            var c = basePos + Vector3.up * (H * .62f) + rot * new Vector3(0, 0, .1f);
+            var mb = new MeshBuilder(); var m = M("Screen");
+            var R = rot * Vector3.right * (w / 2); var U = Vector3.up * (h / 2);
+            float u1 = s.frames > 1 ? s.uv.xMin + s.fw : s.uv.xMax;
+            mb.Quad(m, c - R - U, c + R - U, c + R + U, c - R + U, new Vector2(s.uv.xMin, s.uv.yMin), new Vector2(u1, s.uv.yMin), new Vector2(u1, s.uv.yMax), new Vector2(s.uv.xMin, s.uv.yMax));
+            var go = mb.Bake("Screen", root, false);
+            if (s.frames > 1) go.AddComponent<ScreenAnim>().Init(s);
+            SpillLight(c + rot * Vector3.forward * .4f, s.col, 45, 14000, rect: true, rot: rot, size: new Vector2(w, h));
+        }
+        void AircraftLight(Vector3 p)
+        {
+            frames.Box(M("Aircraft"), p - Vector3.one * .12f, p + Vector3.one * .12f);
+            frames.Box(M("Metal"), p - new Vector3(.04f, 1.5f, .04f), p + new Vector3(.04f, -.12f, .04f));
+        }
+
+        public Light SpillLight(Vector3 pos, Color col, float range, float lumens, bool rect = false, Quaternion rot = default, Vector2 size = default, bool shadows = false)
+        {
+            if (!rect && lightCount >= MaxSpill) return null;
+            var go = new GameObject("Light"); go.transform.SetParent(root, false); go.transform.position = pos;
+            var l = go.AddComponent<Light>(); go.AddHDLight(rect ? LightType.Rectangle : LightType.Point);
+            l.type = rect ? LightType.Rectangle : LightType.Point;
+            if (rect) { go.transform.rotation = rot; l.areaSize = size; }
+            l.color = new Color(Mathf.Max(col.r, .05f), Mathf.Max(col.g, .05f), Mathf.Max(col.b, .05f));
+            l.lightUnit = LightUnit.Lumen; l.intensity = lumens; l.range = range; l.shadows = shadows ? LightShadows.Soft : LightShadows.None;
+            var hd = go.GetComponent<HDAdditionalLightData>();
+            hd.fadeDistance = rect ? 400 : 140; hd.volumetricFadeDistance = rect ? 200 : 70; hd.volumetricDimmer = rect ? .5f : 1.2f;
+            lightCount++;
+            return l;
+        }
+
+        // ------------------------------------------------------------------ street furniture, lamps, steam
+        public readonly List<Light> lamps = new();
+        void BuildStreetLife()
+        {
+            var furn = new MeshBuilder();
+            for (int i = 0; i <= nx; i++) for (int j = 0; j < nz; j++) StreetSide(furn, new Vector3(i * P, 0, j * P), Vector3.forward, i, j);
+            for (int j = 0; j <= nz; j++) for (int i = 0; i < nx; i++) StreetSide(furn, new Vector3(i * P, 0, j * P), Vector3.right, i, j);
+            furn.Bake("Furniture", root);
+        }
+        void StreetSide(MeshBuilder furn, Vector3 a, Vector3 dir, int i, int j)
+        {
+            var side = new Vector3(dir.z, 0, -dir.x);
+            // lamps: alternate sides every ~26 m, swan neck over the road
+            for (float s = Road + 10; s < P - Road - 6; s += 26)
+            {
+                int k = ((int)(s / 26) + i + j) % 2 == 0 ? 1 : -1;
+                var basep = a + dir * s + side * k * (Road + .55f) + Vector3.up * Kerb;
+                var rot = Quaternion.LookRotation(-side * k, Vector3.up);
+                PutKit(furn, "Prop_lamp", basep, rot);
+                var head = basep + Vector3.up * 8.85f + (-side * k) * 2.45f;
+                var go = new GameObject("Lamp"); go.transform.SetParent(root, false); go.transform.position = head; go.transform.rotation = Quaternion.LookRotation(Vector3.down, -side * k);
+                var l = go.AddComponent<Light>(); go.AddHDLight(LightType.Spot);
+                l.type = LightType.Spot; l.spotAngle = 118; l.innerSpotAngle = 60; l.color = new Color(1f, .62f, .32f); l.lightUnit = LightUnit.Lumen; l.intensity = 5200; l.range = 26;
+                l.shadows = LightShadows.None;
+                var hd = go.GetComponent<HDAdditionalLightData>(); hd.fadeDistance = 180; hd.volumetricFadeDistance = 90; hd.volumetricDimmer = 1.6f; hd.SetShadowResolution(512);
+                lamps.Add(l); lightCount++;
+                var lens = new GameObject("LampGlow"); lens.transform.SetParent(go.transform, false);
+                furn.Box(M("Lamp"), head + new Vector3(-.18f, -.08f, -.18f), head + new Vector3(.18f, -.02f, .18f));
+            }
+            // kerbside clutter: vending machines, bins, cones, barriers, crates, a yatai stall now and then
+            for (int k = -1; k <= 1; k += 2)
+            {
+                for (float s = Road + 8; s < P - Road - 8; s += r.Range(7f, 14f))
+                {
+                    var p = a + dir * s + side * k * (Road + Walk - .5f) + Vector3.up * Kerb;
+                    var face = Quaternion.LookRotation(-side * k, Vector3.up);
+                    float roll = r.Value;
+                    if (roll < .16f) { PutKit(furn, "Prop_vend", p, face); SpillLight(p + face * new Vector3(0, 1.2f, .8f), new Color(.75f, .9f, 1f), 6, 260); }
+                    else if (roll < .3f) PutKit(furn, "Prop_bin", p + side * k * .2f, face);
+                    else if (roll < .36f) PutKit(furn, "Prop_crate", p, Quaternion.Euler(0, r.Range(0f, 360f), 0));
+                    else if (roll < .40f) { PutKit(furn, "Prop_stall", p - side * k * .6f, face); SpillLight(p + Vector3.up * 2.2f - side * k * 1.2f, new Color(1f, .5f, .2f), 9, 900); }
+                    else if (roll < .43f) PutKit(furn, "Prop_cone", p - side * k * 3f, Quaternion.identity);
+                    else if (roll < .48f) parkSpots.Add((a + dir * s + side * k * (Road - 1.2f), dir * (k > 0 ? 1 : -1)));
+                }
+            }
+            // steam from a manhole in the road
+            if (r.Chance(.22f)) Steam.Spawn(a + dir * r.Range(Road + 12, P - Road - 12) + side * r.Range(-2.5f, 2.5f), root);
+        }
+
+        // ------------------------------------------------------------------ overhead cables and lantern strings
+        void BuildCables()
+        {
+            var cb = new MeshBuilder(); var lan = new MeshBuilder();
+            var pts = new List<Vector3>();
+            for (int i = 0; i <= nx; i++) for (int j = 0; j < nz; j++) CableSpan(cb, lan, pts, new Vector3(i * P, 0, j * P), Vector3.forward);
+            for (int j = 0; j <= nz; j++) for (int i = 0; i < nx; i++) CableSpan(cb, lan, pts, new Vector3(i * P, 0, j * P), Vector3.right);
+            cb.Bake("Cables", root, false); lan.Bake("Lanterns", root, false);
+        }
+        void CableSpan(MeshBuilder cb, MeshBuilder lan, List<Vector3> pts, Vector3 a, Vector3 dir)
+        {
+            var side = new Vector3(dir.z, 0, -dir.x);
+            int n = r.Range(2, 6);
+            for (int c = 0; c < n; c++)
+            {
+                float s = r.Range(Road + 6, P - Road - 6); float h = r.Range(7.5f, 13f); float h2 = h + r.Range(-1.5f, 1.5f);
+                var p0 = a + dir * s + side * (Road + Walk + .1f) + Vector3.up * h; var p1 = a + dir * (s + r.Range(-6f, 6f)) - side * (Road + Walk + .1f) + Vector3.up * h2;
+                pts.Clear(); float sag = r.Range(.6f, 1.6f);
+                for (int k = 0; k <= 12; k++) { float t = k / 12f; pts.Add(Vector3.Lerp(p0, p1, t) + Vector3.down * sag * 4 * t * (1 - t)); }
+                cb.Tube(M("Cable"), pts, .018f);
+                if (r.Chance(.55f))   // paper lanterns hanging on this one
+                {
+                    bool red = r.Chance(.75f); var lm = red ? M("Lantern") : M("LanternW");
+                    for (int k = 1; k < 12; k += 1)
+                    {
+                        var q = pts[k] + Vector3.down * .35f;
+                        Lantern(lan, lm, q, .22f, .36f);
+                    }
+                    if (r.Chance(.5f)) SpillLight(pts[6] + Vector3.down * .6f, red ? new Color(1f, .35f, .12f) : new Color(1f, .8f, .55f), 12, 900);
+                }
+            }
+        }
+        static void Lantern(MeshBuilder mb, Material m, Vector3 c, float rad, float h)
+        {
+            const int seg = 8; var ring = new Vector3[seg + 1];
+            float[] prof = { .55f, .9f, 1f, .9f, .55f }; float[] ys = { -1, -.55f, 0, .55f, 1 };
+            for (int y = 0; y < prof.Length - 1; y++)
+                for (int s = 0; s < seg; s++)
+                {
+                    float a0 = s * Mathf.PI * 2 / seg, a1 = (s + 1) * Mathf.PI * 2 / seg;
+                    Vector3 P(float a, int yi) => c + new Vector3(Mathf.Cos(a) * rad * prof[yi], ys[yi] * h / 2, Mathf.Sin(a) * rad * prof[yi]);
+                    mb.Quad(m, P(a1, y), P(a0, y), P(a0, y + 1), P(a1, y + 1), Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+                }
+        }
+
+        // ------------------------------------------------------------------ beyond the map: a dense skyline into the fog
+        void BuildOuter()
+        {
+            var mb = new MeshBuilder(); var win = new MeshBuilder();
+            for (int k = 0; k < 220; k++)
+            {
+                float ang = r.Range(0f, Mathf.PI * 2); float dist = r.Range(360f, 900f);
+                var c = new Vector3(SizeX / 2 + Mathf.Cos(ang) * dist, 0, SizeZ / 2 + Mathf.Sin(ang) * dist);
+                float w = r.Range(18f, 45f), d = r.Range(18f, 45f), h = r.Range(30f, 220f) * (dist > 600 ? 1.3f : 1f);
+                mb.Box(M("Wall_concrete"), c - new Vector3(w / 2, 0, d / 2), c + new Vector3(w / 2, h, d / 2), 4);
+                // lit window bands
+                for (float y = 6; y < h - 4; y += 3.2f)
+                    if (r.Chance(.35f))
+                    {
+                        var m = r.Chance(.7f) ? M("WinLit") : M("WinDim"); float x0 = r.Range(-w / 2, w / 4), x1 = Mathf.Min(w / 2, x0 + r.Range(4f, w));
+                        var f = c + new Vector3(0, 0, -d / 2 - .05f);
+                        win.Quad(m, f + new Vector3(x1, y, 0), f + new Vector3(x0, y, 0), f + new Vector3(x0, y + 1.6f, 0), f + new Vector3(x1, y + 1.6f, 0), new Vector2(.02f, .52f), new Vector2(.23f, .52f), new Vector2(.23f, .73f), new Vector2(.02f, .73f));
+                    }
+                if (h > 120) { AircraftLight(c + Vector3.up * (h + 1.6f)); }
+            }
+            mb.Bake("Skyline", root, false); win.Bake("SkylineWindows", root, false);
+        }
+
+        static void AddBox(GameObject go, Vector3 center, Vector3 size)
+        {
+            var bc = go.AddComponent<BoxCollider>(); bc.center = go.transform.InverseTransformPoint(center); bc.size = size;
+        }
+
+        // ------------------------------------------------------------------ queries used by traffic, peds and fares
+        public Vector3 Node(int i, int j) => new Vector3(i * P, 0, j * P);
+        public bool InBounds(Vector3 p) => p.x > -20 && p.z > -20 && p.x < SizeX + 20 && p.z < SizeZ + 20;
+        public Vector3 RandomStreetPoint(Rng rr, out Vector3 dir)
+        {
+            bool alongZ = rr.Chance(.5f);
+            if (alongZ) { int i = rr.Range(0, nx + 1), j = rr.Range(0, nz); dir = Vector3.forward; return new Vector3(i * P - 1.9f, 0, j * P + rr.Range(Road + 8, P - Road - 8)); }
+            else { int i = rr.Range(0, nx), j = rr.Range(0, nz + 1); dir = Vector3.right; return new Vector3(i * P + rr.Range(Road + 8, P - Road - 8), 0, j * P + 1.9f); }
+        }
+    }
+
+    /// <summary>Steps a frame-animated billboard (frames laid out horizontally in the sign atlas).</summary>
+    public class ScreenAnim : MonoBehaviour
+    {
+        City.Slot s; Renderer rend; MaterialPropertyBlock mpb; float t; static readonly int EmST = Shader.PropertyToID("_EmissiveColorMap_ST");
+        public void Init(City.Slot slot) { s = slot; rend = GetComponent<Renderer>(); mpb = new MaterialPropertyBlock(); t = Random.value * 3; }
+        void Update()
+        {
+            if (rend == null) return; t += Time.deltaTime;
+            int f = (int)(t * 3) % s.frames;
+            rend.GetPropertyBlock(mpb); var st = new Vector4(1, 1, f * s.fw, 0); mpb.SetVector(Mats.BaseMapST, st); mpb.SetVector(EmST, st); rend.SetPropertyBlock(mpb);
+        }
+    }
+}

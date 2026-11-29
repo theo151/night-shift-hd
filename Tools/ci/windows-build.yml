@@ -1,0 +1,80 @@
+# Cloud build -> Windows PC release. Runs on a GitHub-hosted Windows machine (free and unlimited for public repos).
+# Secrets (Settings -> Secrets and variables -> Actions): UNITY_USERNAME, UNITY_PASSWORD (Unity ID, Personal licence,
+# 2-step verification off). Each successful build is published as a GitHub release with NightShift-Windows.zip.
+name: Windows build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Assets/**', 'Packages/**', 'ProjectSettings/**', '.github/workflows/windows-build.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 300
+    env:
+      OUTPUT: Builds/Windows
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: ns-library-win-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}-${{ hashFiles('Assets/Scripts/**', 'Assets/Editor/**', 'Assets/Resources/Models/**') }}
+          restore-keys: |
+            ns-library-win-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}-
+            ns-library-win-
+
+      - uses: buildalon/unity-setup@v3
+        with:
+          unity-version: 6000.3.29f1 (96d2fe17529c)   # must match ProjectSettings/ProjectVersion.txt
+          build-targets: StandaloneWindows64
+
+      - uses: buildalon/activate-unity-license@v3
+        with:
+          license: personal
+          username: ${{ secrets.UNITY_USERNAME }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+
+      - uses: buildalon/unity-action@v4
+        with:
+          build-target: StandaloneWindows64
+          log-name: windows
+          args: -quit -batchmode -nographics -executeMethod NightShift.EditorTools.BuildScript.BuildWindows
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Get-ChildItem $env:OUTPUT -Directory -Filter '*DoNotShip*' | Remove-Item -Recurse -Force
+          Compress-Archive -Path "$env:OUTPUT/*" -DestinationPath NightShift-Windows.zip -CompressionLevel Optimal
+          "{0:N0} MB" -f ((Get-Item NightShift-Windows.zip).Length / 1MB)
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "build-${{ github.run_number }}"
+          $sha = (git rev-parse --short HEAD)
+          gh release create $tag NightShift-Windows.zip --repo "${{ github.repository }}" --title "Night Shift - build ${{ github.run_number }}" --notes "Windows PC build from $sha. Download NightShift-Windows.zip, unzip it anywhere and run NightShift.exe." --latest
+          # keep the three newest builds
+          $old = gh release list --repo "${{ github.repository }}" --limit 50 --json tagName --jq '.[3:][].tagName'
+          foreach ($t in $old) { if ($t) { gh release delete $t --repo "${{ github.repository }}" --yes --cleanup-tag } }
+
+      - name: Keep the Unity log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-logs
+          path: |
+            **/Logs/*.log
+            ${{ runner.temp }}/**/*.log
+          if-no-files-found: ignore

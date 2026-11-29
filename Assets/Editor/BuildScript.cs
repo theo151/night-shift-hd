@@ -1,0 +1,132 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+
+namespace NightShift.EditorTools
+{
+    /// <summary>
+    /// Configures the whole project from code (the repo carries only scripts, art and ProjectVersion.txt): an HDRP asset
+    /// tuned for a rainy neon night (volumetrics, SSR, planar reflections, area lights, 16-bit colour), HDRP global
+    /// settings, the HDRP materials (MatFactory), Windows player settings and the boot scene. Called by the cloud build.
+    /// </summary>
+    public static class BuildScript
+    {
+        public const string Version = "4.0.0";
+        const string RenderDir = "Assets/Settings";
+
+        [MenuItem("Night Shift/Configure Project")]
+        public static void Configure()
+        {
+            Directory.CreateDirectory(RenderDir);
+            var path = RenderDir + "/NightShiftHDRP.asset";
+            var hd = AssetDatabase.LoadAssetAtPath<HDRenderPipelineAsset>(path);
+            if (hd == null) { hd = ScriptableObject.CreateInstance<HDRenderPipelineAsset>(); AssetDatabase.CreateAsset(hd, path); }
+            var s = hd.currentPlatformRenderPipelineSettings;
+            s.supportSSR = true; s.supportSSRTransparent = false; s.supportSSAO = true; s.supportVolumetrics = true; s.supportDecals = true;
+            s.supportMotionVectors = true; s.supportShadowMask = false; s.supportVolumetricClouds = false; s.supportWater = false;
+            s.colorBufferFormat = RenderPipelineSettings.ColorBufferFormat.R16G16B16A16;
+            s.supportedLitShaderMode = RenderPipelineSettings.SupportedLitShaderMode.DeferredOnly;
+            s.lightProbeSystem = RenderPipelineSettings.LightProbeSystem.LegacyLightProbes;
+            s.supportRayTracing = false;
+            var ll = s.lightLoopSettings;
+            ll.planarReflectionAtlasSize = PlanarReflectionAtlasResolution.Resolution4096;
+            ll.maxPunctualLightsOnScreen = 512; ll.maxAreaLightsOnScreen = 64; ll.maxPlanarReflectionOnScreen = 2; ll.maxCubeReflectionOnScreen = 16;
+            ll.reflectionProbeTexCacheSize = ReflectionProbeTextureCacheResolution.Resolution4096x4096;
+            s.lightLoopSettings = ll;
+            hd.currentPlatformRenderPipelineSettings = s;
+            EditorUtility.SetDirty(hd);
+
+            GraphicsSettings.defaultRenderPipeline = hd;
+            for (int i = 0; i < QualitySettings.names.Length; i++) { QualitySettings.SetQualityLevel(i, false); QualitySettings.renderPipeline = hd; }
+            QualitySettings.SetQualityLevel(QualitySettings.names.Length - 1, false);
+            QualitySettings.vSyncCount = 1; QualitySettings.antiAliasing = 0; QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+            QualitySettings.lodBias = 2; QualitySettings.shadowDistance = 150;
+
+            // HDRP global settings (normally created by the HDRP wizard)
+            try
+            {
+                var gsType = typeof(HDRenderPipelineAsset).Assembly.GetType("UnityEngine.Rendering.HighDefinition.HDRenderPipelineGlobalSettings");
+                var ensure = gsType?.GetMethod("Ensure", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
+                var gs = ensure?.Invoke(null, new object[] { true });
+                Debug.Log("[NightShift] HDRP global settings: " + (gs != null ? AssetDatabase.GetAssetPath((UnityEngine.Object)gs) : "none"));
+            }
+            catch (Exception e) { Debug.LogWarning("[NightShift] HDRP global settings: " + e); }
+
+            ConfigurePlayer();
+            MatFactory.BuildAll();
+            ConfigureScene();
+            AssetDatabase.SaveAssets(); AssetDatabase.Refresh();
+            Debug.Log("[NightShift] project configured");
+        }
+
+        static void ConfigurePlayer()
+        {
+            PlayerSettings.companyName = "Night Shift"; PlayerSettings.productName = "Night Shift";
+            PlayerSettings.bundleVersion = Version;
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.defaultIsNativeResolution = true;
+            PlayerSettings.runInBackground = true;
+            PlayerSettings.resizableWindow = true;
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+            PlayerSettings.SetApiCompatibilityLevel(NamedBuildTarget.Standalone, ApiCompatibilityLevel.NET_Standard);
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { UnityEngine.Rendering.GraphicsDeviceType.Direct3D12 });
+            PlayerSettings.gpuSkinning = true;
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.backgroundColor = new Color(.02f, .01f, .04f);
+            var ps = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset").FirstOrDefault();
+            if (ps != null) { var so = new SerializedObject(ps); var p = so.FindProperty("activeInputHandler"); if (p != null) { p.intValue = 0; so.ApplyModifiedPropertiesWithoutUndo(); } }
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/icon.png");
+            if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+            var tm = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+            var layers = tm.FindProperty("layers");
+            if (layers != null && layers.arraySize > 10)
+            {
+                layers.GetArrayElementAtIndex(8).stringValue = "Car"; layers.GetArrayElementAtIndex(9).stringValue = "Traffic"; layers.GetArrayElementAtIndex(10).stringValue = "World";
+                tm.ApplyModifiedPropertiesWithoutUndo();
+            }
+            Physics.gravity = new Vector3(0, -9.81f * 1.6f, 0);
+        }
+
+        static void ConfigureScene()
+        {
+            Directory.CreateDirectory("Assets/Scenes");
+            const string path = "Assets/Scenes/Main.unity";
+            if (!File.Exists(path))
+            {
+                var sc = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                new GameObject("NightShift").AddComponent<Boot>();
+                EditorSceneManager.SaveScene(sc, path);
+            }
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
+        }
+
+        static string Env(string k, string d) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+
+        public static void BuildWindows()
+        {
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64) EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
+            Configure();
+            var outDir = Env("OUTPUT", "Builds/Windows");
+            var opts = new BuildPlayerOptions
+            {
+                scenes = EditorBuildSettings.scenes.Where(x => x.enabled).Select(x => x.path).ToArray(),
+                locationPathName = Path.Combine(outDir, "NightShift.exe"), target = BuildTarget.StandaloneWindows64, targetGroup = BuildTargetGroup.Standalone, options = BuildOptions.None
+            };
+            var report = BuildPipeline.BuildPlayer(opts);
+            Debug.Log($"[NightShift] windows build {report.summary.result} · {report.summary.totalErrors} errors · {report.summary.totalSize / 1048576f:0.0} MB");
+            if (report.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+        }
+
+        public static void Validate() { Configure(); Debug.Log("[NightShift] validate ok"); }
+    }
+}
