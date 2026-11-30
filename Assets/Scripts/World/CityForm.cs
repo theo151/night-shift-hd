@@ -83,6 +83,7 @@ namespace NightShift
             if (vols.Count == 0) { LotFlat(a, b, line, outward, depth, centrality, cornerLo, cornerHi, style, floors, hLo, hHi); return; }
 
             var mb = new MeshBuilder();
+            bool glassTower = form == Form.Podium || (form == Form.Stepped && r.Chance(.4f));
             float Htop = 0; Vector3 tmin = Vector3.zero, tmax = Vector3.zero;
             for (int vi = 0; vi < vols.Count; vi++)
             {
@@ -125,7 +126,8 @@ namespace NightShift
                 else
                 {
                     // upper volumes: front from their own floor up, and both sides where they rise clear of the base
-                    Facade(mb, Wi, rot, v.lo, cols, v.f1, y1, style, upper, C, false, v.f0 + 1);
+                    if (glassTower) Curtain(mb, Wi, rot, v.lo, v.hi, y0, y1, .05f);
+                    else Facade(mb, Wi, rot, v.lo, cols, v.f1, y1, style, upper, C, false, v.f0 + 1);
                     float prevLo = vols[vi - 1].lo, prevHi = vols[vi - 1].hi;
                     foreach (bool isLo in new[] { true, false })
                     {
@@ -134,7 +136,8 @@ namespace NightShift
                         var rot2 = Quaternion.LookRotation(out2, Vector3.up);
                         float sideLen = v.depth - v.inset - .3f; int scols = Mathf.FloorToInt(sideLen / 4); if (scols <= 0) continue;
                         float s0 = (outward.x != 0 ? outward.x : outward.z) > 0 ? line - v.inset - .3f - scols * 4 : line + v.inset + .3f;
-                        Facade(mb, W2, rot2, s0, scols, v.f1, y1, style, upper, C, false, v.f0 + 1);
+                        if (glassTower) Curtain(mb, W2, rot2, s0, s0 + scols * 4, y0, y1, .05f);
+                        else Facade(mb, W2, rot2, s0, scols, v.f1, y1, style, upper, C, false, v.f0 + 1);
                     }
                     // the terrace left on the roof below
                     var prev = vols[vi - 1];
@@ -173,6 +176,95 @@ namespace NightShift
             };
         }
         void AddBoxTo(MeshBuilder mb, Vector3 bmin, Vector3 bmax) => pendingBoxes.Add(new Bounds((bmin + bmax) / 2, bmax - bmin + new Vector3(.6f, 0, .6f)));
+
+        /// <summary>The inside of a block, seen from the air: a jumble of low back-buildings with lit windows and busy roofs,
+        /// laundry and string lights strung between them, instead of one flat slab.</summary>
+        void Courtyard(float x0, float x1, float z0, float z1)
+        {
+            if (x1 - x0 < 6 || z1 - z0 < 6) return;
+            var mb = new MeshBuilder();
+            var cells = new List<(float a, float b, float c, float d)> { (x0, x1, z0, z1) };
+            for (int it = 0; it < 3; it++)
+            {
+                var next = new List<(float, float, float, float)>();
+                foreach (var q in cells)
+                {
+                    float w = q.b - q.a, d = q.d - q.c;
+                    if (Mathf.Max(w, d) < 9) { next.Add(q); continue; }
+                    if (w > d) { float m = Mathf.Lerp(q.a, q.b, r.Range(.35f, .65f)); next.Add((q.a, m - .6f, q.c, q.d)); next.Add((m + .6f, q.b, q.c, q.d)); }
+                    else { float m = Mathf.Lerp(q.c, q.d, r.Range(.35f, .65f)); next.Add((q.a, q.b, q.c, m - .6f)); next.Add((q.a, q.b, m + .6f, q.d)); }
+                }
+                cells = next;
+            }
+            var tops = new List<Vector3>();
+            foreach (var q in cells)
+            {
+                int fl = r.Range(1, 5); float H = 3.2f + fl * 3f; string wn = r.Pick("Wall_render", "Wall_concrete", "Wall_brick", "Wall_tile", "Wall_metal");
+                var lo = new Vector3(q.a, 0, q.c); var hi = new Vector3(q.b, H, q.d);
+                mb.Box(M(wn), lo, hi, 4 | 8);
+                mb.QuadW(M("Roof"), new Vector3(lo.x, H + .01f, lo.z), new Vector3(hi.x, H + .01f, lo.z), new Vector3(hi.x, H + .01f, hi.z), new Vector3(lo.x, H + .01f, hi.z), lo.x, lo.z);
+                // windows on all four faces, many lit (back rooms, kitchens, stairwells)
+                for (int f = 0; f < fl; f++)
+                {
+                    float y = 4.2f + f * 3f;
+                    for (float u = q.a + 1.2f; u < q.b - 1.2f; u += r.Range(2.2f, 3.6f))
+                    {
+                        if (r.Chance(.55f)) Box(mb, M(r.Pick("WinLitWarm", "WinLitWarm", "WinLit", "WinTV", "WinDim")), new Vector3(u, y, q.c - .03f), new Vector3(u + 1f, y + 1.2f, q.c));
+                        if (r.Chance(.55f)) Box(mb, M(r.Pick("WinLitWarm", "WinLit", "WinDim", "WinLitCool")), new Vector3(u, y, q.d), new Vector3(u + 1f, y + 1.2f, q.d + .03f));
+                    }
+                    for (float u = q.c + 1.2f; u < q.d - 1.2f; u += r.Range(2.2f, 3.6f))
+                    {
+                        if (r.Chance(.55f)) Box(mb, M(r.Pick("WinLitWarm", "WinLit", "WinTV", "WinDim")), new Vector3(q.a - .03f, y, u), new Vector3(q.a, y + 1.2f, u + 1f));
+                        if (r.Chance(.55f)) Box(mb, M(r.Pick("WinLitWarm", "WinLit", "WinDim", "WinLitCool")), new Vector3(q.b, y, u), new Vector3(q.b + .03f, y + 1.2f, u + 1f));
+                    }
+                }
+                if (q.b - q.a > 4 && q.d - q.c > 4) RoofDress(mb, lo, hi, H, Style.Old, Quaternion.identity, Vector3.forward);
+                tops.Add(new Vector3((q.a + q.b) / 2, H, (q.c + q.d) / 2));
+                buildings.Add(new Bounds((lo + hi) / 2, hi - lo));
+            }
+            // lines strung roof to roof: laundry by day, lights by night
+            for (int k = 0; k + 1 < tops.Count; k++)
+            {
+                var a = tops[k] + Vector3.up * 2.2f; var b = tops[k + 1] + Vector3.up * 2.2f;
+                if (r.Chance(.5f)) StringLights(mb, new List<Vector3> { a, b }, r.Chance(.6f) ? "LanternW" : "Lantern"); else Laundry(mb, a, b);
+            }
+            var go = mb.Bake("Courtyard", root); go.layer = 10;
+            if (r.Chance(.5f) && tops.Count > 0) { var t = tops[r.Range(0, tops.Count)]; SpillLight(t + Vector3.up * 2.5f, new Color(1f, .6f, .32f), 14, 2400); }
+        }
+
+        /// <summary>Office curtain wall: a mullion grid over dark mirror glass, with lit office floors behind it — ceiling
+        /// light strips, a few dark floors and a cleaner's floor here and there — so towers glow at night instead of going black.</summary>
+        void Curtain(MeshBuilder mb, System.Func<float, float, float, Vector3> W, Quaternion rot, float lo, float hi, float y0, float y1, float o)
+        {
+            var glass = M("Curtain"); var mull = M("Frame"); var span = M("Metal");
+            var office = new[] { M("WinLitCool"), M("WinLit"), M("WinLitCool"), M("WinLitWarm") };
+            float floorH = 3.6f; int floors = Mathf.Max(1, Mathf.FloorToInt((y1 - y0) / floorH));
+            float bay = 1.5f; int bays = Mathf.Max(1, Mathf.RoundToInt((hi - lo) / bay)); bay = (hi - lo) / bays;
+            // winding: the quads must face outward whichever way u runs along this face
+            var t0 = W(0, 0, 0); var nOut = W(0, 0, 1) - t0; var du = W(1, 0, 0) - t0;
+            bool flip = Vector3.Dot(Vector3.Cross(du, Vector3.up), nOut) > 0;   // Quad normal = cross(c-a, b-a) = -cross(du, up)
+            float occupancy = r.Range(.35f, .85f); var floorMat = office[r.Range(0, office.Length)];
+            for (int f = 0; f < floors; f++)
+            {
+                float fy = y0 + f * floorH; bool floorLit = r.Chance(occupancy);
+                // spandrel band (dark metal) and the glass above it
+                Box(mb, span, W(lo, fy, o), W(hi, fy + .9f, o + .02f));
+                int run = 0; bool lit = false;
+                for (int k = 0; k < bays; k++)
+                {
+                    if (run-- <= 0) { lit = floorLit ? r.Chance(.85f) : r.Chance(.08f); run = r.Range(2, 7); }
+                    float u0 = lo + k * bay, u1 = u0 + bay;
+                    var a = W(u0, fy + .9f, o + .01f); var b = W(u1, fy + floorH, o + .01f);
+                    var q0 = W(u0, fy + .9f, o + .01f); var q1 = W(u1, fy + .9f, o + .01f); var q2 = W(u1, fy + floorH, o + .01f); var q3 = W(u0, fy + floorH, o + .01f);
+                    if (flip) { (q0, q1) = (q1, q0); (q2, q3) = (q3, q2); }
+                    if (lit) { int tile = r.Range(0, 8); mb.Quad(floorMat, q0, q1, q2, q3, Atlas(tile, new Vector2(0, 0)), Atlas(tile, new Vector2(1, 0)), Atlas(tile, new Vector2(1, 1)), Atlas(tile, new Vector2(0, 1))); }
+                    else mb.Quad(glass, q0, q1, q2, q3, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+                }
+                // ceiling light line seen through the glass on lit floors
+                if (floorLit) Box(mb, M("LampCool"), W(lo + .1f, fy + floorH - .14f, o + .03f), W(hi - .1f, fy + floorH - .08f, o + .04f));
+            }
+            for (int k = 0; k <= bays; k++) { float u = lo + k * bay; Box(mb, mull, W(u - .04f, y0, o), W(u + .04f, y0 + floors * floorH, o + .12f)); }
+        }
 
         /// <summary>Open walkways along the street face, one per floor, with railings, ceiling lamps and a stair tower.</summary>
         void Gallery(MeshBuilder mb, System.Func<float, float, float, Vector3> W, float lo, float hi, int f0, int f1, float deep, Dictionary<string, Material> C)

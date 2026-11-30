@@ -88,6 +88,7 @@ namespace NightShift
             var order = new List<Vector2Int>(); for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++) order.Add(new Vector2Int(i, j));
             for (int k = order.Count - 1; k > 0; k--) { int q = r.Range(0, k + 1); (order[k], order[q]) = (order[q], order[k]); }
             foreach (var bl in order) BuildBlock(bl.x, bl.y);
+            BuildRail();
             BuildOuter();
             signs.Bake("Signs", root, false);
             frames.Bake("SignFrames", root);
@@ -205,10 +206,7 @@ namespace NightShift
             float mz0 = z0 + dS, mz1 = z1 - dN;
             Row(mz0, mz1, x1, Vector3.right, r.Pick(16f, 20f), false, false, centrality);
             Row(mz0, mz1, x0, Vector3.left, r.Pick(16f, 20f), false, false, centrality);
-            // courtyard filler: low roofs so the block looks solid from the air
-            var mb = new MeshBuilder();
-            mb.Box(M("Wall_concrete"), new Vector3(x0 + 18, 0, mz0), new Vector3(x1 - 18, r.Range(6f, 11f), mz1), 4);
-            mb.Bake("Courtyard", root);
+            Courtyard(x0 + 18, x1 - 18, mz0, mz1);
         }
 
         /// <summary>A row of lots along one street-facing edge. a..b runs along the edge; `line` is the facade plane coordinate.</summary>
@@ -277,7 +275,9 @@ namespace NightShift
             buildings.Add(new Bounds((bmin + bmax) / 2, bmax - bmin + new Vector3(.6f, 0, .6f)));
             mb.QuadW(M("Roof"), new Vector3(bmin.x, H + .01f, bmin.z), new Vector3(bmax.x, H + .01f, bmin.z), new Vector3(bmax.x, H + .01f, bmax.z), new Vector3(bmin.x, H + .01f, bmax.z), bmin.x, bmin.z);
 
-            Facade(mb, W, rot, lo, cols, floors, H, style, upper, C, true);
+            bool glass = style == Style.Office && floors >= 9 && r.Chance(.65f);
+            if (glass) { Facade(mb, W, rot, lo, cols, 0, 4.4f, style, upper, C, true); Curtain(mb, W, rot, lo, hi, 4.4f, H, .05f); }
+            else Facade(mb, W, rot, lo, cols, floors, H, style, upper, C, true);
             // corner buildings: the side street gets a facade too
             var along = outward.x != 0 ? Vector3.forward : Vector3.right;
             if (cornerLo || cornerHi)
@@ -372,7 +372,7 @@ namespace NightShift
                 PutModule(mb, "Parapet", basePos + Vector3.up * (H + (style == Style.Old ? .7f : 0)), rot, C, -1);
                 if (!ground) continue;
                 // shopfront uplights grazing the facade: warm sodium mostly, the district's neon colour sometimes
-                if (r.Chance(.28f)) WallWash(basePos + rot * new Vector3(0, 4.0f, .9f), rot * new Vector3(0, 1f, -.32f), r.Chance(.7f) ? new Color(1f, .62f, .34f) : Neon[r.Range(0, Neon.Length)], Mathf.Min(H, 22), 5200, 100);
+                if (r.Chance(.28f)) WallWash(basePos + rot * new Vector3(0, 4.0f, .9f), rot * new Vector3(0, 1f, -.32f), r.Chance(.7f) ? new Color(1f, .62f, .34f) : Neon[r.Range(0, Neon.Length)], Mathf.Min(H, 22), 3800, 100);
                 // signs everywhere: blade signs at varied heights, lightboxes stacked up the lower floors
                 if (r.Chance(.95f * Mathf.Min(1, Th.signs))) BladeSign(basePos + rot * new Vector3(r.Chance(.5f) ? -1.9f : 1.9f, 0, 0), rot, Mathf.Min(floors, 5));
                 if (r.Chance(.6f * Th.signs)) BladeSign(basePos + rot * new Vector3(r.Chance(.5f) ? -1.9f : 1.9f, 0, 0), rot, Mathf.Min(floors, 7));

@@ -211,6 +211,8 @@ namespace NightShift.EditorTools
             Plain("PaintWhite", new Color(.55f, .55f, .52f), 0, .55f);
             Plain("PaintYellow", new Color(.6f, .42f, .08f), 0, .55f);
             Plain("Roof", new Color(.12f, .12f, .12f), 0, .35f);
+            Plain("Curtain", new Color(.025f, .035f, .05f), .85f, .92f);     // office curtain-wall glass: dark, mirror-like
+            Plain("TrainBody", new Color(.42f, .44f, .46f), .6f, .55f);
             Glow("Lamp", new Color(1f, .62f, .3f), 900);
             Glow("LampCool", new Color(.8f, .9f, 1f), 700);
             Glow("Lantern", new Color(1f, .32f, .1f), 160, .3f);
