@@ -19,6 +19,16 @@ namespace NightShift
         static readonly Vector3[] WheelPos = { new(-.80f, .36f, 1.51f), new(.80f, .36f, 1.51f), new(-.84f, .36f, -1.43f), new(.84f, .36f, -1.43f) };
         readonly System.Collections.Generic.List<GameObject> covers = new();
         public static Vector3 Wheel(int i) => WheelPos[i];
+        /// <summary>Driver's eye in cab space (right-hand drive), matching the cockpit model.</summary>
+        public static readonly Vector3 Eye = new(.22f, .91f, -.06f);
+        public GameObject cockpit; Renderer[] exterior = new Renderer[0]; bool inside;
+        /// <summary>First-person: show the cockpit and hide the shell (it still casts its shadow).</summary>
+        public void Interior(bool on)
+        {
+            if (on == inside || cockpit == null) return; inside = on;
+            cockpit.SetActive(on);
+            foreach (var r in exterior) if (r != null) r.shadowCastingMode = on ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly : UnityEngine.Rendering.ShadowCastingMode.On;
+        }
 
         public static Cab Create() { var go = new GameObject("Cab"); go.layer = 8; I = go.AddComponent<Cab>(); I.Build(); return I; }
 
@@ -28,6 +38,13 @@ namespace NightShift
             // the player's T-42, from their own model (wheels are part of the body mesh)
             var nsm = Nsm.Get("hy_taxi_hi");
             nsm.Spawn("Body", body);
+            exterior = body.GetComponentsInChildren<Renderer>(true);
+            if (Resources.Load<TextAsset>("Models/cockpit") != null)
+            {
+                cockpit = Nsm.Get("cockpit").Spawn("Cockpit", body);
+                foreach (var r in cockpit.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                cockpit.SetActive(false);
+            }
             for (int i = 0; i < 4; i++)
             {
                 wheelPivot[i] = new GameObject("Wheel" + i).transform; wheelPivot[i].SetParent(body, false); wheelPivot[i].localPosition = WheelPos[i];

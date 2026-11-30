@@ -58,7 +58,8 @@ namespace NightShift
                 var body = hy ? (kei ? kn : sn).Spawn("Body", go.transform) : sn.Spawn("Spinner", go.transform);
                 if (hy && !kei) { int pk = r.Range(0, 3); var hl = pk == 0 ? null : Mats.Model("hy_taxi_lo", pk == 1 ? "HY_taxi_v1" : "HY_taxi_v2"); if (hl != null && hl.name.StartsWith("HY_taxi")) foreach (var mr in body.GetComponentsInChildren<MeshRenderer>()) { var ms = mr.sharedMaterials; for (int q = 0; q < ms.Length; q++) if (ms[q] != null && ms[q].name == "HY_taxi") ms[q] = hl; mr.sharedMaterials = ms; } }
                 if (!hy) Mats.TintNamed(body, "Paint", Paints[r.Range(0, Paints.Length)].linear);
-                foreach (var mr in body.GetComponentsInChildren<MeshRenderer>()) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (hy) { var lod = AddLod(go.transform, body, kei ? "hy_kei_lo" : "hy_taxi_lo", "Body", 0); }
+                foreach (var mr in go.GetComponentsInChildren<MeshRenderer>(true)) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 // thruster pads under the four corners and a light bar so they read as flying from below
                 var mb = new MeshBuilder(); var pad = Mats.City(r.Chance(.6f) ? "LampCool" : "Lantern");
                 float hx = kei ? .7f : .75f, hz = kei ? 1.2f : 1.6f;
@@ -89,17 +90,38 @@ namespace NightShift
             }
         }
 
+        /// <summary>Distance LOD: the light mesh up close, a very light one past ~25 m, using the same livery.</summary>
+        GameObject AddLod(Transform parent, GameObject lo, string loFile, string root, int pick)
+        {
+            if (lo == null || !loFile.EndsWith("_lo")) return null;
+            string vf = loFile.Substring(0, loFile.Length - 3) + "_vlo";
+            if (Resources.Load<TextAsset>("Models/" + vf) == null) return null;
+            var v = Nsm.Get(vf).Spawn(root, parent);
+            if (pick > 0)
+            {
+                var alt = Mats.Model(vf, pick == 1 ? "HY_taxi_v1" : "HY_taxi_v2");
+                if (alt != null && alt.name.StartsWith("HY_taxi"))
+                    foreach (var rr in v.GetComponentsInChildren<Renderer>(true)) { var sm = rr.sharedMaterials; for (int q = 0; q < sm.Length; q++) if (sm[q] != null && sm[q].name == "HY_taxi") sm[q] = alt; rr.sharedMaterials = sm; }
+            }
+            foreach (var t in v.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = parent.gameObject.layer;
+            var lg = parent.gameObject.AddComponent<LODGroup>();
+            lg.SetLODs(new[] { new LOD(.05f, lo.GetComponentsInChildren<Renderer>(true)), new LOD(.003f, v.GetComponentsInChildren<Renderer>(true)) });
+            lg.RecalculateBounds();
+            return v;
+        }
+
         void Spawn(Kind k)
         {
             var root = new GameObject(k.root); root.transform.SetParent(transform, false); root.layer = 9;
             var model = Nsm.Get(k.file).Spawn(k.root, root.transform);
             var paint = Paints[r.Range(0, Paints.Length)].linear;
             Mats.TintNamed(model, "Paint", paint); Mats.TintNamed(model, "KeiWhite", Color.Lerp(paint, new Color(.5f, .48f, .44f), .5f));
+            int pick = 0;
             if (k.file == "cab3" || k.file == "hy_taxi_lo")
             {
                 foreach (var t in model.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("ArchCover_")) t.gameObject.SetActive(false);
                 string bn = k.file == "cab3" ? "T3_Body" : "HY_taxi";
-                var pick = r.Range(0, 3); var alt = pick == 0 ? null : Mats.Model(k.file, pick == 1 ? bn + "_v1" : bn + "_v2");
+                pick = r.Range(0, 3); var alt = pick == 0 ? null : Mats.Model(k.file, pick == 1 ? bn + "_v1" : bn + "_v2");
                 if (alt != null && alt.name.StartsWith(bn))
                     foreach (var rr in model.GetComponentsInChildren<Renderer>(true))
                     {
@@ -108,6 +130,7 @@ namespace NightShift
                         if (ch) rr.sharedMaterials = sm;
                     }
             }
+            AddLod(root.transform, model, k.file, k.root, pick);
             var centres = new[] { new Vector3(-k.track, k.radius, k.wheelZf), new Vector3(k.track, k.radius, k.wheelZf), new Vector3(-k.track, k.radius, k.wheelZr), new Vector3(k.track, k.radius, k.wheelZr) };
             var rb = root.AddComponent<Rigidbody>();
             var h = k.half; float mass = k.root == "Veh_2" ? 2200 : k.root == "Veh_3" ? 800 : 1150;

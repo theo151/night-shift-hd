@@ -96,6 +96,10 @@ namespace NightShift
             Cam(cp + cf * 5.5f + cr * 3.2f + Vector3.up * 1.2f, cp + Vector3.up * .8f, 40); yield return Shot("08_cab");
             Cam(cp - cf * 6.5f - cr * 2.5f + Vector3.up * 1.6f, cp + Vector3.up * .7f, 42); yield return Shot("08b_cab_rear");
             Cam(cp - cf * 7.5f + Vector3.up * 2.2f, cp + Vector3.up * .8f, 40); yield return Shot("08c_cab_behind");
+            // close-ups of the shell, then the cockpit (first-person view)
+            Cam(cp + cf * 2.6f + cr * 2.0f + Vector3.up * .9f, cp + Vector3.up * .55f, 38); yield return Shot("08d_cab_close");
+            if (Cab.I.cockpit != null) { Hud.I.Show(true); ChaseCam.I.enabled = true; ChaseCam.I.view = 3; ChaseCam.I.Snap(); yield return Shot("08e_cockpit", 1.0f); }
+            ChaseCam.I.view = 0;
             Hud.I.Show(true); ChaseCam.I.enabled = true; ChaseCam.I.Snap();
             car.lift = 1; car.ToggleFlight(); car.SetAltitude(36); yield return new WaitForSecondsRealtime(4f);
             car.throttleIn = .6f; car.steerIn = .3f; yield return new WaitForSecondsRealtime(2.5f); car.steerIn = 0;

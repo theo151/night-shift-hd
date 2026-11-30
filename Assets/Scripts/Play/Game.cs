@@ -82,7 +82,7 @@ namespace NightShift
         void Update()
         {
             if ((state == State.Drive || state == State.Paused) && Input.GetKeyDown(KeyCode.Escape) && (Encounters.I == null || Encounters.I.active == null)) { TogglePause(); return; }
-            if (state == State.Drive && Input.GetKeyDown(KeyCode.V)) ChaseCam.I.view = (ChaseCam.I.view + 1) % 3;
+            if (state == State.Drive && Input.GetKeyDown(KeyCode.V)) { int n = Cab.I != null && Cab.I.cockpit != null ? 4 : 3; ChaseCam.I.view = (ChaseCam.I.view + 1) % n; }
         }
     }
 }

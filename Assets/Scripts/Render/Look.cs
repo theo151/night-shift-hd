@@ -37,7 +37,7 @@ namespace NightShift
             hdCam = cgo.AddComponent<HDAdditionalCameraData>();
             hdCam.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
             hdCam.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
-            hdCam.taaSharpenStrength = .55f;
+            hdCam.taaSharpenStrength = .12f;
             hdCam.clearColorMode = HDAdditionalCameraData.ClearColorMode.Sky;
             hdCam.volumeLayerMask = ~0;
             cgo.AddComponent<AudioListener>();
@@ -74,23 +74,23 @@ namespace NightShift
             fog.denoisingMode.Override(FogDenoisingMode.Gaussian);
 
             bloom = Add<Bloom>(profile);
-            bloom.intensity.Override(.32f); bloom.scatter.Override(.72f); bloom.threshold.Override(.95f);
-            bloom.anamorphic.Override(true);
+            bloom.intensity.Override(.2f); bloom.scatter.Override(.65f); bloom.threshold.Override(1.2f);
+            bloom.anamorphic.Override(false);
 
             var tone = Add<Tonemapping>(profile); tone.mode.Override(TonemappingMode.ACES);
 
             color = Add<ColorAdjustments>(profile);
-            color.contrast.Override(18f); color.saturation.Override(4f); color.postExposure.Override(0f);
+            color.contrast.Override(6f); color.saturation.Override(-4f); color.postExposure.Override(0f);
             wb = Add<WhiteBalance>(profile); wb.temperature.Override(9f); wb.tint.Override(2f);
             split = Add<SplitToning>(profile);
-            split.shadows.Override(new Color(.36f, .26f, .62f)); split.highlights.Override(new Color(1f, .64f, .36f)); split.balance.Override(18f);
+            split.shadows.Override(new Color(.36f, .26f, .62f)); split.highlights.Override(new Color(1f, .64f, .36f)); split.balance.Override(18f); split.active = false;
             smh = Add<ShadowsMidtonesHighlights>(profile);
             smh.shadows.Override(new Vector4(.97f, .92f, 1.08f, -.03f));
             smh.highlights.Override(new Vector4(1.06f, 1f, .9f, 0f));
 
-            grain = Add<FilmGrain>(profile); grain.type.Override(FilmGrainLookup.Thin2); grain.intensity.Override(.22f); grain.response.Override(.8f);
+            grain = Add<FilmGrain>(profile); grain.type.Override(FilmGrainLookup.Thin2); grain.intensity.Override(0f); grain.active = false; grain.response.Override(.8f);
             vignette = Add<Vignette>(profile); vignette.intensity.Override(.28f); vignette.smoothness.Override(.5f);
-            ca = Add<ChromaticAberration>(profile); ca.intensity.Override(.07f);
+            ca = Add<ChromaticAberration>(profile); ca.intensity.Override(0f); ca.active = false;
             lens = Add<LensDistortion>(profile); lens.intensity.Override(0f);
             motion = Add<MotionBlur>(profile); motion.intensity.Override(.35f);
             dof = Add<DepthOfField>(profile); dof.focusMode.Override(DepthOfFieldMode.Off);
@@ -101,10 +101,10 @@ namespace NightShift
             ssr.reflectSky.Override(true);
 
             var ao = Add<ScreenSpaceAmbientOcclusion>(profile);
-            ao.intensity.Override(1.4f); ao.radius.Override(1.6f); ao.quality.Override((int)ScalableSettingLevelParameter.Level.High);
+            ao.intensity.Override(.8f); ao.radius.Override(1.2f); ao.quality.Override((int)ScalableSettingLevelParameter.Level.High);
             var cs = Add<ContactShadows>(profile); cs.enable.Override(true); cs.length.Override(.25f);
             var sh = Add<HDShadowSettings>(profile); sh.maxShadowDistance.Override(160f);
-            var il = Add<IndirectLightingController>(profile); il.indirectDiffuseLightingMultiplier.Override(28f); il.reflectionLightingMultiplier.Override(1f);
+            var il = Add<IndirectLightingController>(profile); il.indirectDiffuseLightingMultiplier.Override(16f); il.reflectionLightingMultiplier.Override(1f);
 
             // faint violet moon: the city is lit by its own sodium lamps and shopfronts (the v2.1 palette)
             var mgo = new GameObject("Moon"); mgo.transform.SetParent(transform); mgo.transform.rotation = Quaternion.Euler(38, -35, 0);
@@ -152,14 +152,14 @@ namespace NightShift
         /// <summary>Per-district mood on top of the base night: a little warmer, pinker or more sodium; and dawn.</summary>
         public void Mood(string key)
         {
-            float temp = 9, tint = 2, sat = 4, ev = baseEV, moonLux = 3.2f; Color mid = new(.07f, .03f, .07f), top = new(.008f, .007f, .028f), fogA = new(.85f, .74f, .72f), moonC = new(.6f, .52f, .85f);
+            float temp = 9, tint = 2, sat = -4, ev = baseEV, moonLux = 3.2f; Color mid = new(.07f, .03f, .07f), top = new(.008f, .007f, .028f), fogA = new(.85f, .74f, .72f), moonC = new(.6f, .52f, .85f);
             switch (key)
             {
-                case "stacks": tint = 7; sat = 7; mid = new Color(.09f, .03f, .08f); break;
+                case "stacks": tint = 7; sat = 0; mid = new Color(.09f, .03f, .08f); break;
                 case "orchard": temp = 12; sat = 1; fogA = new Color(.85f, .78f, .68f); break;
                 case "drowned": temp = 16; sat = 2; mid = new Color(.07f, .035f, .03f); fogA = new Color(.9f, .75f, .6f); break;
                 case "spire": temp = 4; tint = 3; mid = new Color(.06f, .03f, .08f); break;
-                case "dawn": temp = 6; tint = 6; sat = 8; ev = baseEV - 1.6f; moonLux = 30; moonC = new Color(1f, .62f, .55f); top = new Color(.12f, .1f, .25f); mid = new Color(.9f, .42f, .38f); fogA = new Color(1f, .8f, .78f); break;
+                case "dawn": temp = 6; tint = 6; sat = 2; ev = baseEV - 1.6f; moonLux = 30; moonC = new Color(1f, .62f, .55f); top = new Color(.12f, .1f, .25f); mid = new Color(.9f, .42f, .38f); fogA = new Color(1f, .8f, .78f); break;
             }
             wb.temperature.Override(temp); wb.tint.Override(tint); color.saturation.Override(sat); exposure.fixedExposure.Override(ev);
             sky.middle.Override(mid); sky.top.Override(top); fog.albedo.Override(fogA); moon.intensity = moonLux; moon.color = moonC;

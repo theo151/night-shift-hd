@@ -23,6 +23,7 @@ namespace NightShift
             bool fly = car != null && car.flying;
             float dist = view == 1 ? 11 : view == 2 ? 0 : (fly ? 9.5f : 6.8f), height = view == 1 ? 4.2f : view == 2 ? 1.05f : (fly ? 3.4f : 2.35f);
             if (view == 2) { p = target.TransformPoint(new Vector3(0, 1.05f, 2.9f)); l = p + f * 20; return; }
+            if (view == 3) { p = target.TransformPoint(Cab.Eye); l = p + target.TransformDirection(new Vector3(0, -.06f, 1)) * 20; return; }
             var back = Vector3.Lerp(f, vflat.sqrMagnitude > 4 ? vflat.normalized : f, .35f).normalized;
             p = t - back * dist + Vector3.up * height + Vector3.up * Mathf.Clamp(-v.y * .15f, -1.5f, 1.5f);
             l = t + f * (4 + Mathf.Min(vflat.magnitude * .12f, 6)) + Vector3.up * (fly ? 1.4f : 1.15f);
@@ -31,6 +32,10 @@ namespace NightShift
         void LateUpdate()
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+            // first person (view 3) and the in-cab encounter shots show the cockpit instead of the shell
+            bool inside = target != null && !orbit && (cine ? (cinePos - target.position).sqrMagnitude < 2.5f : view == 3);
+            if (Cab.I != null) Cab.I.Interior(inside);
+            cam.nearClipPlane = inside ? .04f : .2f;
             if (cine)
             {
                 pos = Vector3.Lerp(pos, cinePos, 1 - Mathf.Exp(-dt * 5)); look = Vector3.Lerp(look, cineLook, 1 - Mathf.Exp(-dt * 5));
@@ -47,15 +52,22 @@ namespace NightShift
             }
             if (target == null) return;
             Compute(out var want, out var wantLook);
+            if (view == 3)
+            {
+                // locked to the cab so the cockpit never swims; a touch of shake, FOV opens with speed
+                pos = want; look = wantLook;
+                transform.SetPositionAndRotation(want + CamShake.Offset * .25f, target.rotation * Quaternion.Euler(4, 0, 0));
+                float sp = car != null ? car.Speed : 0; fov = Mathf.Lerp(fov, 70 + Mathf.Clamp01((sp - 10) / 40) * 8, 1 - Mathf.Exp(-dt * 4)); cam.fieldOfView = fov; return;
+            }
             // keep the camera out of walls
             var from = target.position + Vector3.up * 1.6f; var dir = want - from; float d = dir.magnitude;
-            if (view != 2 && Physics.SphereCast(from, .35f, dir / Mathf.Max(d, .001f), out var hit, d, 1 << 10, QueryTriggerInteraction.Ignore)) want = from + dir.normalized * Mathf.Max(hit.distance - .2f, 1.2f);
-            pos = view == 2 ? want : Vector3.SmoothDamp(pos, want, ref vel, .12f, Mathf.Infinity, dt);
+            if (view < 2 && Physics.SphereCast(from, .35f, dir / Mathf.Max(d, .001f), out var hit, d, 1 << 10, QueryTriggerInteraction.Ignore)) want = from + dir.normalized * Mathf.Max(hit.distance - .2f, 1.2f);
+            pos = view >= 2 ? want : Vector3.SmoothDamp(pos, want, ref vel, .12f, Mathf.Infinity, dt);
             look = Vector3.Lerp(look, wantLook, 1 - Mathf.Exp(-dt * 12));
             transform.position = pos + CamShake.Offset;
             transform.rotation = Quaternion.LookRotation(look - pos, Vector3.up);
             float speed = car != null ? car.Speed : 0;
-            float wantFov = 62 + Mathf.Clamp01((speed - 10) / 40) * 12 + (car != null && car.boosting ? 8 : 0);
+            float wantFov = (view == 3 ? 68 : 62) + Mathf.Clamp01((speed - 10) / 40) * 12 + (car != null && car.boosting ? 8 : 0);
             fov = Mathf.Lerp(fov, wantFov, 1 - Mathf.Exp(-dt * 4)); cam.fieldOfView = fov;
             float wantRoll = car != null ? -car.steerIn * Mathf.Clamp01(speed / 30) * (car.flying ? 6 : 2.5f) : 0;
             rollZ = Mathf.Lerp(rollZ, wantRoll, 1 - Mathf.Exp(-dt * 3));

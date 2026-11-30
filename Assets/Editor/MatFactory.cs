@@ -120,9 +120,9 @@ namespace NightShift.EditorTools
                     // the player's Hunyuan vehicles: their own PBR maps, plus a glow mask from the light strips
                     var t = mi.name.Substring(3);
                     m.SetTexture("_BaseColorMap", Tex("hy_" + t + "_a")); SetBase(m, Color.white);
-                    m.SetTexture("_NormalMap", Tex("hy_" + t + "_n")); m.SetFloat("_NormalScale", 1f); m.SetTexture("_MaskMap", Tex("hy_" + t + "_m"));
-                    m.SetFloat("_MetallicRemapMin", 0); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", .92f);
-                    m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1); m.SetFloat("_CoatMask", .35f);
+                    m.SetTexture("_NormalMap", Tex("hy_" + t + "_n")); m.SetFloat("_NormalScale", .7f); m.SetTexture("_MaskMap", Tex("hy_" + t + "_m"));
+                    m.SetFloat("_MetallicRemapMin", 0); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", .8f);
+                    m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1); m.SetFloat("_CoatMask", .2f);
                     var et = Tex("hy_" + t + "_e"); if (et != null) Emissive(m, Color.white, 60, et);
                 }
                 if ((name == "cab" || name == "cab2") && mi.name == "SignFace") { var st = Tex("cabsign"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.2f, .2f, .2f)); Emissive(m, Color.white, 160, st); } }
@@ -189,16 +189,16 @@ namespace NightShift.EditorTools
         static void CityMats()
         {
             // walls (tinted per building through a property block; base tint here is neutral)
-            Pbr("Wall_tile", "tile", 4, new Color(.9f, .9f, .88f), .6f);
-            Pbr("Wall_render", "render", 4, new Color(.85f, .83f, .8f));
-            Pbr("Wall_concrete", "concrete", 4, new Color(.8f, .8f, .8f), 1.2f);
-            Pbr("Wall_brick", "brick", 4, new Color(1, 1, 1), 1.0f);
-            Pbr("Wall_metal", "metal", 2, new Color(.75f, .78f, .8f), .8f);
-            Pbr("Trim", "concrete", 4, new Color(.62f, .6f, .57f), .8f);
-            Pbr("Shutter", "shutter", 1, new Color(.8f, .8f, .82f), 1.2f);
+            Pbr("Wall_tile", "tile", 4, new Color(.9f, .9f, .88f), .3f, .5f);
+            Pbr("Wall_render", "render", 4, new Color(.85f, .83f, .8f), .35f, .35f);
+            Pbr("Wall_concrete", "concrete", 4, new Color(.8f, .8f, .8f), .4f, .35f);
+            Pbr("Wall_brick", "brick", 4, new Color(1, 1, 1), .5f, .35f);
+            Pbr("Wall_metal", "metal", 2, new Color(.75f, .78f, .8f), .4f, .6f);
+            Pbr("Trim", "concrete", 4, new Color(.62f, .6f, .57f), .35f, .35f);
+            Pbr("Shutter", "shutter", 1, new Color(.8f, .8f, .82f), .6f, .5f);
             Pbr("Wood", "wood", 1, new Color(1, .95f, .9f));
-            Pbr("Asphalt", "asphalt", 6, new Color(1, 1, 1), 1.0f);
-            Pbr("Paving", "paving", 2, new Color(.9f, .9f, .9f), 1.0f, .85f);
+            Pbr("Asphalt", "asphalt", 6, new Color(1, 1, 1), .45f);
+            Pbr("Paving", "paving", 2, new Color(.9f, .9f, .9f), .5f, .7f);
             Pbr("Kerb", "kerb", 1, new Color(.85f, .85f, .85f));
             var gut = Pbr("Gutter", "asphalt", 6, new Color(.45f, .45f, .5f)); gut.SetFloat("_SmoothnessRemapMin", .6f); Done(gut);
             Plain("Frame", new Color(.18f, .19f, .2f), .9f, .6f);

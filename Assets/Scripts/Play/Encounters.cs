@@ -98,8 +98,8 @@ namespace NightShift
             }
             // the shot: from inside the cab, out of the driver's window at whoever's there
             var lead = actors.Count > 0 && actors[0].ped?.t != null ? actors[0].ped.t : null;
-            if (lead != null && !leaving) { ChaseCam.I.cine = true; ChaseCam.I.cinePos = car.TransformPoint(new Vector3(.25f, 1.05f, -.35f)); ChaseCam.I.cineLook = lead.position + Vector3.up * 1.55f; }
-            else if (lead == null && active != null) { ChaseCam.I.cine = true; ChaseCam.I.cinePos = car.TransformPoint(new Vector3(0, 1.1f, .2f)); ChaseCam.I.cineLook = car.TransformPoint(new Vector3(0, 2.5f, 30)); }
+            if (lead != null && !leaving) { ChaseCam.I.cine = true; if (Cab.I != null && Cab.I.cockpit != null) { ChaseCam.I.cinePos = car.TransformPoint(Cab.Eye + new Vector3(-.05f, .02f, -.08f)); ChaseCam.I.cineLook = lead.position + Vector3.up * 1.55f; } else { var mid = Vector3.Lerp(car.position + Vector3.up * .9f, lead.position + Vector3.up * 1.45f, .55f); var side = (lead.position - car.position); side.y = 0; side.Normalize(); ChaseCam.I.cinePos = car.position - car.forward * 3.4f + side * 3.6f + Vector3.up * 1.7f; ChaseCam.I.cineLook = mid; } }
+            else if (lead == null && active != null) { ChaseCam.I.cine = true; ChaseCam.I.cinePos = Cab.I != null && Cab.I.cockpit != null ? car.TransformPoint(Cab.Eye) : car.TransformPoint(new Vector3(1.6f, 2.0f, -6.0f)); ChaseCam.I.cineLook = car.TransformPoint(new Vector3(0, 0, 30)); }
         }
 
         void UpdateActive(float dt)
