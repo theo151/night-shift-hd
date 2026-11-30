@@ -21,3 +21,5 @@ PLAY-LINK.txt
 build-error-log.txt
 NightShift-Windows.zip
 .repo-name
+Captures_verify.ps1
+verify.log

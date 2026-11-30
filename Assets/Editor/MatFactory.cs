@@ -71,6 +71,8 @@ namespace NightShift.EditorTools
                     if (t != null) { m.SetTexture("_BaseColorMap", t); SetBase(m, Color.white); }
                 }
                 if (glass) { HDMaterial.SetSurfaceType(m, true); m.SetFloat("_Smoothness", .96f); m.SetFloat("_Metallic", 0); }
+                if (mi.name == "Paint" || mi.name == "Accent" || mi.name == "Stripe") { m.SetFloat("_CoatMask", 1); m.SetFloat("_Smoothness", .9f); m.SetFloat("_Metallic", .45f); }
+                if (mi.name == "Chrome" || mi.name == "Rim") { m.SetFloat("_Metallic", 1); m.SetFloat("_Smoothness", .93f); }
                 float e = Mathf.Max(mi.emit.r, Mathf.Max(mi.emit.g, mi.emit.b));
                 if (e > 0.001f) Emissive(m, mi.emit, e * EmitNitsPerBlender);
                 if (name == "cab" && mi.name == "SignFace") { var st = Tex("cabsign"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.2f, .2f, .2f)); Emissive(m, Color.white, 160, st); } }
@@ -165,13 +167,32 @@ namespace NightShift.EditorTools
             var screen = Get("City/Screen", lit);
             SetBase(screen, new Color(.05f, .05f, .05f)); screen.SetTexture("_BaseColorMap", st); screen.SetFloat("_Smoothness", .9f);
             Emissive(screen, Color.white, 320, st); Done(screen);
+            // the Bloom: foliage cards (alpha cut, double sided), glowing flowers, stems
+            var leaves = Get("City/Leaves", lit); SetBase(leaves, new Color(.75f, .8f, .7f)); leaves.SetTexture("_BaseColorMap", Tex("leaves"));
+            leaves.SetTexture("_NormalMap", null); leaves.SetTexture("_MaskMap", null); leaves.SetFloat("_Smoothness", .55f); leaves.SetFloat("_Metallic", 0);
+            leaves.SetFloat("_DoubleSidedEnable", 1); leaves.SetFloat("_DoubleSidedNormalMode", 1);
+            HDMaterial.SetAlphaClipping(leaves, true); HDMaterial.SetAlphaCutoff(leaves, .45f); Done(leaves);
+            foreach (var (n, c) in new[] { ("LeafGlowCyan", new Color(.3f, .95f, 1f)), ("LeafGlowPink", new Color(1f, .35f, .8f)) })
+            {
+                var g = Get("City/" + n, lit); SetBase(g, c * .5f); g.SetTexture("_BaseColorMap", Tex("leaves")); g.SetFloat("_Smoothness", .5f);
+                g.SetTexture("_NormalMap", null); g.SetTexture("_MaskMap", null);
+                g.SetFloat("_DoubleSidedEnable", 1); HDMaterial.SetAlphaClipping(g, true); HDMaterial.SetAlphaCutoff(g, .45f);
+                Emissive(g, c, 140, Tex("leaves")); Done(g);
+            }
+            Plain("Vine", new Color(.035f, .05f, .025f), 0, .45f);
+            var umb = Get("City/Umbrella", lit); HDMaterial.SetSurfaceType(umb, true); SetBase(umb, new Color(.6f, .8f, 1f), .35f);
+            umb.SetTexture("_BaseColorMap", null); umb.SetFloat("_Smoothness", .9f); umb.SetFloat("_DoubleSidedEnable", 1); Emissive(umb, new Color(.4f, .8f, 1f), 18); Done(umb);
+            Glow("UmbrellaRim", new Color(.4f, .9f, 1f), 260);
+            Glow("UmbrellaRimPink", new Color(1f, .3f, .7f), 260);
+            Glow("Searchlight", new Color(.9f, .95f, 1f), 1200);
             // fx
-            Fx("Rain", "fx_rain", new Color(.6f, .65f, .75f), 5f, true);
+            Fx("Rain", "fx_rain", new Color(.6f, .65f, .75f), 3.5f, true);
             Fx("Splash", "fx_soft", new Color(.7f, .75f, .85f), 3f, true);
             Fx("Steam", "fx_soft", new Color(.55f, .55f, .6f), 1.5f, false);
             Fx("BeaconFx", "fx_beam", new Color(.15f, .8f, 1f), 30, true);
             Fx("RingFx", "fx_ring", new Color(1f, .75f, .15f), 40, true);
-            Fx("Holo", "signs", new Color(1, 1, 1), 12, true);
+            Fx("Holo", "signs", new Color(1, 1, 1), 14, true);
+            Fx("Spore", "fx_soft", new Color(.5f, 1f, .8f), 25, true);
         }
     }
 }

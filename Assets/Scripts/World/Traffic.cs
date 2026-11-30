@@ -19,7 +19,7 @@ namespace NightShift
         readonly List<Light> pool = new();
         City city; Rng r; Nsm nsm; float poolT;
         const float Lane = 2.0f;
-        static readonly Color[] Paints = { new(.03f, .03f, .035f), new(.6f, .58f, .55f), new(.08f, .12f, .25f), new(.35f, .04f, .04f), new(.12f, .12f, .13f), new(.7f, .45f, .08f), new(.05f, .2f, .18f), new(.85f, .85f, .82f) };
+        static readonly Color[] Paints = { new(.02f, .02f, .025f), new(.45f, .46f, .47f), new(.05f, .08f, .16f), new(.22f, .03f, .05f), new(.09f, .09f, .1f), new(.55f, .36f, .05f), new(.03f, .14f, .14f), new(.7f, .7f, .68f), new(.3f, .04f, .22f) };
 
         public static Traffic Create(City c, int count, int sky) { var go = new GameObject("Traffic"); I = go.AddComponent<Traffic>(); I.Build(c, count, sky); return I; }
 

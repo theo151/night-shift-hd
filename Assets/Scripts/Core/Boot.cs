@@ -19,8 +19,8 @@ namespace NightShift
             var look = Look.Create();
             var game = Game.Create();
             var city = City.Create(20261130);
-            Peds.Create(city, 90, 40);
-            Traffic.Create(city, 42, 22);
+            Peds.Create(city, 230, 120);
+            Traffic.Create(city, 64, 44);
             var cab = Cab.Create(); var car = CabController.Attach(cab); game.car = car;
             var sp = new Vector3(3 * City.P - 1.9f, 0, 2 * City.P + 20); game.spawnPos = sp; game.spawnDir = Vector3.forward;
             car.Place(sp, Vector3.forward); car.control = false;

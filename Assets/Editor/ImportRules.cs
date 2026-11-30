@@ -18,7 +18,7 @@ namespace NightShift.EditorTools
             else { ti.textureType = TextureImporterType.Default; ti.sRGBTexture = true; }
             if (assetPath.Contains("/chars/")) { ti.filterMode = FilterMode.Point; ti.mipmapEnabled = false; ti.textureCompression = TextureImporterCompression.Uncompressed; }
             if (n.StartsWith("fx_") || n == "signs" || n == "interiors" || n == "cabsign") ti.wrapMode = TextureWrapMode.Clamp;
-            if (n.StartsWith("fx_")) ti.alphaIsTransparency = true;
+            if (n.StartsWith("fx_") || n == "leaves") ti.alphaIsTransparency = true;
             if (n == "icon") { ti.mipmapEnabled = false; ti.textureCompression = TextureImporterCompression.Uncompressed; ti.npotScale = TextureImporterNPOTScale.None; }
         }
     }

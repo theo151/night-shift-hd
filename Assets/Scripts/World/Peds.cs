@@ -60,6 +60,7 @@ namespace NightShift
                 var a = path[seg]; var b = path[(seg + 1) % 4];
                 var ped = Spawn(Walkers[r.Range(0, Walkers.Length)], Vector3.Lerp(a, b, s), Quaternion.LookRotation(b - a));
                 ped.walker = true; ped.path = path; ped.seg = seg; ped.s = s * Vector3.Distance(a, b); ped.speed = r.Range(1.1f, 1.6f); ped.clip = "Walk"; ped.rate = ped.speed / 1.35f;
+                if (r.Chance(.45f)) Umbrella(ped.t, r.Chance(.5f));
             }
             for (int k = 0; k < idlers; k++)
             {
@@ -70,7 +71,30 @@ namespace NightShift
                 var pos = hp + toward * r.Range(1.6f, 2.6f) + new Vector3(r.Range(-2f, 2f), 0, r.Range(-2f, 2f)) * .3f;
                 var ped = Spawn(Walkers[r.Range(0, Walkers.Length)], pos, Quaternion.LookRotation(-toward + Random.insideUnitSphere * .5f));
                 ped.clip = r.Pick("Idle", "Talk", "Lean", "Shrug", "Idle");
+                if (r.Chance(.3f)) Umbrella(ped.t, r.Chance(.5f));
             }
+        }
+
+        static Mesh umbMesh, rimMesh;
+        /// <summary>A Blade Runner umbrella: translucent canopy with a glowing neon rim and shaft, held over the head.</summary>
+        void Umbrella(Transform ped, bool pink)
+        {
+            if (umbMesh == null)
+            {
+                var mb = new MeshBuilder(); var rb = new MeshBuilder(); var m = Mats.City("Umbrella"); var rm = Mats.City("UmbrellaRim"); int n = 10; float R = .62f;
+                for (int k = 0; k < n; k++)
+                {
+                    float a0 = k * Mathf.PI * 2 / n, a1 = (k + 1) * Mathf.PI * 2 / n;
+                    var p0 = new Vector3(Mathf.Cos(a0) * R, -.22f, Mathf.Sin(a0) * R); var p1 = new Vector3(Mathf.Cos(a1) * R, -.22f, Mathf.Sin(a1) * R);
+                    mb.Quad(m, p1, p0, Vector3.up * .01f, Vector3.up * .02f, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+                    rb.Tube(rm, new[] { p0, p1 }, .012f, 4);
+                }
+                rb.Tube(rm, new[] { Vector3.zero, Vector3.down * .85f }, .01f, 4);
+                var g1 = mb.Bake("u", null, false); var g2 = rb.Bake("r", null, false); umbMesh = g1.GetComponent<MeshFilter>().sharedMesh; rimMesh = g2.GetComponent<MeshFilter>().sharedMesh; Destroy(g1); Destroy(g2);
+            }
+            var go = new GameObject("Umbrella"); go.transform.SetParent(ped, false); go.transform.localPosition = new Vector3(.12f, 2.25f, .05f); go.transform.localRotation = Quaternion.Euler(r.Range(-8f, 8f), 0, r.Range(-10f, 4f));
+            go.AddComponent<MeshFilter>().sharedMesh = umbMesh; go.AddComponent<MeshRenderer>().sharedMaterial = Mats.City("Umbrella");
+            var rim = new GameObject("Rim"); rim.transform.SetParent(go.transform, false); rim.AddComponent<MeshFilter>().sharedMesh = rimMesh; rim.AddComponent<MeshRenderer>().sharedMaterial = Mats.City(pink ? "UmbrellaRimPink" : "UmbrellaRim");
         }
 
         public Vector3 NearestFacadeDir(Vector3 p)
