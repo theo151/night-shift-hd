@@ -34,6 +34,11 @@ namespace NightShift
                 new() { file = "traffic", root = "Veh_3", half = new(.8f, .72f, 1.52f), wheelZf = .95f, wheelZr = -.95f, track = .65f, radius = .3f },
             };
             if (Resources.Load<TextAsset>("Models/kei") != null) { var k = new Kind { file = "kei", root = "Veh_kei", wheel = "KeiWheel", half = new(.85f, .95f, 1.6f), wheelZf = .75f, wheelZr = -1.35f, track = .72f, radius = .3f }; kinds.Add(k); kinds.Add(k); kinds.Add(k); }
+            // rebuilt fleet (hand-built bodies, baked liveries) replaces the old blockout cars
+            bool kei3 = Resources.Load<TextAsset>("Models/kei3") != null, cab3 = Resources.Load<TextAsset>("Models/cab3") != null;
+            if (kei3 || cab3) kinds.Clear();
+            if (kei3) { var k = new Kind { file = "kei3", root = "Veh_kei", wheel = "KeiWheel", half = new(.75f, .95f, 1.76f), wheelZf = 1.02f, wheelZr = -1.02f, track = .64f, radius = .30f }; kinds.Add(k); kinds.Add(k); kinds.Add(k); }
+            if (cab3) { var k = new Kind { file = "cab3", root = "Cab", wheel = "Wheel", half = new(1.04f, .55f, 2.86f), wheelZf = 1.70f, wheelZr = -1.65f, track = .88f, radius = .40f }; kinds.Add(k); kinds.Add(k); }
             for (int n = 0; n < count; n++) Spawn(kinds[r.Range(0, kinds.Count)]);
             var sn = Nsm.Get("traffic");
             for (int k = 0; k < sky; k++)
@@ -65,6 +70,18 @@ namespace NightShift
             var model = Nsm.Get(k.file).Spawn(k.root, root.transform);
             var paint = Paints[r.Range(0, Paints.Length)].linear;
             Mats.TintNamed(model, "Paint", paint); Mats.TintNamed(model, "KeiWhite", Color.Lerp(paint, new Color(.5f, .48f, .44f), .5f));
+            if (k.file == "cab3")
+            {
+                foreach (var t in model.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("ArchCover_")) t.gameObject.SetActive(false);
+                var pick = r.Range(0, 3); var alt = pick == 0 ? null : Mats.Model("cab3", pick == 1 ? "T3_Body_v1" : "T3_Body_v2");
+                if (alt != null && alt.name.StartsWith("T3_Body"))
+                    foreach (var rr in model.GetComponentsInChildren<Renderer>(true))
+                    {
+                        var sm = rr.sharedMaterials; bool ch = false;
+                        for (int q = 0; q < sm.Length; q++) if (sm[q] != null && sm[q].name == "T3_Body") { sm[q] = alt; ch = true; }
+                        if (ch) rr.sharedMaterials = sm;
+                    }
+            }
             var centres = new[] { new Vector3(-k.track, k.radius, k.wheelZf), new Vector3(k.track, k.radius, k.wheelZf), new Vector3(-k.track, k.radius, k.wheelZr), new Vector3(k.track, k.radius, k.wheelZr) };
             var rb = root.AddComponent<Rigidbody>();
             var h = k.half; float mass = k.root == "Veh_2" ? 2200 : k.root == "Veh_3" ? 800 : 1150;

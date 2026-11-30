@@ -88,8 +88,39 @@ namespace NightShift.EditorTools
                 if (mi.name == "Chrome" || mi.name == "Rim") { m.SetFloat("_Metallic", 1); m.SetFloat("_Smoothness", .93f); }
                 float e = Mathf.Max(mi.emit.r, Mathf.Max(mi.emit.g, mi.emit.b));
                 if (e > 0.001f) Emissive(m, mi.emit, e * EmitNitsPerBlender);
+                if (name == "cab3")
+                {
+                    // T-42 rebuilt: hand-built body with a baked livery atlas (albedo / normal / mask: metal, AO, -, smoothness)
+                    if (mi.name == "T3_Body")
+                    {
+                        m.SetTexture("_BaseColorMap", Tex("t3_body_a")); SetBase(m, Color.white);
+                        m.SetTexture("_NormalMap", Tex("t3_body_n")); m.SetFloat("_NormalScale", 1f);
+                        m.SetTexture("_MaskMap", Tex("t3_body_m"));
+                        m.SetFloat("_MetallicRemapMin", 0); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1);
+                        m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1); m.SetFloat("_CoatMask", 0);
+                    }
+                    if (mi.name == "SignFace") { var st = Tex("t3_sign"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.25f, .25f, .25f)); Emissive(m, Color.white, 140, st); } }
+                    if (mi.name == "Screen") { var st = Tex("t3_screen"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.1f, .1f, .1f)); Emissive(m, Color.white, 55, st); } }
+                }
+                if (name == "kei3")
+                {
+                    if (mi.name == "K3_Body")
+                    {
+                        m.SetTexture("_BaseColorMap", Tex("k3_body_a")); SetBase(m, Color.white);
+                        m.SetTexture("_NormalMap", Tex("k3_body_n")); m.SetFloat("_NormalScale", 1f); m.SetTexture("_MaskMap", Tex("k3_body_m"));
+                        m.SetFloat("_MetallicRemapMin", 0); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1);
+                        m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1); m.SetFloat("_CoatMask", 0);
+                    }
+                    if (mi.name == "Screen") { var st = Tex("kv_screen"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.1f, .1f, .1f)); Emissive(m, Color.white, 50, st); } }
+                }
                 if ((name == "cab" || name == "cab2") && mi.name == "SignFace") { var st = Tex("cabsign"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.2f, .2f, .2f)); Emissive(m, Color.white, 160, st); } }
                 Done(m);
+                if (name == "cab3" && mi.name == "T3_Body")   // rival cab companies: same model, re-baked livery colour
+                    foreach (var v in new[] { "v1", "v2" })
+                    {
+                        var tv = Tex("t3_body_a_" + v); if (tv == null) continue;
+                        var mv = Get(name + "/T3_Body_" + v, lit); mv.CopyPropertiesFromMaterial(m); mv.SetTexture("_BaseColorMap", tv); Done(mv);
+                    }
             }
         }
 

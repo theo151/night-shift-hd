@@ -72,7 +72,9 @@ class NB:
         if vec is not None: s.L.new(vec, n.inputs['Vector'])
         return n.outputs['Fac']
 
-WHITE = (.52, .51, .48); GUN = (.034, .036, .04); DGREY = (.06, .063, .068); YEL = (.80, .38, .008); METAL = (.17, .165, .16)
+WHITE = (.52, .51, .48); GUN = (.034, .036, .04); DGREY = (.06, .063, .068); YEL = (.80, .38, .008)
+VARIANT = os.environ.get("NS_VARIANT", "")
+if VARIANT: YEL = {"v1": (.0, .20, .26), "v2": (.46, .025, .02)}[VARIANT]; METAL = (.17, .165, .16)
 
 def livery_material(name, dark=False):
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nb = NB(nt)
@@ -506,7 +508,8 @@ def uv_and_bake():
         im.filepath_raw = path; im.file_format = 'PNG'; im.save()
     # albedo
     target("t3_body_a", 4096, False); sc.cycles.samples = 16
-    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}); save(imgs["t3_body_a"], os.path.join(BAKE, "t3_body_a.png")); log("bake albedo")
+    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}); save(imgs["t3_body_a"], os.path.join(BAKE, "t3_body_a%s.png" % ("_" + VARIANT if VARIANT else ""))); log("bake albedo")
+    if VARIANT: return None
     target("t3_body_n", 4096, True); sc.cycles.samples = 8
     bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT'); save(imgs["t3_body_n"], os.path.join(BAKE, "t3_body_n.png")); log("bake normal")
     target("t3_body_r", 2048, True); bpy.ops.object.bake(type='ROUGHNESS'); save(imgs["t3_body_r"], os.path.join(BAKE, "t3_body_r.png")); log("bake rough")
@@ -544,7 +547,10 @@ def export():
 # ------------------------------------------------------------------ run
 log("built", len(bpy.context.scene.objects), "objects")
 if STAGE == "bake":
-    uv_and_bake(); export()
+    uv_and_bake()
+    if VARIANT:
+        out(dict(stage="variant", v=VARIANT)); raise SystemExit(0)
+    export()
 cam, extra = studio_white(samples=128 if STAGE == "preview" else 96)
 wh = place_wheels(True)
 for ch in wroot.children: ch.hide_render = True

@@ -17,7 +17,7 @@ namespace NightShift
         public float boost = 1f, lift = 1f; public bool boosting; public float driftCharge;
         public float throttleIn, steerIn, brakeIn; public bool driftIn, boostIn, climbIn, diveIn;
         float altTarget, driftTime; bool wasDrifting;
-        static readonly Vector3[] Thrusters = { new(-.85f, .45f, 1.5f), new(.85f, .45f, 1.5f), new(-.85f, .45f, -1.45f), new(.85f, .45f, -1.45f) };
+        static readonly Vector3[] Thrusters = { new(-.85f, .45f, 1.7f), new(.85f, .45f, 1.7f), new(-.85f, .45f, -1.65f), new(.85f, .45f, -1.65f) };
 
         public static CabController Attach(Cab c)
         {
@@ -25,7 +25,7 @@ namespace NightShift
             Vehicle.SetupBody(rb, 1350, new Vector3(0, .5f, .05f), new Vector3(3000, 3300, 900));
             var cc = c.gameObject.AddComponent<CabController>(); cc.rb = rb; cc.cab = c;
             var centres = new Vector3[4]; for (int i = 0; i < 4; i++) centres[i] = Cab.Wheel(i);
-            cc.veh = new Vehicle(rb, centres, .70f);
+            cc.veh = new Vehicle(rb, centres, .76f); cc.veh.radius = .40f;
             for (int i = 0; i < 4; i++) cc.veh.wheels[i].visual = c.wheelPivot[i];
             return cc;
         }
