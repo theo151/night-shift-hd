@@ -152,7 +152,7 @@ namespace NightShift
         /// <summary>Per-district mood on top of the base night: a little warmer, pinker or more sodium; and dawn.</summary>
         public void Mood(string key)
         {
-            float temp = 9, tint = 2, sat = 4, ev = baseEV, moonLux = 1.4f; Color mid = new(.07f, .03f, .07f), top = new(.008f, .007f, .028f), fogA = new(.85f, .74f, .72f), moonC = new(.6f, .52f, .85f);
+            float temp = 9, tint = 2, sat = 4, ev = baseEV, moonLux = 3.2f; Color mid = new(.07f, .03f, .07f), top = new(.008f, .007f, .028f), fogA = new(.85f, .74f, .72f), moonC = new(.6f, .52f, .85f);
             switch (key)
             {
                 case "stacks": tint = 7; sat = 7; mid = new Color(.09f, .03f, .08f); break;

@@ -673,24 +673,68 @@ namespace NightShift
         }
 
         // ------------------------------------------------------------------ beyond the map: a dense skyline into the fog
+        /// <summary>The city beyond the playable blocks: towers with stepped tops, crowns and window grids on every face,
+        /// clustered into districts, so the horizon reads as more city in every direction instead of fog slabs.</summary>
         void BuildOuter()
         {
             var mb = new MeshBuilder(); var win = new MeshBuilder();
-            for (int k = 0; k < 220; k++)
+            var wins = new[] { M("WinLit"), M("WinLitWarm"), M("WinLitWarm"), M("WinDim"), M("WinLitCool"), M("WinNeon") };
+            var cen = new Vector3(SizeX / 2, 0, SizeZ / 2); float half = Mathf.Max(SizeX, SizeZ) / 2;
+            // clusters of tall towers (downtowns) plus a carpet of mid-rise between them
+            var hubs = new List<Vector3>(); for (int k = 0; k < 7; k++) { float ang = r.Range(0f, Mathf.PI * 2); hubs.Add(cen + new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang)) * r.Range(half + 220, half + 620)); }
+            int n = 0;
+            for (int k = 0; k < 900 && n < 300; k++)
             {
-                float ang = r.Range(0f, Mathf.PI * 2); float dist = r.Range(360f, 900f);
-                var c = new Vector3(SizeX / 2 + Mathf.Cos(ang) * dist, 0, SizeZ / 2 + Mathf.Sin(ang) * dist);
-                float w = r.Range(18f, 45f), d = r.Range(18f, 45f), h = r.Range(30f, 220f) * (dist > 600 ? 1.3f : 1f);
-                mb.Box(M("Wall_concrete"), c - new Vector3(w / 2, 0, d / 2), c + new Vector3(w / 2, h, d / 2), 4);
-                // lit window bands
-                for (float y = 6; y < h - 4; y += 3.2f)
-                    if (r.Chance(.35f))
+                float ang = r.Range(0f, Mathf.PI * 2); float dist = r.Range(half + 110, half + 720);
+                var c = cen + new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang)) * dist;
+                if (c.x > -60 && c.z > -60 && c.x < SizeX + 60 && c.z < SizeZ + 60) continue;
+                float hub = 0; foreach (var h0 in hubs) hub = Mathf.Max(hub, 1 - Vector3.Distance(h0, c) / 220);
+                float w = r.Range(16f, 38f), d = r.Range(16f, 38f);
+                float h = Mathf.Lerp(r.Range(20f, 60f), r.Range(90f, 260f), hub * hub) * r.Range(.8f, 1.2f);
+                n++;
+                float y = 0, ww = w, dd = d; int tiers = h > 110 ? r.Range(2, 4) : 1; var cw = new Vector3[0];
+                for (int t = 0; t < tiers; t++)
+                {
+                    float th = t == tiers - 1 ? h - y : h * r.Range(.35f, .55f) * (t == 0 ? 1 : .6f); if (th < 6) break;
+                    var lo = c - new Vector3(ww / 2, -y, dd / 2); var hi = c + new Vector3(ww / 2, y + th, dd / 2);
+                    mb.Box(M("Dark"), lo, hi, 4);
+                    // window grid: 3.4 m bays, 3.2 m floors; only lit ones become geometry
+                    float lit = r.Range(.12f, .45f); var wm = wins[r.Range(0, wins.Length)]; bool bands = r.Chance(.3f);
+                    for (int face = 0; face < 4; face++)
                     {
-                        var m = r.Chance(.7f) ? M("WinLit") : M("WinDim"); float x0 = r.Range(-w / 2, w / 4), x1 = Mathf.Min(w / 2, x0 + r.Range(4f, w));
-                        var f = c + new Vector3(0, 0, -d / 2 - .05f);
-                        win.Quad(m, f + new Vector3(x1, y, 0), f + new Vector3(x0, y, 0), f + new Vector3(x0, y + 1.6f, 0), f + new Vector3(x1, y + 1.6f, 0), new Vector2(.02f, .52f), new Vector2(.23f, .52f), new Vector2(.23f, .73f), new Vector2(.02f, .73f));
+                        float len = face % 2 == 0 ? ww : dd; int cols = Mathf.Max(1, (int)(len / 3.4f));
+                        Vector3 o, ax, nrm;
+                        switch (face)
+                        {
+                            case 0: o = new Vector3(lo.x, 0, lo.z - .05f); ax = Vector3.right; nrm = Vector3.back; break;
+                            case 1: o = new Vector3(hi.x + .05f, 0, lo.z); ax = Vector3.forward; nrm = Vector3.right; break;
+                            case 2: o = new Vector3(hi.x, 0, hi.z + .05f); ax = Vector3.left; nrm = Vector3.forward; break;
+                            default: o = new Vector3(lo.x - .05f, 0, hi.z); ax = Vector3.back; nrm = Vector3.left; break;
+                        }
+                        float step = len / cols;
+                        for (float fy = y + 4f; fy < y + th - 2.5f; fy += 3.2f)
+                        {
+                            if (bands) { if (r.Chance(lit)) { var m2 = r.Chance(.8f) ? wm : wins[r.Range(0, wins.Length)]; var p0 = o + ax * .4f + Vector3.up * fy; var p1 = o + ax * (len - .4f) + Vector3.up * fy; win.Quad(m2, p0, p1, p1 + Vector3.up * 1.3f, p0 + Vector3.up * 1.3f, new Vector2(.02f, .52f), new Vector2(.23f, .52f), new Vector2(.23f, .73f), new Vector2(.02f, .73f)); } continue; }
+                            for (int ci = 0; ci < cols; ci++)
+                            {
+                                if (!r.Chance(lit)) continue;
+                                var m2 = r.Chance(.75f) ? wm : wins[r.Range(0, wins.Length)];
+                                var p0 = o + ax * (ci * step + step * .2f) + Vector3.up * fy; var p1 = o + ax * (ci * step + step * .8f) + Vector3.up * fy;
+                                win.Quad(m2, p0, p1, p1 + Vector3.up * 1.7f, p0 + Vector3.up * 1.7f, new Vector2(.02f, .52f), new Vector2(.23f, .52f), new Vector2(.23f, .73f), new Vector2(.02f, .73f));
+                            }
+                        }
                     }
-                if (h > 120) { AircraftLight(c + Vector3.up * (h + 1.6f)); }
+                    y += th; ww *= r.Range(.6f, .82f); dd *= r.Range(.6f, .82f);
+                }
+                // crowns: a lit edge band, a spire, or a red-lit mast
+                if (h > 90)
+                {
+                    int crown = r.Range(0, 3); var top = c + Vector3.up * y;
+                    if (crown == 0) { var m2 = M(r.Pick("WinNeon", "LampCool", "Lantern")); mb.Box(m2, top - new Vector3(ww / 2 + .2f, 1.4f, dd / 2 + .2f), top + new Vector3(ww / 2 + .2f, -.8f, dd / 2 + .2f)); }
+                    else if (crown == 1) { mb.Tube(M("Metal"), new[] { top, top + Vector3.up * r.Range(14f, 40f) }, .5f, 5); }
+                    AircraftLight(top + Vector3.up * (crown == 1 ? 30 : 1.6f));
+                }
+                else if (r.Chance(.5f)) { var top = c + Vector3.up * y; mb.Box(M("Trim"), top - new Vector3(1.5f, 0, 1.5f), top + new Vector3(1.5f, 2.6f, 1.5f)); }
             }
             mb.Bake("Skyline", root, false); win.Bake("SkylineWindows", root, false);
         }

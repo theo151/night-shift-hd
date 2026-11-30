@@ -23,7 +23,7 @@ namespace NightShift
             if (Peds.I != null) Destroy(Peds.I.gameObject);
             if (Traffic.I != null) Destroy(Traffic.I.gameObject);
             var city = City.Create(seed, theme);
-            Peds.Create(city, theme.key == "spire" ? 140 : 220, 110);
+            Peds.Create(city, theme.key == "spire" ? 220 : 400, 170);
             Traffic.Create(city, theme.key == "drowned" ? 60 : 84, theme.key is "stacks" or "spire" ? 150 : 110);
         }
 

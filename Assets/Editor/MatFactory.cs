@@ -230,7 +230,7 @@ namespace NightShift.EditorTools
             var sign = Get("City/Sign", lit); var st = Tex("signs");
             SetBase(sign, new Color(.22f, .22f, .22f)); sign.SetTexture("_BaseColorMap", st); sign.SetFloat("_Smoothness", .75f); sign.SetFloat("_Metallic", 0);
             sign.SetTexture("_NormalMap", null); sign.SetTexture("_MaskMap", null); sign.SetFloat("_DoubleSidedEnable", 0);
-            Emissive(sign, Color.white, 70, st); Done(sign);
+            Emissive(sign, Color.white, 42, st); Done(sign);
             var screen = Get("City/Screen", lit);
             SetBase(screen, new Color(.05f, .05f, .05f)); screen.SetTexture("_BaseColorMap", st); screen.SetFloat("_Smoothness", .9f);
             Emissive(screen, Color.white, 60, st); Done(screen);
