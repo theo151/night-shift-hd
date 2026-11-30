@@ -42,7 +42,7 @@ namespace NightShift
             float wl = 0; clips["whoosh"] = Make("whoosh", .55f, t => { float w = (float)rnd.NextDouble() * 2 - 1; wl += (w - wl) * (.05f + .4f * t); return wl * Mathf.Sin(Mathf.PI * t / .55f) * .9f; });
             float bl = 0; clips["boom"] = Make("boom", 1.4f, t => { float w = (float)rnd.NextDouble() * 2 - 1; bl += (w - bl) * .06f; return (bl * 2.2f * Mathf.Exp(-t * 3) + Mathf.Sin(2 * Mathf.PI * (55 - 25 * t) * t) * Mathf.Exp(-t * 2.5f)) * .6f; });
             clips["music"] = Make("music", 32, Music, true);
-            rain = Loop(clips["rain"], .32f); hum = Loop(clips["hum"], .18f); engine = Loop(clips["engine"], 0); thrust = Loop(clips["thrust"], 0);
+            var rg = new GameObject("RainBed"); rg.transform.SetParent(transform, false); rain = rg.AddComponent<AudioSource>(); rain.clip = clips["rain"]; rain.loop = true; rain.volume = 0; rain.Play(); rg.AddComponent<AudioLowPassFilter>().cutoffFrequency = 2600; hum = Loop(clips["hum"], 0); engine = Loop(clips["engine"], 0); thrust = Loop(clips["thrust"], 0);
             one = gameObject.AddComponent<AudioSource>();
             for (int i = 0; i < pool.Length; i++) pool[i] = gameObject.AddComponent<AudioSource>();
             music = Loop(clips["music"], .22f);
@@ -77,10 +77,13 @@ namespace NightShift
         {
             var c = Cab.I != null ? Cab.I.GetComponent<CabController>() : null;
             MusicVolume(Save.D.music ? Save.D.volume : 0);
+            // ambience follows the master volume; rain is a soft bed, louder only while driving
+            float mv = Save.D.volume; bool drv = Game.I != null && Game.I.state == Game.State.Drive;
+            rain.volume = Mathf.Lerp(rain.volume, (drv ? .06f : .025f) * mv, Time.deltaTime * 2); hum.volume = Mathf.Lerp(hum.volume, (drv ? .08f : .04f) * mv, Time.deltaTime * 2);
             if (c == null || Game.I == null || Game.I.state != Game.State.Drive) { engine.volume = 0; thrust.volume = 0; return; }
             float s = Mathf.Clamp01(c.Speed / 50);
-            engine.pitch = .6f + s * 1.6f + (c.boosting ? .3f : 0); engine.volume = Mathf.Lerp(engine.volume, .07f + s * .12f, Time.deltaTime * 4);
-            thrust.volume = Mathf.Lerp(thrust.volume, c.fold * (.08f + (c.climbIn ? .1f : 0) + s * .08f), Time.deltaTime * 3);
+            engine.pitch = .6f + s * 1.6f + (c.boosting ? .3f : 0); engine.volume = Mathf.Lerp(engine.volume, (.06f + s * .1f) * Save.D.volume, Time.deltaTime * 4);
+            thrust.volume = Mathf.Lerp(thrust.volume, c.fold * (.04f + (c.climbIn ? .05f : 0) + s * .04f) * Save.D.volume, Time.deltaTime * 3);
             thrust.pitch = .7f + s * .6f;
         }
     }

@@ -39,6 +39,12 @@ namespace NightShift
             if (kei3 || cab3) kinds.Clear();
             if (kei3) { var k = new Kind { file = "kei3", root = "Veh_kei", wheel = "KeiWheel", half = new(.75f, .95f, 1.76f), wheelZf = 1.02f, wheelZr = -1.02f, track = .64f, radius = .30f }; kinds.Add(k); kinds.Add(k); kinds.Add(k); }
             if (cab3) { var k = new Kind { file = "cab3", root = "Cab", wheel = "Wheel", half = new(1.04f, .55f, 2.86f), wheelZf = 1.70f, wheelZr = -1.65f, track = .88f, radius = .40f }; kinds.Add(k); kinds.Add(k); }
+            if (Resources.Load<TextAsset>("Models/hy_kei_lo") != null)
+            {
+                kinds.Clear();
+                var k = new Kind { file = "hy_kei_lo", root = "Body", wheel = null, half = new(.9f, 1.0f, 1.7f), wheelZf = 1.01f, wheelZr = -1.08f, track = .64f, radius = .33f }; kinds.Add(k); kinds.Add(k); kinds.Add(k);
+                var hc = new Kind { file = "hy_taxi_lo", root = "Body", wheel = null, half = new(.95f, .6f, 2.3f), wheelZf = 1.51f, wheelZr = -1.43f, track = .80f, radius = .36f }; kinds.Add(hc); kinds.Add(hc);
+            }
             for (int n = 0; n < count; n++) Spawn(kinds[r.Range(0, kinds.Count)]);
             var sn = Nsm.Get("traffic");
             for (int k = 0; k < sky; k++)
@@ -70,15 +76,16 @@ namespace NightShift
             var model = Nsm.Get(k.file).Spawn(k.root, root.transform);
             var paint = Paints[r.Range(0, Paints.Length)].linear;
             Mats.TintNamed(model, "Paint", paint); Mats.TintNamed(model, "KeiWhite", Color.Lerp(paint, new Color(.5f, .48f, .44f), .5f));
-            if (k.file == "cab3")
+            if (k.file == "cab3" || k.file == "hy_taxi_lo")
             {
                 foreach (var t in model.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("ArchCover_")) t.gameObject.SetActive(false);
-                var pick = r.Range(0, 3); var alt = pick == 0 ? null : Mats.Model("cab3", pick == 1 ? "T3_Body_v1" : "T3_Body_v2");
-                if (alt != null && alt.name.StartsWith("T3_Body"))
+                string bn = k.file == "cab3" ? "T3_Body" : "HY_taxi";
+                var pick = r.Range(0, 3); var alt = pick == 0 ? null : Mats.Model(k.file, pick == 1 ? bn + "_v1" : bn + "_v2");
+                if (alt != null && alt.name.StartsWith(bn))
                     foreach (var rr in model.GetComponentsInChildren<Renderer>(true))
                     {
                         var sm = rr.sharedMaterials; bool ch = false;
-                        for (int q = 0; q < sm.Length; q++) if (sm[q] != null && sm[q].name == "T3_Body") { sm[q] = alt; ch = true; }
+                        for (int q = 0; q < sm.Length; q++) if (sm[q] != null && sm[q].name == bn) { sm[q] = alt; ch = true; }
                         if (ch) rr.sharedMaterials = sm;
                     }
             }

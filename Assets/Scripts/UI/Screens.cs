@@ -355,7 +355,7 @@ namespace NightShift
         }
 
         // ------------------------------------------------------------------ Moss's garage
-        static readonly (string name, string mat, string desc)[] Liveries = { ("T-42 Classic", "T3_Body", "White, gunmetal and taxi yellow."), ("Canal Teal", "T3_Body_v1", "Moss found a tin of it in the canal."), ("Oxblood", "T3_Body_v2", "For drivers who'd rather not show the stains.") };
+        static readonly (string name, string mat, string desc)[] Liveries = { ("T-42 Classic", "HY_taxi", "Gunmetal, silver and taxi orange."), ("Canal Teal", "HY_taxi_v1", "Moss found a tin of it in the canal."), ("Oxblood", "HY_taxi_v2", "For drivers who'd rather not show the stains.") };
         public static string LiveryMat(int i) => Liveries[Mathf.Clamp(i, 0, Liveries.Length - 1)].mat;
         static readonly Dictionary<string, string> MossTab = new()
         {

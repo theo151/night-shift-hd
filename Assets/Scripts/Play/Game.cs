@@ -68,11 +68,11 @@ namespace NightShift
 
         public void ApplyLivery(int? preview = null)
         {
-            var mat = Mats.Model("cab3", Screens.LiveryMat(preview ?? Save.D.livery)); if (mat == null || !mat.name.StartsWith("T3_Body")) return;
+            var mat = Mats.Model("hy_taxi_hi", Screens.LiveryMat(preview ?? Save.D.livery)); if (mat == null || !mat.name.StartsWith("HY_taxi")) return;
             foreach (var r in Cab.I.GetComponentsInChildren<Renderer>(true))
             {
                 var sm = r.sharedMaterials; bool ch = false;
-                for (int k = 0; k < sm.Length; k++) if (sm[k] != null && sm[k].name.StartsWith("T3_Body")) { sm[k] = mat; ch = true; }
+                for (int k = 0; k < sm.Length; k++) if (sm[k] != null && sm[k].name.StartsWith("HY_taxi")) { sm[k] = mat; ch = true; }
                 if (ch) r.sharedMaterials = sm;
             }
         }

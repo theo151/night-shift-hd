@@ -115,8 +115,24 @@ namespace NightShift.EditorTools
                     if (mi.name == "Plate") { var st = Tex("t3_plate"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, Color.white); Emissive(m, Color.white, 6, st); } }
                     if (mi.name == "Screen") { var st = Tex("kv_screen"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.1f, .1f, .1f)); Emissive(m, Color.white, 50, st); } }
                 }
+                if (mi.name == "HY_taxi" || mi.name == "HY_kei")
+                {
+                    // the player's Hunyuan vehicles: their own PBR maps, plus a glow mask from the light strips
+                    var t = mi.name.Substring(3);
+                    m.SetTexture("_BaseColorMap", Tex("hy_" + t + "_a")); SetBase(m, Color.white);
+                    m.SetTexture("_NormalMap", Tex("hy_" + t + "_n")); m.SetFloat("_NormalScale", 1f); m.SetTexture("_MaskMap", Tex("hy_" + t + "_m"));
+                    m.SetFloat("_MetallicRemapMin", 0); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", .92f);
+                    m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1); m.SetFloat("_CoatMask", .35f);
+                    var et = Tex("hy_" + t + "_e"); if (et != null) Emissive(m, Color.white, 60, et);
+                }
                 if ((name == "cab" || name == "cab2") && mi.name == "SignFace") { var st = Tex("cabsign"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.2f, .2f, .2f)); Emissive(m, Color.white, 160, st); } }
                 Done(m);
+                if (mi.name == "HY_taxi")   // rival liveries: the orange panels re-hued
+                    foreach (var v in new[] { "v1", "v2" })
+                    {
+                        var tv = Tex("hy_taxi_a_" + v); if (tv == null) continue;
+                        var mv = Get(name + "/HY_taxi_" + v, lit); mv.CopyPropertiesFromMaterial(m); mv.SetTexture("_BaseColorMap", tv); Done(mv);
+                    }
                 if (name == "cab3" && mi.name == "T3_Body")   // rival cab companies: same model, re-baked livery colour
                     foreach (var v in new[] { "v1", "v2" })
                     {
