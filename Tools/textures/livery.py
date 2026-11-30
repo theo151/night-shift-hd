@@ -51,18 +51,22 @@ N = 1024; r = np.random.default_rng(9)
 def fn(scale, seed):
     g = np.random.default_rng(seed).random((scale, scale)); g = np.pad(g, ((0, 1), (0, 1)), mode='wrap')
     return np.asarray(Image.fromarray((g * 255).astype(np.uint8)).resize((N + N // scale, N + N // scale), Image.BICUBIC), float)[:N, :N] / 255
-grime = fn(8, 1) * .6 + fn(32, 2) * .4; chips = (fn(64, 3) > .78).astype(float); streak = fn(4, 4)
+# mostly clean satin paint: soft low-contrast grime, rare chip clusters, faint scratches (tile covers 2 m)
+grime = fn(4, 1) * .55 + fn(12, 2) * .3 + fn(48, 5) * .15
+cluster = np.clip((fn(5, 6) - .72) / .12, 0, 1)
+chips = ((fn(110, 3) > .86) * cluster).astype(float)
 yy, xx = np.mgrid[0:N, 0:N]
 sc = Image.new('L', (N, N), 0); d = ImageDraw.Draw(sc)
-for k in range(260):
-    x, y = r.uniform(0, N), r.uniform(0, N); a = r.uniform(0, 6.28); L = r.uniform(10, 120)
-    d.line([(x, y), (x + math.cos(a) * L, y + math.sin(a) * L)], fill=int(r.uniform(90, 255)), width=1)
+for k in range(70):
+    x, y = r.uniform(0, N), r.uniform(0, N); a = r.uniform(-.5, .5); L = r.uniform(20, 160)
+    d.line([(x, y), (x + math.cos(a) * L, y + math.sin(a) * L)], fill=int(r.uniform(60, 160)), width=1)
 scr = np.asarray(sc, float) / 255
-alb = np.clip(.92 - .32 * grime - .45 * chips * .5 + .15 * scr, 0, 1)
-Image.fromarray((np.dstack([alb, alb, alb * .98]) * 255).astype(np.uint8)).save(T + '/wear_a.png')
-h = -scr * .4 - chips * .25 + fn(16, 7) * .15
+drip = np.clip(fn(1 * 24, 8) - .5, 0, 1) * np.clip(yy / N, 0, 1) * .0  # reserved
+alb = np.clip(.96 - .14 * grime - .55 * chips + .05 * scr, 0, 1)
+Image.fromarray((np.dstack([alb, alb, alb * .985]) * 255).astype(np.uint8)).save(T + '/wear_a.png')
+h = -scr * .12 - chips * .3 + fn(10, 7) * .04
 dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 3; dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 3; nz = 1 / np.sqrt(dx * dx + dy * dy + 1)
 Image.fromarray((np.dstack([-dx * nz * .5 + .5, dy * nz * .5 + .5, nz]) * 255).astype(np.uint8)).save(T + '/wear_n.png')
-sm = np.clip(.42 - .22 * grime + .2 * scr - .2 * chips, .05, 1)
-Image.fromarray((np.dstack([chips * .6, 1 - .3 * grime, np.ones((N, N)), sm]) * 255).astype(np.uint8), 'RGBA').save(T + '/wear_m.png')
+sm = np.clip(.5 - .18 * grime + .08 * scr - .25 * chips, .05, 1)
+Image.fromarray((np.dstack([chips * .7, 1 - .2 * grime, np.ones((N, N)), sm]) * 255).astype(np.uint8), 'RGBA').save(T + '/wear_m.png')
 print('ok')

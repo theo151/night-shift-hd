@@ -77,7 +77,7 @@ namespace NightShift.EditorTools
                 {
                     m.SetTexture("_BaseColorMap", Tex("wear_a")); m.SetTexture("_NormalMap", Tex("wear_n")); m.SetTexture("_MaskMap", Tex("wear_m"));
                     m.SetFloat("_NormalScale", .8f); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1); m.SetFloat("_MetallicRemapMin", 0); m.SetFloat("_MetallicRemapMax", Mathf.Clamp01(mi.metal) * .6f + .1f);
-                    m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1); m.SetFloat("_CoatMask", 0); m.SetTextureScale("_BaseColorMap", Vector2.one);
+                    m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1); m.SetFloat("_CoatMask", 0); m.SetTextureScale("_BaseColorMap", Vector2.one * .5f);
                 }
                 if (mi.name.StartsWith("Decal_"))
                 {
@@ -172,7 +172,7 @@ namespace NightShift.EditorTools
             Glass("WinLit", "interiors", 45, new Color(1, .95f, .88f));
             Glass("WinDim", "interiors", 12, new Color(1, .9f, .8f));
             Glass("WinDark", null, 0, Color.black);
-            Glass("ShopGlass", "interiors", 70, Color.white);
+            Glass("ShopGlass", "interiors", 42, Color.white);
             // neon signs: the HD atlas from the web build (Resources/Data/signs.json holds the slot rectangles)
             var sign = Get("City/Sign", lit); var st = Tex("signs");
             SetBase(sign, new Color(.22f, .22f, .22f)); sign.SetTexture("_BaseColorMap", st); sign.SetFloat("_Smoothness", .75f); sign.SetFloat("_Metallic", 0);
