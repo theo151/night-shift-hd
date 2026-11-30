@@ -104,7 +104,7 @@ namespace NightShift
             ao.intensity.Override(1.4f); ao.radius.Override(1.6f); ao.quality.Override((int)ScalableSettingLevelParameter.Level.High);
             var cs = Add<ContactShadows>(profile); cs.enable.Override(true); cs.length.Override(.25f);
             var sh = Add<HDShadowSettings>(profile); sh.maxShadowDistance.Override(160f);
-            var il = Add<IndirectLightingController>(profile); il.indirectDiffuseLightingMultiplier.Override(7.5f); il.reflectionLightingMultiplier.Override(1f);
+            var il = Add<IndirectLightingController>(profile); il.indirectDiffuseLightingMultiplier.Override(28f); il.reflectionLightingMultiplier.Override(1f);
 
             // faint violet moon: the city is lit by its own sodium lamps and shopfronts (the v2.1 palette)
             var mgo = new GameObject("Moon"); mgo.transform.SetParent(transform); mgo.transform.rotation = Quaternion.Euler(38, -35, 0);

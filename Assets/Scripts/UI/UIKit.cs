@@ -28,7 +28,6 @@ namespace NightShift
             if (init) return; init = true;
             Px = F("Silkscreen-Regular"); PxB = F("Silkscreen-Bold") ?? Px; Body = F("PixelifySans"); BodyB = F("pixelify-600") ?? Body;
             Jp = F("DotGothic16"); Disp = F("big-shoulders-display-latin-900-normal") ?? F("BigShoulders"); Mono = F("ibm-plex-mono-latin-500-normal") ?? F("PlexMono");
-            foreach (var f in new[] { Px, PxB, Jp }) if (f != null) Crisp(f);
         }
         static Font F(string n) => Resources.Load<Font>("Fonts/" + n);
         static void Crisp(Font f)
@@ -100,7 +99,7 @@ namespace NightShift
         public static Text Txt(Transform parent, string s, Font f, int size, Color c, TextAnchor a, Vector2 anchor, Vector2 pos, Vector2 box, Vector2? pivot = null, float track = 0, float line = 1)
         {
             var rt = Node(parent, "t", anchor, pos, box, pivot); var t = rt.gameObject.AddComponent<Text>();
-            t.font = f ?? Body; t.fontSize = size; t.color = c; t.alignment = a; t.text = s; t.supportRichText = true; t.raycastTarget = false; t.lineSpacing = line;
+            t.font = f ?? Body; t.fontSize = (f == Px || f == PxB) ? Mathf.Max(size, 12) : size; t.color = c; t.alignment = a; t.text = s; t.supportRichText = true; t.raycastTarget = false; t.lineSpacing = line;
             t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow;
             if (track != 0) rt.gameObject.AddComponent<Tracking>().em = track;
             return t;
@@ -131,8 +130,13 @@ namespace NightShift
         {
             var rt = Node(parent, "btn " + label, anchor, pos, size, pivot); var img = rt.gameObject.AddComponent<Image>();
             img.sprite = primary ? PrimaryFrame() : Frame(Amber); img.type = Image.Type.Sliced; img.pixelsPerUnitMultiplier = primary ? .5f : .5f;
-            var t = Txt(rt, label.ToUpperInvariant(), PxB, fontSize, primary ? Hex("1a0e04") : Paper, sub == null ? TextAnchor.MiddleLeft : TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(22, sub == null ? 0 : 9), new Vector2(size.x - 34, size.y), new Vector2(0, .5f), .14f);
-            Text st = null; if (sub != null) st = Txt(rt, sub.ToUpperInvariant(), Px, 12, primary ? new Color(.1f, .05f, 0, .7f) : Dim, TextAnchor.LowerLeft, new Vector2(0, .5f), new Vector2(22, -8), new Vector2(size.x - 34, size.y), new Vector2(0, .5f), .12f);
+            Text t, st = null;
+            if (sub == null) t = Txt(rt, label.ToUpperInvariant(), PxB, fontSize, primary ? Hex("1a0e04") : Paper, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(22, 0), new Vector2(size.x - 34, size.y), new Vector2(0, .5f), .14f);
+            else
+            {
+                t = Txt(rt, label.ToUpperInvariant(), PxB, fontSize, primary ? Hex("1a0e04") : Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(22, -14), new Vector2(size.x - 34, fontSize + 8), new Vector2(0, 1), .14f);
+                st = Txt(rt, sub, Body, 17, primary ? new Color(.1f, .05f, 0, .8f) : Dim, TextAnchor.LowerLeft, new Vector2(0, 0), new Vector2(22, 12), new Vector2(size.x - 34, 24), new Vector2(0, 0));
+            }
             var b = rt.gameObject.AddComponent<Btn>(); b.img = img; b.label = t; b.sub = st; b.primary = primary; b.onClick = onClick; return b;
         }
     }

@@ -248,7 +248,7 @@ namespace NightShift
             UI.Img(rt, col, new Vector2(0, 0), Vector2.zero, new Vector2(3, 74), new Vector2(0, 0));
             UI.Txt(rt, name, UI.Px, 11, col, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(14, -8), new Vector2(500, 16), null, .12f);
             var tx = UI.Txt(rt, text, UI.Body, 18, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(14, -26), new Vector2(510, 60));
-            float h = Mathf.Min(3, Mathf.Ceil(tx.preferredHeight / 23f)) * 23 + 34; rt.sizeDelta = new Vector2(540, h); ((RectTransform)g.transform).sizeDelta = new Vector2(540, h); rt.GetChild(1).GetComponent<RectTransform>().sizeDelta = new Vector2(3, h);
+            var gs = tx.GetGenerationSettings(new Vector2(510, 0)); float h = Mathf.Min(84, tx.cachedTextGeneratorForLayout.GetPreferredHeight(text, gs) / tx.pixelsPerUnit) + 36; rt.sizeDelta = new Vector2(540, h); ((RectTransform)g.transform).sizeDelta = new Vector2(540, h); rt.GetChild(1).GetComponent<RectTransform>().sizeDelta = new Vector2(3, h);
             var vl = rt.gameObject.AddComponent<VoiceLine>(); vl.life = 4.2f + text.Length * .035f; vl.g = rt.gameObject.AddComponent<CanvasGroup>();
             // stack upward
             float y = 0; for (int i = voices.childCount - 1; i >= 0; i--) { var c = (RectTransform)voices.GetChild(i); c.anchoredPosition = new Vector2(0, y); y += c.sizeDelta.y + 7; }
@@ -293,14 +293,14 @@ namespace NightShift
         public void PaxCard(Fare f, string kind, int total, int stars, bool good)
         {
             if (paxCard != null) Destroy(paxCard.gameObject);
-            var p = f.pax; var rt = UI.Panel(root, new Vector2(0, 1), new Vector2(18, -196), new Vector2(520, 132)).rectTransform; paxCard = rt; paxCardT = kind == "board" ? 6.5f : 4.5f;
+            var p = f.pax; var rt = UI.Panel(root, new Vector2(0, 1), new Vector2(18, -196), new Vector2(520, 160)).rectTransform; paxCard = rt; paxCardT = kind == "board" ? 6.5f : 4.5f;
             var fb = UI.Img(rt, UI.Hex("120c1a"), new Vector2(0, 1), new Vector2(16, -16), new Vector2(80, 100)); UI.Raw(fb.transform, p.Face, new Vector2(.5f, .5f), Vector2.zero, new Vector2(80, 100));
             if (kind == "board")
             {
                 UI.Txt(rt, p.name, UI.PxB, 18, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(112, -16), new Vector2(390, 22), null, .08f);
                 UI.Txt(rt, p.who, UI.Body, 15, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(112, -38), new Vector2(390, 18));
-                UI.Txt(rt, $"{Pax.TraitName(p.trait)} · <color=#efe6d8b0>{Pax.TraitRule(p.trait).ToUpperInvariant().Replace("×", "X").Replace("−", "-")}</color>", UI.Px, 11, p.trait is "story" or "final" ? UI.Pink : UI.Amber, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(112, -60), new Vector2(390, 16), null, .04f);
-                UI.Txt(rt, $"“{p.hello}”", UI.Body, 16, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(112, -80), new Vector2(390, 44));
+                UI.Txt(rt, $"{Pax.TraitName(p.trait)} · <color=#efe6d8b0>{Pax.TraitRule(p.trait).ToUpperInvariant().Replace("×", "X").Replace("−", "-")}</color>", UI.Px, 12, p.trait is "story" or "final" ? UI.Pink : UI.Amber, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(112, -60), new Vector2(390, 34), null, .02f);
+                UI.Txt(rt, $"“{p.hello}”", UI.Body, 16, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(112, -100), new Vector2(390, 50));
             }
             else
             {

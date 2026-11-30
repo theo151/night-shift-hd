@@ -75,7 +75,7 @@ namespace NightShift
         static void Stat(Transform p, string label, string value, Color col, Vector2 anchor, Vector2 pos, int size = 26)
         {
             UI.Lbl(p, label, anchor, pos, new Vector2(200, 14), null, TextAnchor.UpperLeft, 10, null, .14f);
-            UI.Txt(p, value, UI.Jp, size, col, TextAnchor.UpperLeft, anchor, pos + new Vector2(0, -16), new Vector2(300, size + 8));
+            UI.Txt(p, value, UI.Jp, size, col, TextAnchor.UpperLeft, anchor, pos + new Vector2(0, -20), new Vector2(300, size + 8));
         }
 
         // ------------------------------------------------------------------ title
@@ -147,7 +147,7 @@ namespace NightShift
         public void Loading(string name, string kana, string blurb)
         {
             Hud.I.Show(false); var s = Screen("none"); s.GetComponent<RawImage>().color = Color.black; s.GetComponent<RawImage>().texture = Texture2D.whiteTexture;
-            UI.Lbl(s, kana, new Vector2(.5f, .5f), new Vector2(0, 92), new Vector2(1200, 20), UI.Amber, TextAnchor.MiddleCenter, 14, null, .4f);
+            UI.Txt(s, kana, UI.Jp, 26, UI.Mag, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(0, 96), new Vector2(1200, 34));
             UI.Txt(s, name, UI.Disp, 110, UI.Paper, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(0, 10), new Vector2(1800, 130));
             UI.Txt(s, blurb, UI.Body, 24, UI.Dim, TextAnchor.UpperCenter, new Vector2(.5f, .5f), new Vector2(0, -64), new Vector2(1100, 80));
             UI.Lbl(s, "Painting the rain...", new Vector2(.5f, 0), new Vector2(0, 60), new Vector2(800, 18), null, TextAnchor.MiddleCenter, 12);
@@ -226,14 +226,15 @@ namespace NightShift
         public void DistrictCard(string th, int idx, int quota, Mod mod, Action done)
         {
             var s = Screen("left"); float x = 134;
-            UI.Lbl(s, $"Chapter {idx + 1} · {D.ThemeKana(th)}", new Vector2(0, .5f), new Vector2(x, 210), new Vector2(900, 18), UI.Amber, TextAnchor.UpperLeft, 14, null, .4f);
-            UI.Txt(s, D.ThemeName(th), UI.Disp, 112, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x - 4, 186), new Vector2(1400, 130), null, 0, .85f);
+            var ck = UI.Lbl(s, $"Chapter {idx + 1}", new Vector2(0, .5f), new Vector2(x, 214), new Vector2(300, 18), UI.Amber, TextAnchor.UpperLeft, 14, null, .4f);
+            UI.Txt(s, D.ThemeKana(th), UI.Jp, 18, UI.Mag, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x + 200, 218), new Vector2(400, 24));
+            UI.Txt(s, D.ThemeName(th), UI.Disp, 112, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x - 4, 180), new Vector2(1400, 130), null, 0, .85f);
             UI.Txt(s, D.ThemeBlurb(th), UI.Body, 27, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x, 60), new Vector2(760, 110), null, 0, 1.1f);
             float fx = x;
             Stat(s, "QUOTA", "¢" + quota, UI.Amber, new Vector2(0, .5f), new Vector2(fx, -60)); fx += 150;
             Stat(s, "SHIFT", $"{Mathf.RoundToInt(Run.I.shiftNow / 60)} MIN", UI.Paper, new Vector2(0, .5f), new Vector2(fx, -60)); fx += 150;
             Stat(s, "ROOF PADS", Run.I.fares.pads.Count.ToString(), UI.Cyan, new Vector2(0, .5f), new Vector2(fx, -60)); fx += 170;
-            if (mod != null) { Stat(s, "TONIGHT", $"{mod.tag} {mod.name}", UI.Pink, new Vector2(0, .5f), new Vector2(fx, -60)); UI.Txt(s, mod.desc, UI.Body, 18, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(fx, -110), new Vector2(520, 50)); }
+            if (mod != null) { Stat(s, "TONIGHT", $"{mod.tag} {mod.name}", UI.Pink, new Vector2(0, .5f), new Vector2(fx, -60)); UI.Txt(s, mod.desc, UI.Body, 18, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(fx, -126), new Vector2(520, 50)); }
             var m = NewMenu(s);
             m.Add(UI.Button(s, "Drive >", new Vector2(0, .5f), new Vector2(x, -176), new Vector2(190, 54), () => { Sfx.Play("chime", .6f); Clear(); done(); }, true, new Vector2(0, 1), 18));
             Game.I.Orbit("district");
@@ -308,7 +309,7 @@ namespace NightShift
             {
                 var c = choices[i]; float x = choices.Count == 1 ? 300 : i * 610;
                 var b = UI.Button(box, "", new Vector2(0, 1), new Vector2(x, -240), new Vector2(590, 380), () => { Flash(); Clear(); onPick(c); }, false, null); b.label.text = "";
-                UI.Lbl(b.transform, D.ThemeKana(c.th), new Vector2(0, 1), new Vector2(26, -26), new Vector2(540, 14), UI.Amber, TextAnchor.UpperLeft, 11, null, .3f);
+                UI.Txt(b.transform, D.ThemeKana(c.th), UI.Jp, 18, UI.Mag, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, -22), new Vector2(540, 24));
                 UI.Txt(b.transform, D.ThemeName(c.th), UI.Disp, 64, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(24, -46), new Vector2(560, 74));
                 UI.Txt(b.transform, D.ThemeBlurb(c.th), UI.Body, 20, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, -128), new Vector2(540, 120));
                 if (c.mod != null)

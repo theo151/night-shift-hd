@@ -32,7 +32,7 @@ namespace NightShift
         void MakeRibbon()
         {
             var go = new GameObject("Route"); go.transform.SetParent(transform, false); rib = go.AddComponent<LineRenderer>();
-            rib.sharedMaterial = Mats.City("RouteFx") ?? Mats.City("RingFx"); rib.widthMultiplier = .32f; rib.textureMode = LineTextureMode.Tile; rib.alignment = LineAlignment.TransformZ;
+            rib.sharedMaterial = Mats.City("RingFx"); rib.widthMultiplier = .32f; rib.textureMode = LineTextureMode.Tile; rib.alignment = LineAlignment.TransformZ;
             go.transform.rotation = Quaternion.Euler(90, 0, 0); rib.numCapVertices = 2; rib.shadowCastingMode = ShadowCastingMode.Off; rib.enabled = false;
         }
 

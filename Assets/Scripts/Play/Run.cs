@@ -95,6 +95,7 @@ namespace NightShift
         void Go()
         {
             car.control = true; driving = true; Time.timeScale = 1; Game.I.state = Game.State.Drive;
+            ChaseCam.I.orbit = false; ChaseCam.I.cine = false; ChaseCam.I.enabled = true; ChaseCam.I.Snap();
             Screens.I.ClearAll(); Hud.I.BuildMap(City.I); Hud.I.Show(true);
         }
         IEnumerator Later(float t, System.Action a) { yield return new WaitForSeconds(t); a(); }

@@ -12,7 +12,7 @@ namespace NightShift
             var ps = go.AddComponent<ParticleSystem>(); ps.Stop();
             var main = ps.main; main.loop = true; main.startLifetime = new ParticleSystem.MinMaxCurve(4f, 7f); main.startSpeed = new ParticleSystem.MinMaxCurve(.6f, 1.4f);
             main.startSize = new ParticleSystem.MinMaxCurve(1.2f, 2.6f); main.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
-            main.startColor = new Color(1, 1, 1, .22f); main.maxParticles = 120; main.simulationSpace = ParticleSystemSimulationSpace.World; main.prewarm = true;
+            main.startColor = new Color(1, .92f, .88f, .07f); main.maxParticles = 120; main.simulationSpace = ParticleSystemSimulationSpace.World; main.prewarm = true;
             var em = ps.emission; em.rateOverTime = 9;
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = .35f;
             var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, .5f, 1, 2.6f));
