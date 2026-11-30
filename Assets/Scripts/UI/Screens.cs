@@ -227,8 +227,8 @@ namespace NightShift
         public void DistrictCard(string th, int idx, int quota, Mod mod, Action done)
         {
             var s = Screen("left"); float x = 134;
-            var ck = UI.Lbl(s, $"Chapter {idx + 1}", new Vector2(0, .5f), new Vector2(x, 214), new Vector2(300, 18), UI.Amber, TextAnchor.UpperLeft, 14, null, .4f);
-            UI.Txt(s, D.ThemeKana(th), UI.Jp, 18, UI.Mag, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x + 200, 218), new Vector2(400, 24));
+            var ck = UI.Lbl(s, $"Chapter {idx + 1}", new Vector2(0, .5f), new Vector2(x, 246), new Vector2(300, 18), UI.Amber, TextAnchor.UpperLeft, 14, null, .4f);
+            UI.Txt(s, D.ThemeKana(th), UI.Jp, 18, UI.Mag, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x + 150, 250), new Vector2(400, 24));
             UI.Txt(s, D.ThemeName(th), UI.Disp, 112, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x - 4, 180), new Vector2(1400, 130), null, 0, .85f);
             UI.Txt(s, D.ThemeBlurb(th), UI.Body, 27, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x, 60), new Vector2(760, 110), null, 0, 1.1f);
             float fx = x;
@@ -421,13 +421,13 @@ namespace NightShift
                 foreach (var c in D.Arr("CREW"))
                 {
                     string id = D.S(c, "id"); bool open = S.CrewUnlocked(id), on = S.crew == id;
-                    var b = UI.Button(p, open ? D.S(c, "name") : "Locked", new Vector2(0, 1), new Vector2(22, y), new Vector2(516, 124), () => { if (!open) { Sfx.Play("hit", .3f, 1.6f); return; } S.crew = id; Save.Write(); Garage("crew", MossCrew.TryGetValue(id, out var ml) ? ml : null); }, false, null, 16);
-                    b.label.alignment = TextAnchor.UpperLeft; b.label.rectTransform.anchoredPosition = new Vector2(112, 40);
-                    var fb = UI.Img(b.transform, UI.Hex("120c1a"), new Vector2(0, .5f), new Vector2(16, 0), new Vector2(80, 100), new Vector2(0, .5f)); var pr = UI.Raw(fb.transform, Portraits.Get(id), new Vector2(.5f, .5f), Vector2.zero, new Vector2(80, 100)); pr.color = open ? Color.white : new Color(.2f, .2f, .25f);
-                    UI.Lbl(b.transform, D.S(c, "role") + (on ? "  ·  ON SHIFT" : ""), new Vector2(0, 1), new Vector2(112, -46), new Vector2(390, 14), on ? UI.Green : UI.Dim, TextAnchor.UpperLeft, 10);
-                    UI.Txt(b.transform, open ? D.S(c, "perk") : $"Needs {(int)D.F(c, "rep")} rep.", UI.Body, 17, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(112, -66), new Vector2(390, 50));
+                    var b = UI.Button(p, open ? D.S(c, "name") : "Locked", new Vector2(0, 1), new Vector2(22, y), new Vector2(516, 100), () => { if (!open) { Sfx.Play("hit", .3f, 1.6f); return; } S.crew = id; Save.Write(); Garage("crew", MossCrew.TryGetValue(id, out var ml) ? ml : null); }, false, null, 16);
+                    b.label.alignment = TextAnchor.UpperLeft; var lr = b.label.rectTransform; lr.anchorMin = lr.anchorMax = lr.pivot = new Vector2(0, 1); lr.anchoredPosition = new Vector2(96, -12); lr.sizeDelta = new Vector2(400, 24);
+                    var fb = UI.Img(b.transform, UI.Hex("120c1a"), new Vector2(0, .5f), new Vector2(14, 0), new Vector2(64, 80), new Vector2(0, .5f)); var pr = UI.Raw(fb.transform, Portraits.Get(id), new Vector2(.5f, .5f), Vector2.zero, new Vector2(64, 80)); pr.color = open ? Color.white : new Color(.2f, .2f, .25f);
+                    UI.Lbl(b.transform, D.S(c, "role") + (on ? "  ·  ON SHIFT" : ""), new Vector2(0, 1), new Vector2(96, -38), new Vector2(400, 18), on ? UI.Green : UI.Dim, TextAnchor.UpperLeft, 12);
+                    UI.Txt(b.transform, open ? D.S(c, "perk") : $"Needs {(int)D.F(c, "rep")} rep.", UI.Body, 17, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(96, -58), new Vector2(404, 40));
                     if (on) b.accent = UI.Green;
-                    m.Add(b); y -= 132;
+                    m.Add(b); y -= 108;
                 }
             }
             float sy = 150;

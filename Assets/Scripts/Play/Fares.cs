@@ -316,7 +316,7 @@ namespace NightShift
             }
             var e = a.dest.pos; e.y = .22f; dense.Add(e);
             if (dense.Count > 26) dense.RemoveRange(26, dense.Count - 26);   // only the next stretch
-            rib.enabled = true; rib.positionCount = dense.Count; rib.SetPositions(dense.ToArray());
+            rib.enabled = false; rib.positionCount = dense.Count; rib.SetPositions(dense.ToArray());
             var col = a.story != null ? D.Col("#ff5ec4") : D.Col("#ffb000"); rib.startColor = col; rib.endColor = new Color(col.r, col.g, col.b, 0);
         }
 
