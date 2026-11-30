@@ -401,11 +401,12 @@ namespace NightShift
                 else mats[k] = C.TryGetValue(mn[k], out var m) ? m : M("Dark");
             }
             int t = tile, st = shopTile >= 0 ? shopTile : r.Range(8, 16);
+            var uvOff = new Vector2(pos.x + pos.z, pos.y);   // each module samples its own patch of the wall texture: no repeat per module
             mb.Add(mesh, mats, Matrix4x4.TRS(pos, rot, new Vector3(1, yScale, 1)), (s, uv) =>
             {
                 if (s == glassSlot) return Atlas(t, uv);
                 if (s == shopSlot) return Atlas(st, uv);
-                return uv;
+                return uv + uvOff;
             });
         }
         static Vector2 Atlas(int tile, Vector2 uv) { int tx = tile % 4, ty = 3 - tile / 4; return new Vector2((tx + Mathf.Clamp01(uv.x) * .96f + .02f) / 4f, (ty + Mathf.Clamp01(uv.y) * .96f + .02f) / 4f); }

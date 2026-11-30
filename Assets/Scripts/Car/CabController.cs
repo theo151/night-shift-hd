@@ -28,7 +28,8 @@ namespace NightShift
             Vehicle.SetupBody(rb, 1350, new Vector3(0, .5f, .05f), new Vector3(3000, 3300, 900));
             var cc = c.gameObject.AddComponent<CabController>(); cc.rb = rb; cc.cab = c;
             var centres = new Vector3[4]; for (int i = 0; i < 4; i++) centres[i] = Cab.Wheel(i);
-            cc.veh = new Vehicle(rb, centres, .76f); cc.veh.radius = .40f;
+            // short, stiff travel so the body sits on its tyres and never sinks into the road (static ride: origin on the ground)
+            cc.veh = new Vehicle(rb, centres, .48f); cc.veh.radius = .36f; cc.veh.rest = .16f; cc.veh.spring = 80000; cc.veh.damperBump = 5600; cc.veh.damperRebound = 7600;
             for (int i = 0; i < 4; i++) cc.veh.wheels[i].visual = c.wheelPivot[i];
             return cc;
         }

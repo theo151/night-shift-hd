@@ -21,12 +21,12 @@ namespace NightShift
             var t = target.position; var f = target.forward; f.y = 0; f.Normalize();
             var v = car != null ? car.rb.linearVelocity : Vector3.zero; var vflat = new Vector3(v.x, 0, v.z);
             bool fly = car != null && car.flying;
-            float dist = view == 1 ? 11 : view == 2 ? 0 : (fly ? 9.5f : 6.8f), height = view == 1 ? 4.2f : view == 2 ? 1.05f : (fly ? 3.4f : 2.35f);
+            float dist = view == 1 ? 9 : view == 2 ? 0 : (fly ? 7.6f : 5.3f), height = view == 1 ? 3.4f : view == 2 ? 1.05f : (fly ? 2.8f : 1.75f);
             if (view == 2) { p = target.TransformPoint(new Vector3(0, 1.05f, 2.9f)); l = p + f * 20; return; }
             if (view == 3) { p = target.TransformPoint(Cab.Eye); l = p + target.TransformDirection(new Vector3(0, -.06f, 1)) * 20; return; }
             var back = Vector3.Lerp(f, vflat.sqrMagnitude > 4 ? vflat.normalized : f, .35f).normalized;
             p = t - back * dist + Vector3.up * height + Vector3.up * Mathf.Clamp(-v.y * .15f, -1.5f, 1.5f);
-            l = t + f * (4 + Mathf.Min(vflat.magnitude * .12f, 6)) + Vector3.up * (fly ? 1.4f : 1.15f);
+            l = t + f * (4 + Mathf.Min(vflat.magnitude * .12f, 6)) + Vector3.up * (fly ? 1.3f : 1.0f);
         }
 
         void LateUpdate()

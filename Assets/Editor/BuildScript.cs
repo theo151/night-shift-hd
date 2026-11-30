@@ -35,10 +35,13 @@ namespace NightShift.EditorTools
             s.colorBufferFormat = RenderPipelineSettings.ColorBufferFormat.R16G16B16A16;
             s.supportedLitShaderMode = RenderPipelineSettings.SupportedLitShaderMode.DeferredOnly;
             s.lightProbeSystem = RenderPipelineSettings.LightProbeSystem.LegacyLightProbes;
-            s.supportRayTracing = false;
+            // DXR: ray-traced reflections, GI and AO on RTX cards (Ultra); DLSS pays for it
+            s.supportRayTracing = true; s.supportedRayTracingMode = RenderPipelineSettings.SupportedRayTracingMode.Both;
+            var dr = s.dynamicResolutionSettings; dr.enabled = true; dr.enableDLSS = true; dr.dynResType = DynamicResolutionType.Hardware;
+            dr.DLSSUseOptimalSettings = true; dr.DLSSPerfQualitySetting = 2; dr.maxPercentage = 100; dr.minPercentage = 50; s.dynamicResolutionSettings = dr;
             var ll = s.lightLoopSettings;
             ll.planarReflectionAtlasSize = PlanarReflectionAtlasResolution.Resolution4096;
-            ll.maxPunctualLightsOnScreen = 2048; ll.maxAreaLightsOnScreen = 128; ll.maxPlanarReflectionOnScreen = 2; ll.maxCubeReflectionOnScreen = 16;
+            ll.maxPunctualLightsOnScreen = 2048; ll.maxAreaLightsOnScreen = 128; ll.maxLightsPerClusterCell = 24; ll.maxPlanarReflectionOnScreen = 2; ll.maxCubeReflectionOnScreen = 16;
             ll.reflectionProbeTexCacheSize = ReflectionProbeTextureCacheResolution.Resolution4096x4096;
             s.lightLoopSettings = ll;
             hd.currentPlatformRenderPipelineSettings = s;

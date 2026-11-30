@@ -14,7 +14,7 @@ namespace NightShift.EditorTools
             ti.maxTextureSize = 4096; ti.mipmapEnabled = true; ti.anisoLevel = 8; ti.filterMode = FilterMode.Trilinear;
             ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.wrapMode = TextureWrapMode.Repeat;
             if (n.EndsWith("_n")) { ti.textureType = TextureImporterType.NormalMap; ti.sRGBTexture = false; }
-            else if (n.EndsWith("_m")) { ti.textureType = TextureImporterType.Default; ti.sRGBTexture = false; }
+            else if (n.EndsWith("_m") || n.EndsWith("_d")) { ti.textureType = TextureImporterType.Default; ti.sRGBTexture = false; }
             else { ti.textureType = TextureImporterType.Default; ti.sRGBTexture = true; }
             if (assetPath.Contains("/chars/")) { ti.filterMode = FilterMode.Point; ti.mipmapEnabled = false; ti.textureCompression = TextureImporterCompression.Uncompressed; }
             if (n.StartsWith("fx_") || n == "signs" || n == "interiors" || n == "cabsign" || n == "ads" || n.StartsWith("decal_") || n.StartsWith("t3_") || n.StartsWith("k3_") || n.StartsWith("kv_")) ti.wrapMode = TextureWrapMode.Clamp;

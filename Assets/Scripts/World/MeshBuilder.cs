@@ -60,9 +60,45 @@ namespace NightShift
             Quad(mat, a, b, c, d, new Vector2(u0, v0), new Vector2(u0 + w, v0), new Vector2(u0 + w, v0 + h), new Vector2(u0, v0 + h));
         }
         /// <summary>Axis-aligned box with world-scale UVs; skip faces by flag (1 -x, 2 +x, 4 -y, 8 +y, 16 -z, 32 +z).</summary>
+        /// <summary>Edge bevel width for boxes (0 = sharp). Chamfered edges catch a line of light, so nothing reads as a raw cube.</summary>
+        public static float Bevel = .035f;
+        void QuadOut(Material mat, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 centre)
+        {
+            var n = Vector3.Cross(p2 - p0, p1 - p0); var fc = (p0 + p1 + p2 + p3) * .25f;
+            if (Vector3.Dot(n, fc - centre) < 0) { var t = p1; p1 = p3; p3 = t; }
+            QuadW(mat, p0, p1, p2, p3, p0.x + p0.z, p0.y);
+        }
         public void Box(Material mat, Vector3 lo, Vector3 hi, int skip = 0)
         {
-            Vector3 a = lo, b = hi;
+            Vector3 a = lo, b = hi; var sz = hi - lo; float mn = Mathf.Min(sz.x, Mathf.Min(sz.y, sz.z));
+            float bv = Mathf.Min(Bevel, mn * .2f);
+            if (bv > .006f && (skip & (1 | 2 | 16 | 32)) == 0)
+            {
+                Vector3 c = (a + b) * .5f, i = a + Vector3.one * bv, j = b - Vector3.one * bv;
+                // six faces, inset by the bevel
+                QuadOut(mat, new(b.x, i.y, i.z), new(b.x, i.y, j.z), new(b.x, j.y, j.z), new(b.x, j.y, i.z), c);
+                QuadOut(mat, new(a.x, i.y, i.z), new(a.x, i.y, j.z), new(a.x, j.y, j.z), new(a.x, j.y, i.z), c);
+                QuadOut(mat, new(i.x, i.y, b.z), new(j.x, i.y, b.z), new(j.x, j.y, b.z), new(i.x, j.y, b.z), c);
+                QuadOut(mat, new(i.x, i.y, a.z), new(j.x, i.y, a.z), new(j.x, j.y, a.z), new(i.x, j.y, a.z), c);
+                if ((skip & 8) == 0) QuadOut(mat, new(i.x, b.y, i.z), new(j.x, b.y, i.z), new(j.x, b.y, j.z), new(i.x, b.y, j.z), c);
+                if ((skip & 4) == 0) QuadOut(mat, new(i.x, a.y, i.z), new(j.x, a.y, i.z), new(j.x, a.y, j.z), new(i.x, a.y, j.z), c);
+                // vertical edges
+                foreach (var (x, xi) in new[] { (a.x, i.x), (b.x, j.x) })
+                    foreach (var (z, zi) in new[] { (a.z, i.z), (b.z, j.z) })
+                        QuadOut(mat, new(x, i.y, zi), new(xi, i.y, z), new(xi, j.y, z), new(x, j.y, zi), c);
+                // horizontal edges (top and bottom rings)
+                foreach (var (y, yi) in new[] { (a.y, i.y), (b.y, j.y) })
+                {
+                    if (y == a.y && (skip & 4) != 0) continue;
+                    foreach (var (x, xi) in new[] { (a.x, i.x), (b.x, j.x) }) QuadOut(mat, new(x, yi, i.z), new(x, yi, j.z), new(xi, y, j.z), new(xi, y, i.z), c);
+                    foreach (var (z, zi) in new[] { (a.z, i.z), (b.z, j.z) }) QuadOut(mat, new(i.x, yi, z), new(j.x, yi, z), new(j.x, y, zi), new(i.x, y, zi), c);
+                    // corners
+                    foreach (var (x, xi) in new[] { (a.x, i.x), (b.x, j.x) })
+                        foreach (var (z, zi) in new[] { (a.z, i.z), (b.z, j.z) })
+                        { var p0 = new Vector3(x, yi, zi); var p1 = new Vector3(xi, yi, z); var p2 = new Vector3(xi, y, zi); QuadOut(mat, p0, p1, p2, p2, c); }
+                }
+                return;
+            }
             if ((skip & 32) == 0) QuadW(mat, new Vector3(b.x, a.y, b.z), new Vector3(a.x, a.y, b.z), new Vector3(a.x, b.y, b.z), new Vector3(b.x, b.y, b.z), b.x + b.z, a.y); // +z face, seen from +z
             if ((skip & 16) == 0) QuadW(mat, new Vector3(a.x, a.y, a.z), new Vector3(b.x, a.y, a.z), new Vector3(b.x, b.y, a.z), new Vector3(a.x, b.y, a.z), a.x + a.z, a.y);
             if ((skip & 2) == 0) QuadW(mat, new Vector3(b.x, a.y, a.z), new Vector3(b.x, a.y, b.z), new Vector3(b.x, b.y, b.z), new Vector3(b.x, b.y, a.z), a.z + b.x, a.y);

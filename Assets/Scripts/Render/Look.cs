@@ -16,7 +16,7 @@ namespace NightShift
         public Camera cam; public HDAdditionalCameraData hdCam;
         public VolumeProfile profile; Volume volume;
         public Fog fog; public Exposure exposure; public Bloom bloom; public ColorAdjustments color; public MotionBlur motion; public DepthOfField dof;
-        public ScreenSpaceReflection ssr; public GlobalIllumination gi; public ChromaticAberration ca; public Vignette vignette; public FilmGrain grain; public LensDistortion lens;
+        public ScreenSpaceReflection ssr; public GlobalIllumination gi; public ScreenSpaceAmbientOcclusion ao; public bool rayTraced; public ChromaticAberration ca; public Vignette vignette; public FilmGrain grain; public LensDistortion lens;
         public GradientSky sky; public VisualEnvironment env; public ShadowsMidtonesHighlights smh; public SplitToning split; public WhiteBalance wb;
         PlanarReflectionProbe planar; Light moon;
         public int quality = 2;          // 0 low, 1 high, 2 ultra
@@ -40,8 +40,10 @@ namespace NightShift
             hdCam.taaSharpenStrength = .12f;
             // screen-space GI: neon, shop windows and lit flats bounce colour onto the walls around them
             hdCam.customRenderingSettings = true;
-            var fs = hdCam.renderingPathCustomFrameSettings; fs.SetEnabled(FrameSettingsField.SSGI, true); hdCam.renderingPathCustomFrameSettings = fs;
-            var fm = hdCam.renderingPathCustomFrameSettingsOverrideMask; fm.mask[(uint)FrameSettingsField.SSGI] = true; hdCam.renderingPathCustomFrameSettingsOverrideMask = fm;
+            var fs = hdCam.renderingPathCustomFrameSettings; fs.SetEnabled(FrameSettingsField.SSGI, true); fs.SetEnabled(FrameSettingsField.RayTracing, true); hdCam.renderingPathCustomFrameSettings = fs;
+            var fm = hdCam.renderingPathCustomFrameSettingsOverrideMask; fm.mask[(uint)FrameSettingsField.SSGI] = true; fm.mask[(uint)FrameSettingsField.RayTracing] = true; hdCam.renderingPathCustomFrameSettingsOverrideMask = fm;
+            // DLSS (RTX): render below native and reconstruct, which pays for the ray tracing
+            cam.allowDynamicResolution = true; hdCam.allowDynamicResolution = true; hdCam.allowDeepLearningSuperSampling = true;
             hdCam.clearColorMode = HDAdditionalCameraData.ClearColorMode.Sky;
             hdCam.volumeLayerMask = ~0;
             cgo.AddComponent<AudioListener>();
@@ -104,7 +106,7 @@ namespace NightShift
             ssr.quality.Override((int)ScalableSettingLevelParameter.Level.High);
             ssr.reflectSky.Override(true);
 
-            var ao = Add<ScreenSpaceAmbientOcclusion>(profile);
+            ao = Add<ScreenSpaceAmbientOcclusion>(profile);
             ao.intensity.Override(.8f); ao.radius.Override(1.2f); ao.quality.Override((int)ScalableSettingLevelParameter.Level.High);
             var cs = Add<ContactShadows>(profile); cs.enable.Override(true); cs.length.Override(.25f);
             var sh = Add<HDShadowSettings>(profile); sh.maxShadowDistance.Override(160f);
@@ -135,12 +137,17 @@ namespace NightShift
         public void SetQuality(int q)
         {
             quality = q;
-            planar.gameObject.SetActive(q >= 1);
+            planar.gameObject.SetActive(false);   // SSR handles the wet street; the planar probe re-rendered the whole city every frame
             fog.enableVolumetricFog.Override(true);
             fog.quality.Override(q >= 2 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Medium);
             ssr.quality.Override(q >= 1 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Low);
             motion.intensity.Override(q >= 1 ? .35f : 0);
             if (gi != null) { gi.enable.Override(q >= 1); gi.quality.Override(q >= 2 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Medium); }
+            // Ultra on a DXR GPU: ray-traced reflections, GI and AO (performance mode)
+            rayTraced = q >= 2 && SystemInfo.supportsRayTracing;
+            var mode = rayTraced ? RayCastingMode.RayTracing : RayCastingMode.RayMarching;
+            ssr.tracing.Override(mode); if (gi != null) gi.tracing.Override(mode); if (ao != null) ao.rayTracing.Override(rayTraced);
+            Debug.Log($"[NightShift] quality {q}, ray tracing {(rayTraced ? "on" : "off")} (supported {SystemInfo.supportsRayTracing})");
         }
 
         public void SetExposure(float ev) { exposure.fixedExposure.Override(ev); }

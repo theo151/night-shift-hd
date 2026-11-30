@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
 using UnityEngine;
@@ -145,12 +146,25 @@ namespace NightShift.EditorTools
         // texture sets: name, metres covered by one tile
         static readonly (string tex, float metres)[] Sets = { ("concrete", 2), ("render", 2), ("tile", 1), ("metal", 2), ("brick", 1), ("shutter", 1), ("asphalt", 4), ("paving", 2), ("wood", 1), ("kerb", 1) };
 
+        // macro synthesis factor per texture set (see Tools texmacro.py): how many source tiles one macro texture spans
+        static readonly Dictionary<string, float> Macro = new() { ["asphalt"] = 8, ["concrete"] = 4, ["render"] = 4, ["brick"] = 4, ["tile"] = 4, ["metal"] = 4, ["shutter"] = 4, ["paving"] = 8, ["kerb"] = 8, ["wood"] = 4 };
         static Material Pbr(string matName, string tex, float metres, Color tint, float normalScale = 1, float smoothMax = 1)
         {
             var m = Get("City/" + matName, lit);
             SetBase(m, tint);
+            // non-repeating macro set (synthesised offline; repeats only every Macro x metres) plus a detail map on top
+            float k = 1;
+            if (Tex(tex + "x_a") != null && Macro.TryGetValue(tex, out var mk)) { k = mk; tex += "x"; }
             var a = Tex(tex + "_a"); var nn = Tex(tex + "_n"); var mm = Tex(tex + "_m");
             m.SetTexture("_BaseColorMap", a); m.SetTexture("_NormalMap", nn); m.SetTexture("_MaskMap", mm);
+            metres *= k;
+            var dm = k > 1 ? Tex(tex + "_d") : null;
+            if (dm != null)
+            {
+                m.SetTexture("_DetailMap", dm); m.SetTextureScale("_DetailMap", Vector2.one * k * 1.31f);
+                m.SetFloat("_DetailAlbedoScale", .7f); m.SetFloat("_DetailNormalScale", .5f); m.SetFloat("_DetailSmoothnessScale", .4f);
+            }
+            else m.SetTexture("_DetailMap", null);
             m.SetFloat("_NormalScale", normalScale);
             m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", smoothMax);
             m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1);
