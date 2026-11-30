@@ -15,6 +15,7 @@ namespace NightShift
         public static Game I;
         public enum State { Title, Drive, Paused, End }
         public State state = State.Title;
+        public bool Driving => state == State.Drive;
         public float clock;          // hours past 22:00
         public int money, fares; public int quota = 20000;
         public const float ShiftSeconds = 20 * 60;
@@ -49,7 +50,7 @@ namespace NightShift
         {
             state = State.Drive; clock = 0; money = 0; fares = 0; hired = false;
             ChaseCam.I.orbit = false; ChaseCam.I.enabled = true; car.Release(); car.control = true; ChaseCam.I.Snap(); Time.timeScale = 1;
-            Hud.I.ShowTitle(false); Hud.I.Toast("THE SHIFT STARTS · find a hail on the kerb", 4);
+            Hud.I.ShowTitle(false); Hud.I.Toast("THE SHIFT STARTS · find a hail on the kerb", 4); Radio.I?.ShiftStart();
         }
 
         void Update()
@@ -152,7 +153,7 @@ namespace NightShift
             }
         }
 
-        public void OnCrash(float impact) { if (hired) crashPenalty += impact * 12; }
+        public void OnCrash(float impact) { if (hired) crashPenalty += impact * 12; Radio.I?.Crash(impact); }
 
         // ------------------------------------------------------------------ markers
         GameObject Ring(Vector3 pos, Material m, float radius)

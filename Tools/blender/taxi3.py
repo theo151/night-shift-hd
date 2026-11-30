@@ -74,7 +74,8 @@ class NB:
 
 WHITE = (.52, .51, .48); GUN = (.034, .036, .04); DGREY = (.06, .063, .068); YEL = (.80, .38, .008)
 VARIANT = os.environ.get("NS_VARIANT", "")
-if VARIANT: YEL = {"v1": (.0, .20, .26), "v2": (.46, .025, .02)}[VARIANT]; METAL = (.17, .165, .16)
+METAL = (.17, .165, .16)
+if VARIANT: YEL = {"v1": (.0, .20, .26), "v2": (.46, .025, .02)}[VARIANT]
 
 def livery_material(name, dark=False):
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; nb = NB(nt)
@@ -124,7 +125,7 @@ def livery_material(name, dark=False):
     g = nb.clamp(g)
     col = nb.mulc(col, nb.sub(1.0, nb.mul(g, .72)))
     # ---------------- wear: chipped edges, scratches, specks, cavity dirt, streaks
-    bev = nb.node('ShaderNodeBevel', samples=8); bev.inputs['Radius'].default_value = .03
+    bev = nb.node('ShaderNodeBevel', samples=16); bev.inputs['Radius'].default_value = .03
     dot = nb.node('ShaderNodeVectorMath', operation='DOT_PRODUCT'); nt.links.new(bev.outputs[0], dot.inputs[0]); nt.links.new(geo.outputs['Normal'], dot.inputs[1])
     edge = nb.ss(.03, .16, nb.inv(dot.outputs['Value']))
     n1 = nb.noise(tc.outputs['Object'], 9.0, 12, .7)
@@ -136,7 +137,7 @@ def livery_material(name, dark=False):
     mp2 = nb.node('ShaderNodeMapping'); nt.links.new(tc.outputs['Object'], mp2.inputs[0]); mp2.inputs['Scale'].default_value = (1, 4.0, 1)
     nt.links.new(mp2.outputs[0], vor.inputs['Vector'])
     scr = nb.mul(nb.inv(nb.ss(.0, .01, vor.outputs['Distance'])), nb.ss(.58, .64, nb.noise(tc.outputs['Object'], 3.0, 2, .5)))
-    ao = nb.node('ShaderNodeAmbientOcclusion', samples=16, only_local=True); ao.inputs['Distance'].default_value = .3
+    ao = nb.node('ShaderNodeAmbientOcclusion', samples=32, only_local=True); ao.inputs['Distance'].default_value = .3
     dirt = nb.inv(ao.outputs['AO'])
     col = nb.mulc(col, nb.sub(1.0, nb.mul(dirt, .55)))
     col = nb.mixc(nb.mul(streak, .35), col, (.16, .15, .13))
@@ -147,7 +148,7 @@ def livery_material(name, dark=False):
     rough = nb.add(nb.mul(rough, nb.inv(chips)), nb.mul(chips, .32))
     metal = nb.mul(chips, .85)
     # ---------------- normal: rounded bevels + seam grooves
-    bev2 = nb.node('ShaderNodeBevel', samples=8); bev2.inputs['Radius'].default_value = .012
+    bev2 = nb.node('ShaderNodeBevel', samples=16); bev2.inputs['Radius'].default_value = .012
     bump = nb.node('ShaderNodeBump'); bump.inputs['Strength'].default_value = .7; bump.inputs['Distance'].default_value = .004
     nb.put(nb.add(nb.mul(g, -1.0), nb.mul(chips, -.25)), bump.inputs['Height']); nt.links.new(bev2.outputs[0], bump.inputs['Normal'])
     nt.links.new(col, bsdf.inputs['Base Color']); nb.put(rough, bsdf.inputs['Roughness']); nb.put(metal, bsdf.inputs['Metallic'])
@@ -166,13 +167,13 @@ MT = dict(
     screen=M_("Screen", (1, .55, .12), 0, .25, e=(1, .55, .12), es=3), seat=M_("Seat", (.055, .03, .016), 0, .5),
     seat2=M_("SeatDark", (.035, .03, .028), 0, .6), tyre=M_("Rubber", (.016, .016, .018), 0, .8), disc=M_("WheelDisc", (.28, .275, .26), .55, .45),
     ring=M_("RingGlow", (1, .5, .1), 0, .3, e=(1, .42, .06), es=16), warm=M_("CabinGlow", (1, .55, .2), 0, .4, e=(1, .5, .16), es=4),
-    lens=M_("LensDark", (.01, .01, .012), 0, .1))
+    lens=M_("LensDark", (.01, .01, .012), 0, .1), plate=M_("Plate", (.8, .8, .75), 0, .4, e=(1, 1, .95), es=.6))
 # sign + screen images
 def img_mat(name, f, strength, base):
     m = MT[base]; t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(os.path.join(SRC, f))
     b = m.node_tree.nodes.get("Principled BSDF"); m.node_tree.links.new(t.outputs[0], b.inputs['Emission Color']); m.node_tree.links.new(t.outputs[0], b.inputs['Base Color'])
     b.inputs['Emission Strength'].default_value = strength
-img_mat("SignFace", "t3_sign.png", 5, 'sign'); img_mat("Screen", "t3_screen.png", 3, 'screen')
+img_mat("SignFace", "t3_sign.png", 5, 'sign'); img_mat("Screen", "t3_screen.png", 3, 'screen'); img_mat("Plate", "t3_plate.png", .6, 'plate')
 # glass: amber-tinted, transmissive in Cycles; the game reads alpha
 G = bpy.data.materials.new("Glass"); G.use_nodes = True; gb = G.node_tree.nodes.get("Principled BSDF")
 gb.inputs['Base Color'].default_value = (.07, .045, .03, 1); gb.inputs['Roughness'].default_value = .0; gb.inputs['Transmission Weight'].default_value = .45
@@ -286,6 +287,11 @@ for side in (1, -1):
     boolean(hull, prism_x("_intake", [(-0.66, .285), (-1.10, .285), (-1.10, .63), (-0.80, .63)], .83 * side, 1.35 * side, MT['vent']))
     boolean(hull, prism_z("_hvent", [(.50 * side, 2.26), (.76 * side, 2.15), (.76 * side, 1.98), (.50 * side, 2.05)], .672, 1.2, MT['vent']))
     boolean(hull, prism_u("_lip", [(.10 * side, .27), (.62 * side, .29), (.66 * side, .36), (.12 * side, .36)], 2.40, 3.2, MT['vent']))
+# rear: recessed tail panel + engine-cover louvres on the deck
+boolean(hull, prism_u("_rearpanel", [(-.78, .46), (.78, .46), (.74, .86), (-.74, .86)], -2.95, -2.745, MT['trim']))
+for k in range(7):
+    u0 = -1.70 - k * .12
+    boolean(hull, prism_z("_louvre", [(-.40, u0), (.40, u0), (.40, u0 - .055), (-.40, u0 - .055)], .965, 1.2, MT['vent']))
 log("cuts", len(hull.data.polygons))
 for ob in [hull] + covers: finish(ob, .009, 2, 28)
 
@@ -369,12 +375,19 @@ for sx in (1, -1):
     glows.append(strip("WingLED", (.84 * sx, -1.905, 1.432), (.12 * sx, -1.905, 1.432), .018, MT['glow'], root))
     for k in range(3): glows.append(strip("IntakeGlow", (.86 * sx, -.86 - k * .08, .33), (.86 * sx, -.80 - k * .08, .60), .02, MT['glow'], root))
     glows.append(strip("ScoopMark", (.99 * sx, 1.10, .50), (.99 * sx, 1.02, .56), .015, MT['glow'], root))
-    glows.append(strip("Tail", (.82 * sx, -2.805, .74), (.18 * sx, -2.805, .74), .035, MT['tail'], root))
     for k in range(6):   # vertical slats in the front scoop
         inter.append(box("ScoopFin", P(.86 * sx, 1.04 - k * .11, .37), (.05, .018, .2), MT['metal'], root, bev=.003))
     for k in range(5):   # hood vent slats
         inter.append(box("HVentFin", P(.63 * sx, 2.18 - k * .04, .684), (.22, .01, .02), MT['metal'], root, bev=0))
-glows.append(strip("Rear", (.5, -2.805, .62), (-.5, -2.805, .62), .012, MT['glow'], root))
+glows.append(strip("Rear", (.5, -2.75, .50), (-.5, -2.75, .50), .012, MT['glow'], root))
+for sx in (1, -1):   # twin round tail clusters, thruster nozzles, wing trailing LED
+    glows.append(cyl_obj("TailRing", P(.50 * sx, -2.742, .66), .15, .15, .03, MT['tail'], root, seg=32, rot=(math.radians(90), 0, 0), bev=0))
+    inter.append(cyl_obj("TailLens", P(.50 * sx, -2.758, .66), .115, .115, .03, MT['lens'], root, seg=32, rot=(math.radians(90), 0, 0), bev=0))
+    glows.append(cyl_obj("TailCore", P(.50 * sx, -2.774, .66), .045, .045, .01, MT['tail'], root, seg=20, rot=(math.radians(90), 0, 0), bev=0))
+    inter.append(cyl_obj("Nozzle", P(.26 * sx, -2.80, .36), .10, .085, .16, MT['metal'], root, seg=28, rot=(math.radians(90), 0, 0), bev=.004))
+    glows.append(cyl_obj("NozzleGlow", P(.26 * sx, -2.875, .36), .07, .07, .01, MT['glow'], root, seg=24, rot=(math.radians(90), 0, 0), bev=0))
+    glows.append(strip("WingTail", (.86 * sx, -2.905, 1.44), (.10 * sx, -2.905, 1.44), .018, MT['tail'], root))
+glows.append(quad_uv("Plate", [P(.24, -2.752, .47), P(-.24, -2.752, .47), P(-.24, -2.752, .545), P(.24, -2.752, .545)], MT['plate'], root))
 # roof sign
 SU, SZ = .02, 1.30
 inter.append(box("SignBox", P(0, SU, SZ + .095), (.86, .30, .17), MT['trim'], root, bev=.012))
@@ -507,10 +520,10 @@ def uv_and_bake():
     def save(im, path):
         im.filepath_raw = path; im.file_format = 'PNG'; im.save()
     # albedo
-    target("t3_body_a", 4096, False); sc.cycles.samples = 16
+    target("t3_body_a", 4096, False); sc.cycles.samples = 64
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}); save(imgs["t3_body_a"], os.path.join(BAKE, "t3_body_a%s.png" % ("_" + VARIANT if VARIANT else ""))); log("bake albedo")
     if VARIANT: return None
-    target("t3_body_n", 4096, True); sc.cycles.samples = 8
+    target("t3_body_n", 4096, True); sc.cycles.samples = 64
     bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT'); save(imgs["t3_body_n"], os.path.join(BAKE, "t3_body_n.png")); log("bake normal")
     target("t3_body_r", 2048, True); bpy.ops.object.bake(type='ROUGHNESS'); save(imgs["t3_body_r"], os.path.join(BAKE, "t3_body_r.png")); log("bake rough")
     target("t3_body_ao", 2048, True); sc.cycles.samples = 64

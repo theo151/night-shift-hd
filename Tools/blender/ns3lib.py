@@ -202,8 +202,8 @@ def bake_atlas(objs, livery_mats, prefix, size=4096, small=2048):
             nt = m.node_tree; t = nt.nodes.get("_bake") or nt.nodes.new('ShaderNodeTexImage'); t.name = "_bake"; t.image = im; nt.nodes.active = t
     def save(n):
         im = imgs[n]; im.filepath_raw = os.path.join(BAKE, n + ".png"); im.file_format = 'PNG'; im.save()
-    target(prefix + "_a", size, False); sc.cycles.samples = 16; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}); save(prefix + "_a"); log("bake albedo")
-    target(prefix + "_n", size, True); sc.cycles.samples = 8; bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT'); save(prefix + "_n"); log("bake normal")
+    target(prefix + "_a", size, False); sc.cycles.samples = 64; bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}); save(prefix + "_a"); log("bake albedo")
+    target(prefix + "_n", size, True); sc.cycles.samples = 64; bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT'); save(prefix + "_n"); log("bake normal")
     target(prefix + "_r", small, True); bpy.ops.object.bake(type='ROUGHNESS'); save(prefix + "_r")
     target(prefix + "_ao", small, True); sc.cycles.samples = 64; bpy.ops.object.bake(type='AO'); save(prefix + "_ao")
     for m in livery_mats:

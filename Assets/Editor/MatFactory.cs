@@ -100,6 +100,7 @@ namespace NightShift.EditorTools
                         m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1); m.SetFloat("_CoatMask", 0);
                     }
                     if (mi.name == "SignFace") { var st = Tex("t3_sign"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.25f, .25f, .25f)); Emissive(m, Color.white, 140, st); } }
+                    if (mi.name == "Plate") { var st = Tex("t3_plate"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, Color.white); Emissive(m, Color.white, 6, st); } }
                     if (mi.name == "Screen") { var st = Tex("t3_screen"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.1f, .1f, .1f)); Emissive(m, Color.white, 55, st); } }
                 }
                 if (name == "kei3")
@@ -202,8 +203,12 @@ namespace NightShift.EditorTools
             // windows: interiors atlas as emission (lit / dim) and plain reflective glass
             Glass("WinLit", "interiors", 45, new Color(1, .95f, .88f));
             Glass("WinDim", "interiors", 12, new Color(1, .9f, .8f));
+            Glass("WinLitWarm", "interiors", 50, new Color(1f, .74f, .46f));
+            Glass("WinLitCool", "interiors", 38, new Color(.76f, .87f, 1f));
+            Glass("WinTV", "interiors", 22, new Color(.42f, .58f, 1f));
+            Glass("WinNeon", "interiors", 28, new Color(1f, .4f, .78f));
             Glass("WinDark", null, 0, Color.black);
-            Glass("ShopGlass", "interiors", 42, Color.white);
+            Glass("ShopGlass", "interiors", 34, new Color(1f, .86f, .7f));
             // neon signs: the HD atlas from the web build (Resources/Data/signs.json holds the slot rectangles)
             var sign = Get("City/Sign", lit); var st = Tex("signs");
             SetBase(sign, new Color(.22f, .22f, .22f)); sign.SetTexture("_BaseColorMap", st); sign.SetFloat("_Smoothness", .75f); sign.SetFloat("_Metallic", 0);
@@ -246,7 +251,7 @@ namespace NightShift.EditorTools
             Glow("UmbrellaRimPink", new Color(1f, .3f, .7f), 260);
             Glow("Searchlight", new Color(.9f, .95f, 1f), 1200);
             // fx
-            Fx("Rain", "fx_rain", new Color(.6f, .65f, .75f), 3.5f, true);
+            Fx("Rain", "fx_rain", new Color(.6f, .65f, .75f), 1.6f, true);
             Fx("Splash", "fx_soft", new Color(.7f, .75f, .85f), 3f, true);
             Fx("Steam", "fx_soft", new Color(.55f, .55f, .6f), 1.5f, false);
             Fx("BeaconFx", "fx_beam", new Color(.15f, .8f, 1f), 30, true);

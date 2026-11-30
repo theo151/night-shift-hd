@@ -56,6 +56,7 @@ namespace NightShift
             hoverA = PointLight("HoverF", new Vector3(0, .1f, 1.7f), new Color(1f, .55f, .15f), 0, 9);
             // presentation rig: soft key + rim that ride with the cab so the livery always reads (racing-game style)
             PointLight("KeyFill", new Vector3(-1.7f, 3.4f, 1.3f), new Color(.82f, .88f, 1f), 950, 7.5f);
+            PointLight("KeyFill2", new Vector3(1.7f, 3.4f, -.4f), new Color(.82f, .88f, 1f), 800, 7.5f);
             PointLight("RimFill", new Vector3(1.5f, 2.6f, -3.8f), new Color(1f, .62f, .85f), 650, 6.5f);
             hoverB = PointLight("HoverR", new Vector3(0, .1f, -1.65f), new Color(1f, .55f, .15f), 0, 9);
             var col = gameObject.AddComponent<BoxCollider>(); col.center = new Vector3(0, .62f, 0f); col.size = new Vector3(2.06f, .80f, 5.65f);

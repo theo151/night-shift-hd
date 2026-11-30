@@ -20,7 +20,7 @@ namespace NightShift
         public GradientSky sky; public VisualEnvironment env; public ShadowsMidtonesHighlights smh; public SplitToning split; public WhiteBalance wb;
         PlanarReflectionProbe planar; Light moon;
         public int quality = 2;          // 0 low, 1 high, 2 ultra
-        public float baseEV = 3.4f;      // night exposure
+        public float baseEV = 3.0f;      // night exposure
 
         public static Look Create()
         {
@@ -51,9 +51,9 @@ namespace NightShift
             env.skyType.Override((int)SkyType.Gradient);
             env.skyAmbientMode.Override(SkyAmbientMode.Dynamic);
             sky = Add<GradientSky>(profile);
-            sky.top.Override(new Color(.006f, .008f, .022f)); sky.middle.Override(new Color(.11f, .05f, .12f)); sky.bottom.Override(new Color(.03f, .05f, .07f));
+            sky.top.Override(new Color(.03f, .03f, .11f)); sky.middle.Override(new Color(.24f, .07f, .26f)); sky.bottom.Override(new Color(.09f, .05f, .16f));
             sky.gradientDiffusion.Override(1.6f);
-            sky.exposure.Override(0.6f);
+            sky.exposure.Override(1.5f);
             sky.updateMode.Override(EnvironmentUpdateMode.OnChanged);
 
             exposure = Add<Exposure>(profile);
@@ -61,31 +61,31 @@ namespace NightShift
 
             fog = Add<Fog>(profile);
             fog.enabled.Override(true);
-            fog.meanFreePath.Override(55f);
-            fog.baseHeight.Override(10f); fog.maximumHeight.Override(140f);
+            fog.meanFreePath.Override(30f);
+            fog.baseHeight.Override(14f); fog.maximumHeight.Override(160f);
             fog.maxFogDistance.Override(2000f);
             fog.colorMode.Override(FogColorMode.SkyColor);
             fog.mipFogMaxMip.Override(.6f);
             fog.enableVolumetricFog.Override(true);
-            fog.albedo.Override(new Color(.82f, .84f, .9f));
+            fog.albedo.Override(new Color(.9f, .68f, 1f));
             fog.anisotropy.Override(.7f);
-            fog.globalLightProbeDimmer.Override(.6f);
+            fog.globalLightProbeDimmer.Override(.85f);
             fog.depthExtent.Override(180f); fog.sliceDistributionUniformity.Override(.6f);
             fog.denoisingMode.Override(FogDenoisingMode.Gaussian);
 
             bloom = Add<Bloom>(profile);
-            bloom.intensity.Override(.4f); bloom.scatter.Override(.78f); bloom.threshold.Override(.8f);
+            bloom.intensity.Override(.55f); bloom.scatter.Override(.8f); bloom.threshold.Override(.75f);
             bloom.anamorphic.Override(true);
 
             var tone = Add<Tonemapping>(profile); tone.mode.Override(TonemappingMode.ACES);
 
             color = Add<ColorAdjustments>(profile);
-            color.contrast.Override(16f); color.saturation.Override(-4f); color.postExposure.Override(0f);
-            wb = Add<WhiteBalance>(profile); wb.temperature.Override(-8f); wb.tint.Override(4f);
+            color.contrast.Override(12f); color.saturation.Override(22f); color.postExposure.Override(0f);
+            wb = Add<WhiteBalance>(profile); wb.temperature.Override(-4f); wb.tint.Override(12f);
             split = Add<SplitToning>(profile);
-            split.shadows.Override(new Color(.25f, .55f, .65f)); split.highlights.Override(new Color(1f, .5f, .7f)); split.balance.Override(-25f);
+            split.shadows.Override(new Color(.5f, .28f, .85f)); split.highlights.Override(new Color(1f, .55f, .42f)); split.balance.Override(-10f);
             smh = Add<ShadowsMidtonesHighlights>(profile);
-            smh.shadows.Override(new Vector4(.92f, .98f, 1.06f, -.02f));
+            smh.shadows.Override(new Vector4(1.04f, .9f, 1.14f, .05f));
             smh.highlights.Override(new Vector4(1.04f, 1f, .96f, 0f));
 
             grain = Add<FilmGrain>(profile); grain.type.Override(FilmGrainLookup.Thin2); grain.intensity.Override(.22f); grain.response.Override(.8f);
@@ -106,10 +106,10 @@ namespace NightShift
             var sh = Add<HDShadowSettings>(profile); sh.maxShadowDistance.Override(160f);
             var il = Add<IndirectLightingController>(profile); il.indirectDiffuseLightingMultiplier.Override(2.6f); il.reflectionLightingMultiplier.Override(1f);
 
-            // moonlight through cloud: a faint cold key so roofs and wet surfaces pick up shape
+            // purple moon key (the v2.1 night palette): facades read in colour, shadows stay violet
             var mgo = new GameObject("Moon"); mgo.transform.SetParent(transform); mgo.transform.rotation = Quaternion.Euler(38, -35, 0);
             moon = mgo.AddComponent<Light>(); mgo.AddHDLight(LightType.Directional);
-            moon.type = LightType.Directional; moon.lightUnit = LightUnit.Lux; moon.intensity = 1.2f; moon.color = new Color(.62f, .72f, 1f);
+            moon.type = LightType.Directional; moon.lightUnit = LightUnit.Lux; moon.intensity = 7f; moon.color = new Color(.56f, .58f, 1f);
             moon.shadows = LightShadows.Soft;
             var md = mgo.GetComponent<HDAdditionalLightData>(); md.volumetricDimmer = .6f; md.SetShadowResolution(2048);
 

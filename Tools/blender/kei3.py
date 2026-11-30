@@ -61,7 +61,7 @@ def livery(name, dark=False):
         g = nb.add(g, nb.mul(sm, nb.clamp(nb.add(side, front))))
     g = nb.clamp(nb.mul(g, nb.inv(win))); col = nb.mulc(col, nb.sub(1.0, nb.mul(g, .7)))
     # heavy wear (this truck works for a living)
-    bev = nb.node('ShaderNodeBevel', samples=8); bev.inputs['Radius'].default_value = .035
+    bev = nb.node('ShaderNodeBevel', samples=16); bev.inputs['Radius'].default_value = .035
     dot = nb.node('ShaderNodeVectorMath', operation='DOT_PRODUCT'); nt.links.new(bev.outputs[0], dot.inputs[0]); nt.links.new(geo.outputs['Normal'], dot.inputs[1])
     edge = nb.ss(.03, .16, nb.inv(dot.outputs['Value']))
     n1 = nb.noise(tc.outputs['Object'], 8.0, 12, .72)
@@ -73,7 +73,7 @@ def livery(name, dark=False):
     mp2 = nb.node('ShaderNodeMapping'); nt.links.new(tc.outputs['Object'], mp2.inputs[0]); mp2.inputs['Scale'].default_value = (1, 3.0, 1.4)
     nt.links.new(mp2.outputs[0], vor.inputs['Vector'])
     scr = nb.mul(nb.inv(nb.ss(.0, .008, vor.outputs['Distance'])), nb.mul(nb.ss(.64, .72, nb.noise(tc.outputs['Object'], 3.0, 2, .5)), nb.inv(win)))
-    ao = nb.node('ShaderNodeAmbientOcclusion', samples=16, only_local=True); ao.inputs['Distance'].default_value = .3
+    ao = nb.node('ShaderNodeAmbientOcclusion', samples=32, only_local=True); ao.inputs['Distance'].default_value = .3
     dirt = nb.inv(ao.outputs['AO'])
     col = nb.mulc(col, nb.sub(1.0, nb.mul(dirt, .6)))
     col = nb.mixc(nb.mul(streak, .45), col, (.15, .13, .11))
@@ -83,7 +83,7 @@ def livery(name, dark=False):
     rough = nb.add(nb.add(.5 if not dark else .58, nb.mul(dirt, .25)), nb.add(nb.mul(g, .2), nb.mul(streak, .2)))
     rough = nb.add(nb.mul(rough, nb.inv(chips)), nb.mul(chips, .35)); rough = nb.add(nb.mul(rough, nb.inv(win)), nb.mul(win, .08))
     metal = nb.mul(chips, .8)
-    bev2 = nb.node('ShaderNodeBevel', samples=8); bev2.inputs['Radius'].default_value = .012
+    bev2 = nb.node('ShaderNodeBevel', samples=16); bev2.inputs['Radius'].default_value = .012
     bump = nb.node('ShaderNodeBump'); bump.inputs['Strength'].default_value = .7; bump.inputs['Distance'].default_value = .004
     nb.put(nb.add(nb.mul(g, -1.0), nb.mul(chips, -.3)), bump.inputs['Height']); nt.links.new(bev2.outputs[0], bump.inputs['Normal'])
     nt.links.new(col, bsdf.inputs['Base Color']); nb.put(rough, bsdf.inputs['Roughness']); nb.put(metal, bsdf.inputs['Metallic'])

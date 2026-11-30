@@ -12,9 +12,9 @@ namespace NightShift
         {
             streaks = Make("Streaks", Mats.City("Rain"));
             var m = streaks.main; m.loop = true; m.startLifetime = 1.4f; m.startSpeed = 0; m.maxParticles = 9000; m.simulationSpace = ParticleSystemSimulationSpace.World;
-            m.startSize3D = true; m.startSizeX = new ParticleSystem.MinMaxCurve(.012f, .02f); m.startSizeY = new ParticleSystem.MinMaxCurve(.5f, .8f); m.startSizeZ = 1;
-            m.startColor = new Color(1, 1, 1, .32f);
-            var em = streaks.emission; em.rateOverTime = 5000;
+            m.startSize3D = true; m.startSizeX = new ParticleSystem.MinMaxCurve(.005f, .009f); m.startSizeY = new ParticleSystem.MinMaxCurve(.35f, .55f); m.startSizeZ = 1;
+            m.startColor = new Color(1, 1, 1, .18f);
+            var em = streaks.emission; em.rateOverTime = 4200;
             var sh = streaks.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(60, 1, 60); sh.position = new Vector3(0, 18, 0);
             var vel = streaks.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World; vel.x = new ParticleSystem.MinMaxCurve(-1.2f, -.8f); vel.y = new ParticleSystem.MinMaxCurve(-24f, -20f); vel.z = new ParticleSystem.MinMaxCurve(.3f, .6f);
             var r = streaks.GetComponent<ParticleSystemRenderer>(); r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = .03f; r.lengthScale = 1f;

@@ -115,6 +115,7 @@ namespace NightShift
             if (on) { var g = Game.I; endText.text = $"FARES  {g.fares}\nTAKINGS  ¥{g.money:N0}\nQUOTA  ¥{g.quota:N0}  ·  {(g.money >= g.quota ? "MET. MOSS OWES YOU A NOODLE." : "MISSED. THE METER NEVER LIES.")}\n\nENTER  ANOTHER NIGHT"; }
         }
         public void Toast(string s, float secs) { toast.text = s; toastT = secs; }
+        public bool Talking => subT > .3f;
         public void Say(string who, string line, float secs) { subName.text = who; subLine.text = "“" + line + "”"; subT = secs; }
         public void SetVisible(bool on) { canvas.enabled = on; }
 

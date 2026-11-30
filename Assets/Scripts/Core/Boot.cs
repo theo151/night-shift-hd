@@ -27,7 +27,7 @@ namespace NightShift
             var chase = ChaseCam.Create(look.cam); chase.target = cab.transform; chase.car = car;
             chase.orbit = true; chase.orbitCenter = new Vector3(3 * City.P, 0, 3 * City.P);
             Rain.Create(look.cam.transform);
-            Hud.Create();
+            Hud.Create(); Radio.Create();
             Debug.Log("[NightShift] boot complete");
             if (Capture.Requested(out var dir)) Capture.Begin(dir);
         }
