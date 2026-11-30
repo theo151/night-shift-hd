@@ -144,6 +144,12 @@ namespace NightShift
             }
             // the top roof
             RoofDress(mb, tmin, tmax, Htop, style, rot, outward);
+            if (Htop > 28 && r.Chance(.55f))
+            {
+                var wc = r.Chance(.6f) ? new Color(1f, .7f, .45f) : Neon[r.Range(0, Neon.Length)];
+                var face = W(Mathf.Lerp(a, b, .5f), Htop + .6f, -vols[vols.Count - 1].inset + 1.2f);
+                WallWash(face, rot * new Vector3(0, -1f, -.38f), wc, Mathf.Min(Htop * .8f, 40), 9000, 120);
+            }
             if (Htop > 46) { AircraftLight(new Vector3(tmin.x + .5f, Htop + 1.5f, tmin.z + .5f)); AircraftLight(new Vector3(tmax.x - .5f, Htop + 1.5f, tmax.z - .5f)); }
             if (Htop > 60 && r.Chance(.6f)) WallScreen(W(Mathf.Lerp(a, b, .5f), 0, .35f), rot, Mathf.Min(Htop, 40), Mathf.Min(width, 16));
             if (r.Chance(.5f * Th.vines)) { float uc = a + r.Range(1f, width - 1); vines.Ivy(W(uc, Kerb, 0), outward, rot * Vector3.right, r.Range(3f, 9f), r.Range(4f, Mathf.Min(Htop, 22f))); }

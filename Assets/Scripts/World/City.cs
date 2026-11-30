@@ -18,7 +18,7 @@ namespace NightShift
         public static City I;
         public const float P = 78f, Road = 5.5f, Walk = 3.5f, Kerb = .18f;   // grid pitch, half road width, sidewalk width, kerb height
         public int nx = 7, nz = 7;
-        const int MaxSpill = 640;
+        const int MaxSpill = 1500;
         public float SizeX => nx * P; public float SizeZ => nz * P;
         public readonly List<Bounds> buildings = new();
         public readonly List<Vector3> hailSpots = new();
@@ -45,6 +45,7 @@ namespace NightShift
             new() { key = "spire", name = "HALCYON SPIRE", jp = "尖塔", tag = "The foot of the tower.", w = new[] { .8f, .3f, 6f, 1f }, floors = 1.7f, signs = 1f, lanterns = .3f, vines = .6f, heat = 1.5f, lamp = new Color(1f, .7f, .5f) },
         };
         public static Theme Th = Themes[0];
+        static readonly Color[] Neon = { new(1f, .2f, .55f), new(.25f, .8f, 1f), new(.7f, .3f, 1f), new(1f, .35f, .2f), new(.3f, 1f, .6f) };
         public static Theme ThemeOf(string key) { foreach (var t in Themes) if (t.key == key) return t; return Themes[0]; }
         public Vector3 SpireCenter => new Vector3((nx / 2 + .5f) * P, 0, (nz / 2 + .5f) * P);
 
@@ -313,6 +314,7 @@ namespace NightShift
                 for (int q = 0; q < 3; q++) { float vy = 4.4f + 3.2f * r.Range(0, floors) + 1.15f; float u0 = lo + 4 * r.Range(0, Mathf.Max(1, cols)) + .6f; vines.Curtain(W(u0, vy, 1.18f), W(u0 + 2.8f, vy, 1.18f), r.Range(1.2f, 4f), outward, 1.6f); }
             // rooftop billboard on mid-rise blocks
             RoofDress(mb, bmin, bmax, H, style, rot, outward);
+            if (H > 28 && r.Chance(.5f)) WallWash(W(Mathf.Lerp(lo, hi, .5f), H + .6f, 1.2f), rot * new Vector3(0, -1f, -.38f), r.Chance(.6f) ? new Color(1f, .7f, .45f) : Neon[r.Range(0, Neon.Length)], Mathf.Min(H * .8f, 40), 9000, 120);
             var go = mb.Bake(style + "_" + buildings.Count, root);
             go.layer = 10;
             var rend = go.GetComponent<MeshRenderer>();
@@ -369,6 +371,8 @@ namespace NightShift
                 if (style == Style.Old) PutModule(mb, "Cornice", basePos + Vector3.up * H, rot, C, -1);
                 PutModule(mb, "Parapet", basePos + Vector3.up * (H + (style == Style.Old ? .7f : 0)), rot, C, -1);
                 if (!ground) continue;
+                // shopfront uplights grazing the facade: warm sodium mostly, the district's neon colour sometimes
+                if (r.Chance(.28f)) WallWash(basePos + rot * new Vector3(0, 4.0f, .9f), rot * new Vector3(0, 1f, -.32f), r.Chance(.7f) ? new Color(1f, .62f, .34f) : Neon[r.Range(0, Neon.Length)], Mathf.Min(H, 22), 5200, 100);
                 // signs everywhere: blade signs at varied heights, lightboxes stacked up the lower floors
                 if (r.Chance(.95f * Mathf.Min(1, Th.signs))) BladeSign(basePos + rot * new Vector3(r.Chance(.5f) ? -1.9f : 1.9f, 0, 0), rot, Mathf.Min(floors, 5));
                 if (r.Chance(.6f * Th.signs)) BladeSign(basePos + rot * new Vector3(r.Chance(.5f) ? -1.9f : 1.9f, 0, 0), rot, Mathf.Min(floors, 7));
@@ -450,14 +454,14 @@ namespace NightShift
                 var wallP = basePos + Vector3.up * (y + h / 2 + yy); var signP = c + Vector3.up * yy - facadeRot * Vector3.forward * (w / 2);
                 frames.Box(M("Metal"), Vector3.Min(wallP, signP) - new Vector3(.025f, .025f, .025f), Vector3.Max(wallP, signP) + new Vector3(.025f, .025f, .025f));
             }
-            if (r.Chance(.5f)) SpillLight(c + facadeRot * Vector3.forward * .6f, s.col, 14, 1300);
+            SpillLight(c - facadeRot * Vector3.forward * (w * .3f) + facadeRot * Vector3.forward * .2f, s.col, 12, 3200);   // the sign lights the wall it hangs from
         }
         void ShopSign(Vector3 basePos, Quaternion rot)
         {
             var s = PickSlot(r.Chance(.8f) ? "h" : "sq"); float w = s.aspect >= 1.5f ? 3.3f : 1.1f; float h = w / s.aspect;
             var c = basePos + Vector3.up * 3.78f + rot * new Vector3(0, 0, .14f);
             SignQuad(signs, c, rot, w, Mathf.Min(h, .9f), s, false);
-            if (r.Chance(.35f)) SpillLight(c + rot * Vector3.forward * 1.2f + Vector3.down * 1.4f, s.col, 10, 1000);
+            if (r.Chance(.5f)) SpillLight(c + rot * Vector3.forward * 1.0f + Vector3.down * 1.0f, s.col, 10, 2200);
         }
         /// <summary>Shop awning with a lit valance strip and a warm pool of light on the pavement.</summary>
         void LitAwning(MeshBuilder mb, Vector3 basePos, Quaternion rot)
@@ -488,7 +492,7 @@ namespace NightShift
             SignQuad(signs, c, rot, w, h, s, false);
             var back = c - rot * Vector3.forward * .14f; var ext = rot * new Vector3(w / 2 + .05f, 0, .08f); var ey = new Vector3(0, h / 2 + .05f, 0);
             var a = back - ext - ey; var b = back + ext + ey; frames.Box(M("Metal"), Vector3.Min(a, b), Vector3.Max(a, b));
-            if (r.Chance(.3f)) SpillLight(c + rot * Vector3.forward * 1.5f, s.col, 12, 1400);
+            if (r.Chance(.6f)) SpillLight(c + rot * Vector3.forward * .9f, s.col, 10, 2600);
         }
         /// <summary>A lit billboard on a steel truss on the roof, facing the street.</summary>
         void RoofBillboard(Vector3 basePos, Quaternion rot, float width)
@@ -531,6 +535,17 @@ namespace NightShift
             frames.Box(M("Metal"), p - new Vector3(.04f, 1.5f, .04f), p + new Vector3(.04f, -.12f, .04f));
         }
 
+        /// <summary>Architectural wash: a wide spot grazing up (or down) a facade so the wall itself reads at night.</summary>
+        public Light WallWash(Vector3 pos, Vector3 dir, Color col, float range, float lumens, float angle = 110)
+        {
+            if (lightCount >= MaxSpill) return null;
+            var go = new GameObject("Wash"); go.transform.SetParent(root, false); go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(dir));
+            var l = go.AddComponent<Light>(); go.AddHDLight(LightType.Spot);
+            l.type = LightType.Spot; l.spotAngle = angle; l.innerSpotAngle = angle * .4f; l.color = col; l.lightUnit = LightUnit.Lumen; l.intensity = lumens; l.range = range; l.shadows = LightShadows.None;
+            var hd = go.GetComponent<HDAdditionalLightData>(); hd.fadeDistance = 220; hd.volumetricDimmer = 0;
+            lightCount++; return l;
+        }
+
         public Light SpillLight(Vector3 pos, Color col, float range, float lumens, bool rect = false, Quaternion rot = default, Vector2 size = default, bool shadows = false)
         {
             if (!rect && lightCount >= MaxSpill) return null;
@@ -541,7 +556,7 @@ namespace NightShift
             l.color = new Color(Mathf.Max(col.r, .05f), Mathf.Max(col.g, .05f), Mathf.Max(col.b, .05f));
             l.lightUnit = LightUnit.Lumen; l.intensity = lumens; l.range = range; l.shadows = shadows ? LightShadows.Soft : LightShadows.None;
             var hd = go.GetComponent<HDAdditionalLightData>();
-            hd.fadeDistance = rect ? 400 : 140; hd.volumetricFadeDistance = rect ? 200 : 70; hd.volumetricDimmer = rect ? .35f : .55f;
+            hd.fadeDistance = rect ? 400 : 130; hd.volumetricFadeDistance = rect ? 200 : 45; hd.volumetricDimmer = rect ? .35f : (r.Chance(.15f) ? .5f : 0f);   // few volumetric: they are the expensive part
             lightCount++;
             return l;
         }

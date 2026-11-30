@@ -16,7 +16,7 @@ namespace NightShift
         public Camera cam; public HDAdditionalCameraData hdCam;
         public VolumeProfile profile; Volume volume;
         public Fog fog; public Exposure exposure; public Bloom bloom; public ColorAdjustments color; public MotionBlur motion; public DepthOfField dof;
-        public ScreenSpaceReflection ssr; public ChromaticAberration ca; public Vignette vignette; public FilmGrain grain; public LensDistortion lens;
+        public ScreenSpaceReflection ssr; public GlobalIllumination gi; public ChromaticAberration ca; public Vignette vignette; public FilmGrain grain; public LensDistortion lens;
         public GradientSky sky; public VisualEnvironment env; public ShadowsMidtonesHighlights smh; public SplitToning split; public WhiteBalance wb;
         PlanarReflectionProbe planar; Light moon;
         public int quality = 2;          // 0 low, 1 high, 2 ultra
@@ -38,6 +38,10 @@ namespace NightShift
             hdCam.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
             hdCam.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
             hdCam.taaSharpenStrength = .12f;
+            // screen-space GI: neon, shop windows and lit flats bounce colour onto the walls around them
+            hdCam.customRenderingSettings = true;
+            var fs = hdCam.renderingPathCustomFrameSettings; fs.SetEnabled(FrameSettingsField.SSGI, true); hdCam.renderingPathCustomFrameSettings = fs;
+            var fm = hdCam.renderingPathCustomFrameSettingsOverrideMask; fm.mask[(uint)FrameSettingsField.SSGI] = true; hdCam.renderingPathCustomFrameSettingsOverrideMask = fm;
             hdCam.clearColorMode = HDAdditionalCameraData.ClearColorMode.Sky;
             hdCam.volumeLayerMask = ~0;
             cgo.AddComponent<AudioListener>();
@@ -51,7 +55,7 @@ namespace NightShift
             env.skyType.Override((int)SkyType.Gradient);
             env.skyAmbientMode.Override(SkyAmbientMode.Dynamic);
             sky = Add<GradientSky>(profile);
-            sky.top.Override(new Color(.008f, .007f, .028f)); sky.middle.Override(new Color(.07f, .03f, .07f)); sky.bottom.Override(new Color(.075f, .038f, .03f));
+            sky.top.Override(new Color(.03f, .022f, .07f)); sky.middle.Override(new Color(.22f, .09f, .16f)); sky.bottom.Override(new Color(.3f, .14f, .08f));
             sky.gradientDiffusion.Override(1.6f);
             sky.exposure.Override(1.0f);
             sky.updateMode.Override(EnvironmentUpdateMode.OnChanged);
@@ -104,7 +108,9 @@ namespace NightShift
             ao.intensity.Override(.8f); ao.radius.Override(1.2f); ao.quality.Override((int)ScalableSettingLevelParameter.Level.High);
             var cs = Add<ContactShadows>(profile); cs.enable.Override(true); cs.length.Override(.25f);
             var sh = Add<HDShadowSettings>(profile); sh.maxShadowDistance.Override(160f);
-            var il = Add<IndirectLightingController>(profile); il.indirectDiffuseLightingMultiplier.Override(16f); il.reflectionLightingMultiplier.Override(1f);
+            gi = Add<GlobalIllumination>(profile); gi.enable.Override(true); gi.fullResolutionSS.Override(false); gi.depthBufferThickness.Override(.25f);
+            gi.rayMiss.Override(RayMarchingFallbackHierarchy.ReflectionProbesAndSky);
+            var il = Add<IndirectLightingController>(profile); il.indirectDiffuseLightingMultiplier.Override(5f); il.reflectionLightingMultiplier.Override(1f);
 
             // faint violet moon: the city is lit by its own sodium lamps and shopfronts (the v2.1 palette)
             var mgo = new GameObject("Moon"); mgo.transform.SetParent(transform); mgo.transform.rotation = Quaternion.Euler(38, -35, 0);
@@ -134,6 +140,7 @@ namespace NightShift
             fog.quality.Override(q >= 2 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Medium);
             ssr.quality.Override(q >= 1 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Low);
             motion.intensity.Override(q >= 1 ? .35f : 0);
+            if (gi != null) { gi.enable.Override(q >= 1); gi.quality.Override(q >= 2 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Medium); }
         }
 
         public void SetExposure(float ev) { exposure.fixedExposure.Override(ev); }
@@ -152,13 +159,13 @@ namespace NightShift
         /// <summary>Per-district mood on top of the base night: a little warmer, pinker or more sodium; and dawn.</summary>
         public void Mood(string key)
         {
-            float temp = 9, tint = 2, sat = -4, ev = baseEV, moonLux = 3.2f; Color mid = new(.07f, .03f, .07f), top = new(.008f, .007f, .028f), fogA = new(.85f, .74f, .72f), moonC = new(.6f, .52f, .85f);
+            float temp = 9, tint = 2, sat = -4, ev = baseEV, moonLux = 3.2f; Color mid = new(.22f, .09f, .16f), top = new(.03f, .022f, .07f), fogA = new(.85f, .74f, .72f), moonC = new(.6f, .52f, .85f);
             switch (key)
             {
-                case "stacks": tint = 7; sat = 0; mid = new Color(.09f, .03f, .08f); break;
+                case "stacks": tint = 7; sat = 0; mid = new Color(.26f, .08f, .2f); break;
                 case "orchard": temp = 12; sat = 1; fogA = new Color(.85f, .78f, .68f); break;
-                case "drowned": temp = 16; sat = 2; mid = new Color(.07f, .035f, .03f); fogA = new Color(.9f, .75f, .6f); break;
-                case "spire": temp = 4; tint = 3; mid = new Color(.06f, .03f, .08f); break;
+                case "drowned": temp = 16; sat = 2; mid = new Color(.24f, .12f, .08f); fogA = new Color(.9f, .75f, .6f); break;
+                case "spire": temp = 4; tint = 3; mid = new Color(.18f, .08f, .22f); break;
                 case "dawn": temp = 6; tint = 6; sat = 2; ev = baseEV - 1.6f; moonLux = 30; moonC = new Color(1f, .62f, .55f); top = new Color(.12f, .1f, .25f); mid = new Color(.9f, .42f, .38f); fogA = new Color(1f, .8f, .78f); break;
             }
             wb.temperature.Override(temp); wb.tint.Override(tint); color.saturation.Override(sat); exposure.fixedExposure.Override(ev);

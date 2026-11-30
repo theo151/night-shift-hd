@@ -30,7 +30,7 @@ namespace NightShift.EditorTools
             var hd = AssetDatabase.LoadAssetAtPath<HDRenderPipelineAsset>(path);
             if (hd == null) { hd = ScriptableObject.CreateInstance<HDRenderPipelineAsset>(); AssetDatabase.CreateAsset(hd, path); }
             var s = hd.currentPlatformRenderPipelineSettings;
-            s.supportSSR = true; s.supportSSRTransparent = false; s.supportSSAO = true; s.supportVolumetrics = true; s.supportDecals = true;
+            s.supportSSR = true; s.supportSSGI = true; s.supportSSRTransparent = false; s.supportSSAO = true; s.supportVolumetrics = true; s.supportDecals = true;
             s.supportMotionVectors = true; s.supportShadowMask = false; s.supportVolumetricClouds = false; s.supportWater = false;
             s.colorBufferFormat = RenderPipelineSettings.ColorBufferFormat.R16G16B16A16;
             s.supportedLitShaderMode = RenderPipelineSettings.SupportedLitShaderMode.DeferredOnly;
@@ -38,7 +38,7 @@ namespace NightShift.EditorTools
             s.supportRayTracing = false;
             var ll = s.lightLoopSettings;
             ll.planarReflectionAtlasSize = PlanarReflectionAtlasResolution.Resolution4096;
-            ll.maxPunctualLightsOnScreen = 512; ll.maxAreaLightsOnScreen = 64; ll.maxPlanarReflectionOnScreen = 2; ll.maxCubeReflectionOnScreen = 16;
+            ll.maxPunctualLightsOnScreen = 2048; ll.maxAreaLightsOnScreen = 128; ll.maxPlanarReflectionOnScreen = 2; ll.maxCubeReflectionOnScreen = 16;
             ll.reflectionProbeTexCacheSize = ReflectionProbeTextureCacheResolution.Resolution4096x4096;
             s.lightLoopSettings = ll;
             hd.currentPlatformRenderPipelineSettings = s;
