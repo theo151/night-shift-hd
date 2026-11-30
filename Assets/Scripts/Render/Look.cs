@@ -61,27 +61,27 @@ namespace NightShift
 
             fog = Add<Fog>(profile);
             fog.enabled.Override(true);
-            fog.meanFreePath.Override(30f);
+            fog.meanFreePath.Override(42f);
             fog.baseHeight.Override(14f); fog.maximumHeight.Override(160f);
             fog.maxFogDistance.Override(2000f);
             fog.colorMode.Override(FogColorMode.SkyColor);
             fog.mipFogMaxMip.Override(.6f);
             fog.enableVolumetricFog.Override(true);
-            fog.albedo.Override(new Color(.9f, .68f, 1f));
+            fog.albedo.Override(new Color(.86f, .74f, .98f));
             fog.anisotropy.Override(.7f);
             fog.globalLightProbeDimmer.Override(.85f);
             fog.depthExtent.Override(180f); fog.sliceDistributionUniformity.Override(.6f);
             fog.denoisingMode.Override(FogDenoisingMode.Gaussian);
 
             bloom = Add<Bloom>(profile);
-            bloom.intensity.Override(.55f); bloom.scatter.Override(.8f); bloom.threshold.Override(.75f);
+            bloom.intensity.Override(.45f); bloom.scatter.Override(.78f); bloom.threshold.Override(.8f);
             bloom.anamorphic.Override(true);
 
             var tone = Add<Tonemapping>(profile); tone.mode.Override(TonemappingMode.ACES);
 
             color = Add<ColorAdjustments>(profile);
-            color.contrast.Override(12f); color.saturation.Override(22f); color.postExposure.Override(0f);
-            wb = Add<WhiteBalance>(profile); wb.temperature.Override(-4f); wb.tint.Override(12f);
+            color.contrast.Override(14f); color.saturation.Override(15f); color.postExposure.Override(0f);
+            wb = Add<WhiteBalance>(profile); wb.temperature.Override(-3f); wb.tint.Override(6f);
             split = Add<SplitToning>(profile);
             split.shadows.Override(new Color(.5f, .28f, .85f)); split.highlights.Override(new Color(1f, .55f, .42f)); split.balance.Override(-10f);
             smh = Add<ShadowsMidtonesHighlights>(profile);

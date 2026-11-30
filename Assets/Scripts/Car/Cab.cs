@@ -73,6 +73,7 @@ namespace NightShift
             var g = new GameObject(n); g.transform.SetParent(body, false); g.transform.localPosition = p;
             var l = g.AddComponent<Light>(); g.AddHDLight(LightType.Point);
             l.type = LightType.Point; l.color = c; l.lightUnit = LightUnit.Lumen; l.intensity = lm; l.range = range; l.shadows = LightShadows.None;
+            g.GetComponent<HDAdditionalLightData>().volumetricDimmer = n.Contains("Fill") ? 0f : .35f;   // presentation fills never light the fog
             return l;
         }
 

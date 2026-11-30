@@ -514,7 +514,7 @@ namespace NightShift
             l.color = new Color(Mathf.Max(col.r, .05f), Mathf.Max(col.g, .05f), Mathf.Max(col.b, .05f));
             l.lightUnit = LightUnit.Lumen; l.intensity = lumens; l.range = range; l.shadows = shadows ? LightShadows.Soft : LightShadows.None;
             var hd = go.GetComponent<HDAdditionalLightData>();
-            hd.fadeDistance = rect ? 400 : 140; hd.volumetricFadeDistance = rect ? 200 : 70; hd.volumetricDimmer = rect ? .5f : 1.2f;
+            hd.fadeDistance = rect ? 400 : 140; hd.volumetricFadeDistance = rect ? 200 : 70; hd.volumetricDimmer = rect ? .35f : .55f;
             lightCount++;
             return l;
         }
