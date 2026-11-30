@@ -112,6 +112,7 @@ namespace NightShift.EditorTools
                         m.SetFloat("_MetallicRemapMin", 0); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1);
                         m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1); m.SetFloat("_CoatMask", 0);
                     }
+                    if (mi.name == "Plate") { var st = Tex("t3_plate"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, Color.white); Emissive(m, Color.white, 6, st); } }
                     if (mi.name == "Screen") { var st = Tex("kv_screen"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.1f, .1f, .1f)); Emissive(m, Color.white, 50, st); } }
                 }
                 if ((name == "cab" || name == "cab2") && mi.name == "SignFace") { var st = Tex("cabsign"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.2f, .2f, .2f)); Emissive(m, Color.white, 160, st); } }

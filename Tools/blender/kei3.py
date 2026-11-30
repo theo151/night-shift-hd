@@ -53,6 +53,13 @@ def livery(name, dark=False):
             s_, t_ = side_st(u0, w, z0, w * asp); c, a = nb.tex(os.path.join(SRC, f), s_, t_); col = nb.mixc(nb.mul(a, msk), col, c)
         s_ = nb.div(nb.sub(x, .14), .48); t_ = nb.div(nb.sub(z, .56), .48 * 420 / 1400)
         c, a = nb.tex(os.path.join(SRC, "kv_t917.png"), s_, t_); col = nb.mixc(nb.mul(a, front), col, c)
+        rear = nb.ss(.4, .6, ny)   # tailgate: big T-917 and hazard stripes, read by the car behind
+        s_ = nb.div(nb.sub(.30, x), .60); t_ = nb.div(nb.sub(z, .80), .60 * 420 / 1400)
+        c, a = nb.tex(os.path.join(SRC, "kv_t917d.png"), s_, t_); col = nb.mixc(nb.mul(a, rear), col, c)
+        s_ = nb.div(nb.sub(.70, x), .34); t_ = nb.div(nb.sub(z, .63), .17)
+        c, a = nb.tex(os.path.join(SRC, "kv_hazard.png"), s_, t_); col = nb.mixc(nb.mul(a, rear), col, c)
+        s_ = nb.div(nb.sub(-.36, x), .34); t_ = nb.div(nb.sub(z, .63), .17)
+        c, a = nb.tex(os.path.join(SRC, "kv_hazard.png"), s_, t_); col = nb.mixc(nb.mul(a, rear), col, c)
     col = nb.mixc(win, col, WIN)
     # seams
     g = 0.0
@@ -95,9 +102,11 @@ def M_(n, c, metal=0, rough=.6, e=None, es=0, alpha=1): return mat(n, c, metal, 
 MT = dict(under=M_("Under", (.018, .018, .02), .1, .75), vent=M_("Vent", (.012, .012, .013), .6, .5), trim=M_("TrimBlack", (.02, .02, .022), .2, .45),
           metal=M_("Metal", (.25, .25, .26), .9, .32), glow=M_("StripOrange", (1, .5, .1), 0, .3, e=(1, .42, .06), es=14),
           tail=M_("TailLight", (1, .08, .03), 0, .3, e=(1, .07, .02), es=10), screen=M_("Screen", (1, .55, .12), 0, .25, e=(1, .55, .12), es=3),
-          tyre=M_("Rubber", (.016, .016, .018), 0, .8), disc=M_("WheelDisc", (.26, .25, .24), .5, .5), warm=M_("CabinGlow", (1, .55, .2), 0, .4, e=(1, .5, .16), es=5))
+          tyre=M_("Rubber", (.016, .016, .018), 0, .8), disc=M_("WheelDisc", (.26, .25, .24), .5, .5), warm=M_("CabinGlow", (1, .55, .2), 0, .4, e=(1, .5, .16), es=5), plate=M_("Plate", (.8, .8, .75), 0, .4, e=(1, 1, .95), es=.6))
 t_ = MT['screen'].node_tree.nodes.new('ShaderNodeTexImage'); t_.image = bpy.data.images.load(os.path.join(SRC, "kv_screen.png"))
 b_ = MT['screen'].node_tree.nodes.get("Principled BSDF"); MT['screen'].node_tree.links.new(t_.outputs[0], b_.inputs['Emission Color']); MT['screen'].node_tree.links.new(t_.outputs[0], b_.inputs['Base Color'])
+t2 = MT['plate'].node_tree.nodes.new('ShaderNodeTexImage'); t2.image = bpy.data.images.load(os.path.join(SRC, "t3_plate.png"))
+b2 = MT['plate'].node_tree.nodes.get("Principled BSDF"); MT['plate'].node_tree.links.new(t2.outputs[0], b2.inputs['Base Color']); MT['plate'].node_tree.links.new(t2.outputs[0], b2.inputs['Emission Color'])
 G = bpy.data.materials.new("Glass"); G.use_nodes = True; gb = G.node_tree.nodes.get("Principled BSDF")
 gb.inputs['Base Color'].default_value = (.05, .035, .025, 1); gb.inputs['Roughness'].default_value = .0; gb.inputs['Transmission Weight'].default_value = .3
 gb.inputs['Alpha'].default_value = .55; G.diffuse_color = (.03, .02, .015, .55); MT['glass'] = G
@@ -157,11 +166,15 @@ for side in (1, -1):
     det.append(strip("HeadLED", (.40 * side, 1.672, .965), (.66 * side, 1.672, .965), .03, MT['glow'], root))
     det.append(strip("SideLED", (.748 * side, 1.62, .46), (.748 * side, 1.52, .46), .02, MT['glow'], root))
     det.append(strip("BedLED", (.75 * side, -.12, .60), (.75 * side, -.40, .60), .018, MT['glow'], root))
-    det.append(strip("Tail", (.70 * side, -1.75, .52), (.45 * side, -1.75, .52), .05, MT['tail'], root))
+    det.append(box("TailHousing", P(.56 * side, -1.735, .50), (.30, .05, .14), MT['trim'], root, bev=.01))
+    det.append(strip("Tail", (.68 * side, -1.765, .52), (.44 * side, -1.765, .52), .05, MT['tail'], root))
+    det.append(strip("TailAmber", (.68 * side, -1.765, .465), (.56 * side, -1.765, .465), .03, MT['glow'], root))
     det.append(strip("Rail", (.72 * side, .30, 1.10), (.72 * side, -1.72, 1.10), .03, MT['metal'], root, thick=.03))
     for k in range(4): det.append(box("Post", P(.72 * side, .2 - k * .62, 1.085), (.03, .03, .05), MT['metal'], root, bev=0))
     det.append(box("Step", P(.73 * side, .55, .36), (.06, .3, .03), MT['metal'], root, bev=0))
     det.append(box("Handle", P(.752 * side, .62, 1.02), (.02, .1, .025), MT['trim'], root, bev=0))
+det.append(quad_uv("Plate", [P(.20, -1.738, .38), P(-.20, -1.738, .38), P(-.20, -1.738, .47), P(.20, -1.738, .47)], MT['plate'], root))
+det.append(box("RearBumper", P(0, -1.70, .32), (1.44, .14, .08), MT['trim'], root, bev=.01))
 det.append(strip("RoofLED", (-.45, 1.43, 1.935), (.45, 1.43, 1.935), .035, MT['glow'], root))
 det.append(strip("LowLED", (-.25, 1.765, .47), (.25, 1.765, .47), .02, MT['glow'], root))
 for k in range(4): det.append(box("RoofVent", P(-.15 + k * .1, .95, 1.995), (.05, .3, .01), MT['vent'], root, bev=0))

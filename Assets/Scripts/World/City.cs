@@ -323,10 +323,12 @@ namespace NightShift
                     float y = 4.4f + f * 3.2f; var p = basePos + Vector3.up * y;
                     string mod = col; if (style == Style.Hive && r.Chance(.35f)) mod = upper[r.Range(0, upper.Length)];
                     PutModule(mb, mod, p, rot, C, -1);
-                    if (style == Style.Mansion && mod == "U_door") PutKit(mb, r.Chance(.6f) ? "Kit_balconyB" : "Kit_balcony", p, rot);
-                    else if ((mod == "U_win1" || mod == "U_win2" || mod == "U_brick") && r.Chance(style == Style.Hive ? .7f : .35f)) PutKit(mb, "Kit_ac", p + rot * new Vector3(r.Range(-1.2f, 1.2f), .35f, 0), rot);
-                    if (style == Style.Hive && r.Chance(.08f)) PutKit(mb, "Kit_dish", p + rot * new Vector3(r.Range(-1.5f, 1.5f), 2.4f, 0), rot * Quaternion.Euler(0, r.Range(-30f, 30f), 0));
-                    if (style != Style.Office && f > 0 && r.Chance(.05f)) PutKit(mb, "Kit_meter", p + rot * new Vector3(1.7f, .2f, 0), rot);
+                    bool flat = style != Style.Office;
+                    if (mod == "U_door" && flat) PutKit(mb, r.Chance(.6f) ? "Kit_balconyB" : "Kit_balcony", p, rot);
+                    else if (flat && (mod == "U_win2" || mod == "U_win1") && r.Chance(style == Style.Hive ? .3f : .15f)) PutKit(mb, r.Chance(.5f) ? "Kit_balconyB" : "Kit_balcony", p, rot);
+                    else if ((mod == "U_win1" || mod == "U_win2" || mod == "U_brick" || mod == "U_vent") && r.Chance(style == Style.Hive ? .8f : .55f)) PutKit(mb, "Kit_ac", p + rot * new Vector3(r.Range(-1.2f, 1.2f), .35f, 0), rot);
+                    if (flat && r.Chance(style == Style.Hive ? .14f : .06f)) PutKit(mb, "Kit_dish", p + rot * new Vector3(r.Range(-1.5f, 1.5f), 2.4f, 0), rot * Quaternion.Euler(0, r.Range(-30f, 30f), 0));
+                    if (flat && f > 0 && r.Chance(.1f)) PutKit(mb, "Kit_meter", p + rot * new Vector3(1.7f, .2f, 0), rot);
                     // apartment entry / corridor lamps: rows of small warm lights make the blocks read at night
                     if ((style == Style.Hive || style == Style.Mansion || style == Style.Old) && r.Chance(style == Style.Hive ? .55f : .3f))
                     {
@@ -347,7 +349,7 @@ namespace NightShift
                     if (r.Chance(f == 0 ? .8f : .5f - f * .05f)) WallSign(basePos + Vector3.up * (4.4f + f * 3.2f + .3f), rot);
             }
             if (ground && shops && cols >= 2 && r.Chance(.7f)) BigSign(W(start + cols * 2f, 4.4f + 3.2f * r.Range(0, Mathf.Min(2, floors)) + .4f, 0), rot, Mathf.Min(cols * 4 - 1.5f, r.Range(5f, 9f)));
-            if (style == Style.Old && cols >= 3 && r.Chance(.5f))
+            if ((style == Style.Old || style == Style.Hive) && cols >= 3 && r.Chance(style == Style.Old ? .8f : .45f))
             {
                 float uc = start + 2 + r.Range(1, cols - 1) * 4;
                 for (int f = 0; f < floors - 1; f++) PutKit(mb, "Kit_fire", W(uc, 4.4f + f * 3.2f, 0), rot, mirror: f % 2 == 1);
@@ -562,6 +564,22 @@ namespace NightShift
                     else if (roll < .40f) { DynProp("Prop_stall", p - side * k * .6f, face, 0); SpillLight(p + Vector3.up * 2.2f - side * k * 1.2f, new Color(1f, .5f, .2f), 9, 900); }
                     else if (roll < .46f) { for (int q = 0; q < 3; q++) DynProp("Prop_cone", p - side * k * (2.2f + q * .8f) + dir * r.Range(-.3f, .3f), Quaternion.identity, 4); }
                     else if (roll < .49f) DynProp("Prop_barrier", p - side * k * 2.6f, Quaternion.LookRotation(dir), 14);
+                    else if (roll < .66f)   // planters and street trees: green against the neon
+                    {
+                        var pc = p - side * k * .2f;
+                        if (r.Chance(.4f))
+                        {
+                            furn.Box(M("Dark"), pc + new Vector3(-.45f, 0, -.45f), pc + new Vector3(.45f, .12f, .45f));
+                            furn.Box(M("Wood"), pc + new Vector3(-.06f, 0, -.06f), pc + new Vector3(.06f, 2.6f, .06f));
+                            vines.Clump(pc + Vector3.up * 3.0f, 1.15f, 34); vines.Clump(pc + Vector3.up * 2.4f, .8f, 14);
+                        }
+                        else
+                        {
+                            var ext = (dir * .7f + side * .28f); var lo = pc - new Vector3(Mathf.Abs(ext.x), 0, Mathf.Abs(ext.z)); var hi = pc + new Vector3(Mathf.Abs(ext.x), .55f, Mathf.Abs(ext.z));
+                            furn.Box(M(r.Chance(.5f) ? "Wood" : "Dark"), lo, hi);
+                            vines.Clump(pc + Vector3.up * .8f - dir * .35f, .45f, 12); vines.Clump(pc + Vector3.up * .8f + dir * .35f, .45f, 12);
+                        }
+                    }
                     else if (roll < .48f) parkSpots.Add((a + dir * s + side * k * (Road - 1.2f), dir * (k > 0 ? 1 : -1)));
                 }
             }
