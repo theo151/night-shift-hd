@@ -74,8 +74,8 @@ namespace NightShift
         }
         static void Stat(Transform p, string label, string value, Color col, Vector2 anchor, Vector2 pos, int size = 26)
         {
-            UI.Lbl(p, label, anchor, pos, new Vector2(200, 14), null, TextAnchor.UpperLeft, 10, null, .14f);
-            UI.Txt(p, value, UI.Jp, size, col, TextAnchor.UpperLeft, anchor, pos + new Vector2(0, -20), new Vector2(300, size + 8));
+            UI.Lbl(p, label, anchor, pos, new Vector2(200, 18), null, TextAnchor.UpperLeft, 12, null, .14f);
+            UI.Txt(p, value, UI.Jp, size, col, TextAnchor.UpperLeft, anchor, pos + new Vector2(0, -22), new Vector2(300, size + 8));
         }
 
         // ------------------------------------------------------------------ title
@@ -218,6 +218,7 @@ namespace NightShift
             if (colGrad) return colGrad; colGrad = new Texture2D(64, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             for (int x = 0; x < 64; x++) colGrad.SetPixel(x, 0, new Color(5 / 255f, 4 / 255f, 8 / 255f, Mathf.Clamp01(x / 7.7f) * .93f)); colGrad.Apply(); return colGrad;
         }
+        public bool HasScene => layer.GetComponentInChildren<SceneKeys>() != null;
         public void SkipScene() { foreach (var k in layer.GetComponentsInChildren<SceneKeys>()) { k.skip(); return; } }
         public void PressFirst() { var m = layer.GetComponentInChildren<Menu>(); if (m != null && m.items.Count > 0) m.items[0].Press(); }
         public void PressLast() { var m = layer.GetComponentInChildren<Menu>(); if (m != null && m.items.Count > 0) m.items[^1].Press(); }
@@ -442,8 +443,8 @@ namespace NightShift
             UI.Txt(p, skl, UI.Px, 11, UI.Paper, TextAnchor.LowerLeft, new Vector2(0, 0), new Vector2(26, 26), new Vector2(520, 14), new Vector2(0, 0), .08f);
             m.Add(UI.Button(s, "< Back", new Vector2(1, 0), new Vector2(-612, 26), new Vector2(170, 56), Title, false, new Vector2(1, 0), 18));
             m.Add(UI.Button(s, "Start the night >", new Vector2(1, 0), new Vector2(-26, 26), new Vector2(400, 56), () => { Flash(); Game.I.NewNight(0); }, true, new Vector2(1, 0), 18));
-            UI.Lbl(s, "Moss", new Vector2(.4f, 0), new Vector2(0, 90), new Vector2(600, 14), UI.Amber, TextAnchor.LowerCenter, 11, new Vector2(.5f, 0));
-            var ml2 = UI.Txt(s, say ?? MossTab[tab], UI.Body, 24, UI.Paper, TextAnchor.UpperCenter, new Vector2(.4f, 0), new Vector2(0, 82), new Vector2(760, 64), new Vector2(.5f, 1));
+            UI.Lbl(s, "Moss", new Vector2(.36f, 0), new Vector2(0, 90), new Vector2(600, 14), UI.Amber, TextAnchor.LowerCenter, 11, new Vector2(.5f, 0));
+            var ml2 = UI.Txt(s, say ?? MossTab[tab], UI.Body, 24, UI.Paper, TextAnchor.UpperCenter, new Vector2(.36f, 0), new Vector2(0, 82), new Vector2(640, 64), new Vector2(.5f, 1));
             ml2.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, .8f);
             m.Select(m.items[Array.FindIndex(tabs, x => x.Item1 == tab)]);
             Game.I.state = Game.State.Menu; Game.I.Orbit("garage");

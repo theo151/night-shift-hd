@@ -46,10 +46,10 @@ namespace NightShift
             yield return Shot("13_intro", 2.5f);
             for (int i = 0; i < 4; i++) { Screens.I.SendMessage("Update", SendMessageOptions.DontRequireReceiver); yield return null; }
             Screens.I.SkipScene();
-            yield return Until(() => Run.I != null && Run.I.S != null && City.I != null && Game.I.state == Game.State.Menu, 20);
-            yield return new WaitForSecondsRealtime(3);
-            yield return Shot("14_scene_lantern", 2);
-            Screens.I.SkipScene(); yield return Shot("15_district_card", 2);
+            yield return new WaitForSecondsRealtime(2);
+            yield return Until(() => Screens.I.HasScene, 40);   // the Lantern Row scene, after the district loads
+            yield return Shot("14_scene_lantern", 2.5f);
+            Screens.I.SkipScene(); yield return new WaitForSecondsRealtime(.5f); yield return Shot("15_district_card", 2);
             Screens.I.PressFirst();
             yield return Until(() => Run.I.driving, 10);
             var R = Run.I; var car = R.car; var P = City.P;
