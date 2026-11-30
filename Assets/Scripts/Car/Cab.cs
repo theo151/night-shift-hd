@@ -5,64 +5,58 @@ using UnityEngine.Rendering.HighDefinition;
 namespace NightShift
 {
     /// <summary>
-    /// The cab: the Blender Syd-Mead taxi (cab.nsm) with four modelled wheels in steer/spin pivots (right side
-    /// mirrored), shadow-casting headlights, tail and underglow lights, and a lit roof sign. Wheels fold flat into hover
-    /// thrusters when flying. Driven by <see cref="CabController"/>.
+    /// The T-42 cab (cab2.nsm, modelled from the reference sheet): a faceted wedge with a rear wing frame, glass canopy,
+    /// TAXI roof box and orange light strips, on four disc wheels in suspension pivots (right side mirrored). For flight
+    /// the wheels retract into the body and the underside hover glow spools up. Headlights cast shadows.
     /// </summary>
     public class Cab : MonoBehaviour
     {
         public static Cab I;
-        public Transform body;           // visual root (tilts), child of this physics root
-        public Transform[] steer = new Transform[4], spin = new Transform[4];
-        public Light[] heads = new Light[2]; public Light tail, under;
-        Renderer[] thrustRenderers; Renderer[] tailRenderers;
-        static readonly Vector3[] WheelPos = { new(-.86f, .37f, 1.42f), new(.86f, .37f, 1.42f), new(-.86f, .37f, -1.36f), new(.86f, .37f, -1.36f) };
+        public Transform body;
+        public Transform[] wheelPivot = new Transform[4], steer = new Transform[4], spin = new Transform[4];
+        public Light[] heads = new Light[2]; public Light tail, under, hoverA, hoverB;
+        Renderer[] glowRenderers, tailRenderers;
+        static readonly Vector3[] WheelPos = { new(-.86f, .37f, 1.5f), new(.86f, .37f, 1.5f), new(-.86f, .37f, -1.45f), new(.86f, .37f, -1.45f) };
         public static Vector3 Wheel(int i) => WheelPos[i];
 
-        public static Cab Create()
-        {
-            var go = new GameObject("Cab"); go.layer = 8; I = go.AddComponent<Cab>(); I.Build(); return I;
-        }
+        public static Cab Create() { var go = new GameObject("Cab"); go.layer = 8; I = go.AddComponent<Cab>(); I.Build(); return I; }
 
         void Build()
         {
             body = new GameObject("Body").transform; body.SetParent(transform, false);
-            var model = Nsm.Get("cab").Spawn("Cab", body);
-            foreach (var t in model.GetComponentsInChildren<Transform>(true))
-            {
-                if (t.name.StartsWith("Kit_")) t.gameObject.SetActive(t.name == "Kit_charm_cat");
-            }
-            // wheels
-            var wn = Nsm.Get("wheel");
+            var file = Resources.Load<TextAsset>("Models/cab2") != null ? "cab2" : "cab";
+            var nsm = Nsm.Get(file);
+            nsm.Spawn("Cab", body);
             for (int i = 0; i < 4; i++)
             {
-                var pivot = new GameObject("Wheel" + i).transform; pivot.SetParent(body, false); pivot.localPosition = WheelPos[i];
-                steer[i] = new GameObject("Steer").transform; steer[i].SetParent(pivot, false);
+                wheelPivot[i] = new GameObject("Wheel" + i).transform; wheelPivot[i].SetParent(body, false); wheelPivot[i].localPosition = WheelPos[i];
+                steer[i] = new GameObject("Steer").transform; steer[i].SetParent(wheelPivot[i], false);
                 spin[i] = new GameObject("Spin").transform; spin[i].SetParent(steer[i], false);
-                var w = wn.Spawn("Wheel", spin[i]);
+                var w = nsm.Spawn("Wheel", spin[i]);
                 if (WheelPos[i].x > 0) w.transform.localScale = new Vector3(-1, 1, 1);
-                foreach (var t in w.GetComponentsInChildren<Transform>(true))
-                    if (t.name.StartsWith("Rim_")) t.gameObject.SetActive(t.name == "Rim_stock");
             }
-            foreach (var rend in GetComponentsInChildren<Renderer>(true)) { rend.gameObject.layer = 8; }
-            // lights
+            foreach (var t in GetComponentsInChildren<Transform>(true)) { t.gameObject.layer = 8; if (t.name.StartsWith("Kit_")) t.gameObject.SetActive(t.name == "Kit_charm_cat"); }
             for (int k = 0; k < 2; k++)
             {
-                var hg = new GameObject("Headlight"); hg.transform.SetParent(body, false); hg.transform.localPosition = new Vector3(k == 0 ? -.62f : .62f, .72f, 2.5f);
-                hg.transform.localRotation = Quaternion.Euler(6, 0, 0);
+                var hg = new GameObject("Headlight"); hg.transform.SetParent(body, false); hg.transform.localPosition = new Vector3(k == 0 ? -.5f : .5f, .45f, 2.62f);
+                hg.transform.localRotation = Quaternion.Euler(5, k == 0 ? -3 : 3, 0);
                 var l = hg.AddComponent<Light>(); hg.AddHDLight(LightType.Spot);
-                l.type = LightType.Spot; l.spotAngle = 58; l.innerSpotAngle = 24; l.color = new Color(.92f, .95f, 1f); l.lightUnit = LightUnit.Lumen; l.intensity = 2600; l.range = 70;
+                l.type = LightType.Spot; l.spotAngle = 62; l.innerSpotAngle = 22; l.color = new Color(1f, .86f, .66f); l.lightUnit = LightUnit.Lumen; l.intensity = 3000; l.range = 75;
                 l.shadows = LightShadows.Soft;
-                var hd = hg.GetComponent<HDAdditionalLightData>(); hd.SetShadowResolution(1024); hd.volumetricDimmer = 1.4f; hd.shadowNearPlane = .3f;
+                var hd = hg.GetComponent<HDAdditionalLightData>(); hd.SetShadowResolution(1024); hd.volumetricDimmer = 1.6f; hd.shadowNearPlane = .3f;
                 heads[k] = l;
             }
-            tail = PointLight("Tail", new Vector3(0, .8f, -2.6f), new Color(1, .06f, .04f), 260, 6);
-            under = PointLight("Underglow", new Vector3(0, .2f, 0), new Color(.15f, .85f, 1f), 520, 5);
-            var col = gameObject.AddComponent<BoxCollider>(); col.center = new Vector3(0, 1.0f, .15f); col.size = new Vector3(1.95f, 1.0f, 5.0f);
-            var pm = new PhysicsMaterial("Cab") { dynamicFriction = .08f, staticFriction = .1f, bounciness = .15f, frictionCombine = PhysicsMaterialCombine.Minimum };
-            col.sharedMaterial = pm;
-            thrustRenderers = System.Array.FindAll(GetComponentsInChildren<Renderer>(true), x => System.Array.Exists(x.sharedMaterials, m => m != null && m.name == "Thrust"));
-            tailRenderers = System.Array.FindAll(GetComponentsInChildren<Renderer>(true), x => System.Array.Exists(x.sharedMaterials, m => m != null && m.name == "TailLight"));
+            tail = PointLight("Tail", new Vector3(0, .65f, -2.75f), new Color(1, .06f, .04f), 240, 6);
+            under = PointLight("Underglow", new Vector3(0, .15f, 0), new Color(1f, .5f, .12f), 380, 5);
+            hoverA = PointLight("HoverF", new Vector3(0, .1f, 1.4f), new Color(1f, .55f, .15f), 0, 9);
+            hoverB = PointLight("HoverR", new Vector3(0, .1f, -1.4f), new Color(1f, .55f, .15f), 0, 9);
+            var col = gameObject.AddComponent<BoxCollider>(); col.center = new Vector3(0, .7f, -.15f); col.size = new Vector3(2.2f, .8f, 5.6f);
+            var col2 = gameObject.AddComponent<BoxCollider>(); col2.center = new Vector3(0, 1.15f, -.35f); col2.size = new Vector3(1.3f, .45f, 2.2f);
+            var pm = new PhysicsMaterial("Cab") { dynamicFriction = .25f, staticFriction = .3f, bounciness = .12f, frictionCombine = PhysicsMaterialCombine.Average };
+            col.sharedMaterial = pm; col2.sharedMaterial = pm;
+            var all = GetComponentsInChildren<Renderer>(true);
+            glowRenderers = System.Array.FindAll(all, x => System.Array.Exists(x.sharedMaterials, m => m != null && (m.name == "StripOrange" || m.name == "RingGlow" || m.name == "Thrust")));
+            tailRenderers = System.Array.FindAll(all, x => System.Array.Exists(x.sharedMaterials, m => m != null && m.name == "TailLight"));
         }
 
         Light PointLight(string n, Vector3 p, Color c, float lm, float range)
@@ -73,18 +67,19 @@ namespace NightShift
             return l;
         }
 
-        /// <summary>Visual state: wheel spin/steer, fold for flight, brake light, thruster glow.</summary>
-        public void Visual(float wheelSpinDeg, float steerDeg, float fold, bool braking, float thrust)
+        public void Visual(Vehicle v, float fold, bool braking, float thrust)
         {
             for (int i = 0; i < 4; i++)
             {
-                steer[i].localRotation = Quaternion.Euler(0, i < 2 ? steerDeg * (1 - fold) : 0, (WheelPos[i].x < 0 ? -1 : 1) * fold * 90);
-                spin[i].localRotation = Quaternion.Euler(wheelSpinDeg * (1 - fold), 0, 0);
+                var w = v.wheels[i];
+                steer[i].localRotation = Quaternion.Euler(0, i < 2 ? v.SteerAngle * (1 - fold) : 0, (WheelPos[i].x < 0 ? -1 : 1) * fold * 70);
+                spin[i].localRotation = Quaternion.Euler(w.spin, 0, 0);
+                float s = fold < .6f ? 1 : Mathf.Lerp(1, .02f, (fold - .6f) / .4f);
+                wheelPivot[i].localScale = Vector3.one * s;
             }
-            tail.intensity = braking ? 900 : 260;
-            var e = new Color(.3f, .7f, 1f) * (fold * 900 + thrust * 2500 + 20);
-            foreach (var r in thrustRenderers) { var sm = r.sharedMaterials; for (int k = 0; k < sm.Length; k++) if (sm[k] != null && sm[k].name == "Thrust") Mats.Emit(r, k, e); }
-            var te = new Color(1, .05f, .03f) * (braking ? 900 : 220);
+            tail.intensity = braking ? 900 : 240;
+            hoverA.intensity = hoverB.intensity = fold * (1500 + thrust * 3500);
+            var te = new Color(1, .05f, .03f) * (braking ? 800 : 200);
             foreach (var r in tailRenderers) { var sm = r.sharedMaterials; for (int k = 0; k < sm.Length; k++) if (sm[k] != null && sm[k].name == "TailLight") Mats.Emit(r, k, te); }
         }
     }

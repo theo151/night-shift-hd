@@ -20,12 +20,13 @@ namespace NightShift
             for (int i = 1; i < c.nx; i++) for (int j = 1; j < c.nz; j++)
             {
                 if (!r.Chance(.55f)) continue;
-                var s = r.Chance(.6f) ? c.slots["bb"][r.Range(0, c.slots["bb"].Count)] : c.slots["wall"][r.Range(0, c.slots["wall"].Count)];
+                bool ad = r.Chance(.55f);
+                var s = ad ? c.slots["ads"][r.Range(0, c.slots["ads"].Count)] : r.Chance(.6f) ? c.slots["bb"][r.Range(0, c.slots["bb"].Count)] : c.slots["wall"][r.Range(0, c.slots["wall"].Count)];
                 float h = s.aspect < 1 ? r.Range(14f, 22f) : r.Range(7f, 11f); float w = h * s.aspect;
                 var pos = c.Node(i, j) + new Vector3(r.Range(-6f, 6f), r.Range(22f, 40f) + h / 2, r.Range(-6f, 6f));
                 var rot = Quaternion.Euler(0, r.Range(0f, 360f), 0);
-                Quad(root, pos, rot, w, h, s, r, true);
-                c.SpillLight(pos + Vector3.down * (h / 2 + 2), s.col, 40, 12000);
+                Quad(root, pos, rot, w, h, s, r, true, ad);
+                c.SpillLight(pos + Vector3.down * (h / 2 + 2), s.col, 40, 6000);
             }
             // searchlights on the tallest towers
             int n = 0;
@@ -40,13 +41,13 @@ namespace NightShift
             }
         }
 
-        static void Quad(Transform root, Vector3 pos, Quaternion rot, float w, float h, City.Slot s, Rng r, bool both)
+        static void Quad(Transform root, Vector3 pos, Quaternion rot, float w, float h, City.Slot s, Rng r, bool both, bool ad)
         {
-            var mb = new MeshBuilder(); var m = Mats.City("Holo"); var R = rot * Vector3.right * (w / 2); var U = Vector3.up * (h / 2);
+            var mb = new MeshBuilder(); var m = Mats.City(ad ? "HoloAds" : "Holo"); var R = rot * Vector3.right * (w / 2); var U = Vector3.up * (h / 2);
             float u1 = s.frames > 1 ? s.uv.xMin + s.fw : s.uv.xMax;
             Vector2 a = new(s.uv.xMin, s.uv.yMin), b = new(u1, s.uv.yMin), cc = new(u1, s.uv.yMax), d = new(s.uv.xMin, s.uv.yMax);
             mb.Quad(m, pos - R - U, pos + R - U, pos + R + U, pos - R + U, a, b, cc, d);
-            if (both) mb.Quad(m, pos + R - U, pos - R - U, pos - R + U, pos + R + U, b, a, d, cc);
+            if (both) { var o = -(rot * Vector3.forward) * .06f; mb.Quad(m, pos + R - U + o, pos - R - U + o, pos - R + U + o, pos + R + U + o, a, b, cc, d); }
             var go = mb.Bake("Hologram", root, false);
             var hl = go.AddComponent<Holo>(); hl.s = s; hl.rend = go.GetComponent<Renderer>(); hl.mpb = new MaterialPropertyBlock(); hl.seed = r.Range(0f, 100f);
             hl.baseCol = new Color(s.col.r * .5f + .5f, s.col.g * .5f + .5f, s.col.b * .5f + .5f) * 14f;
@@ -55,7 +56,7 @@ namespace NightShift
         void Update()
         {
             t += Time.deltaTime;
-            float flick = Mathf.PerlinNoise(seed, t * 7) > .82f ? .35f : 1f; flick *= .9f + .1f * Mathf.Sin(t * 40 + seed);
+            float flick = Mathf.PerlinNoise(seed, t * 2.3f) > .93f ? .6f : 1f; flick *= .96f + .04f * Mathf.Sin(t * 9 + seed);
             int f = s.frames > 1 ? (int)(t * 3) % s.frames : 0;
             rend.GetPropertyBlock(mpb);
             mpb.SetVector(ST, new Vector4(1, 1, f * s.fw, 0));

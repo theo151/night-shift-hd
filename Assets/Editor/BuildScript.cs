@@ -89,9 +89,9 @@ namespace NightShift.EditorTools
             if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
             var tm = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
             var layers = tm.FindProperty("layers");
-            if (layers != null && layers.arraySize > 10)
+            if (layers != null && layers.arraySize > 12)
             {
-                layers.GetArrayElementAtIndex(8).stringValue = "Car"; layers.GetArrayElementAtIndex(9).stringValue = "Traffic"; layers.GetArrayElementAtIndex(10).stringValue = "World";
+                layers.GetArrayElementAtIndex(8).stringValue = "Car"; layers.GetArrayElementAtIndex(9).stringValue = "Traffic"; layers.GetArrayElementAtIndex(10).stringValue = "World"; layers.GetArrayElementAtIndex(11).stringValue = "Peds"; layers.GetArrayElementAtIndex(12).stringValue = "Props";
                 tm.ApplyModifiedPropertiesWithoutUndo();
             }
             Physics.gravity = new Vector3(0, -9.81f * 1.6f, 0);

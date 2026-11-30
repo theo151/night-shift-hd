@@ -51,6 +51,7 @@ namespace NightShift.EditorTools
             HDMaterial.SetEmissiveIntensity(m, nits, EmissiveIntensityUnit.Nits);
         }
 
+        static readonly System.Collections.Generic.HashSet<string> Worn = new() { "PanelWhite", "PanelDark", "PanelYellow", "KeiWhite", "KeiPurple", "Paint", "Accent", "Stripe", "Under", "WheelDisc", "TrimBlack", "Trim" };
         static void ModelMats(string file)
         {
             var name = Path.GetFileNameWithoutExtension(file);
@@ -71,11 +72,23 @@ namespace NightShift.EditorTools
                     if (t != null) { m.SetTexture("_BaseColorMap", t); SetBase(m, Color.white); }
                 }
                 if (glass) { HDMaterial.SetSurfaceType(m, true); m.SetFloat("_Smoothness", .96f); m.SetFloat("_Metallic", 0); }
-                if (mi.name == "Paint" || mi.name == "Accent" || mi.name == "Stripe") { m.SetFloat("_CoatMask", 1); m.SetFloat("_Smoothness", .9f); m.SetFloat("_Metallic", .45f); }
+                // vehicles: worn satin paint (grime, chips, scratches) instead of showroom gloss
+                if (Worn.Contains(mi.name) && (name == "cab2" || name == "kei" || name == "traffic" || name == "cab"))
+                {
+                    m.SetTexture("_BaseColorMap", Tex("wear_a")); m.SetTexture("_NormalMap", Tex("wear_n")); m.SetTexture("_MaskMap", Tex("wear_m"));
+                    m.SetFloat("_NormalScale", .8f); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1); m.SetFloat("_MetallicRemapMin", 0); m.SetFloat("_MetallicRemapMax", Mathf.Clamp01(mi.metal) * .6f + .1f);
+                    m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1); m.SetFloat("_CoatMask", 0); m.SetTextureScale("_BaseColorMap", Vector2.one);
+                }
+                if (mi.name.StartsWith("Decal_"))
+                {
+                    var t = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Tex/decals/decal_" + mi.name.Substring(6) + ".png");
+                    if (t != null) { m.SetTexture("_BaseColorMap", t); SetBase(m, Color.white); }
+                    m.SetFloat("_Smoothness", .35f); m.SetFloat("_Metallic", 0); HDMaterial.SetAlphaClipping(m, true); HDMaterial.SetAlphaCutoff(m, .45f);
+                }
                 if (mi.name == "Chrome" || mi.name == "Rim") { m.SetFloat("_Metallic", 1); m.SetFloat("_Smoothness", .93f); }
                 float e = Mathf.Max(mi.emit.r, Mathf.Max(mi.emit.g, mi.emit.b));
                 if (e > 0.001f) Emissive(m, mi.emit, e * EmitNitsPerBlender);
-                if (name == "cab" && mi.name == "SignFace") { var st = Tex("cabsign"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.2f, .2f, .2f)); Emissive(m, Color.white, 160, st); } }
+                if ((name == "cab" || name == "cab2") && mi.name == "SignFace") { var st = Tex("cabsign"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.2f, .2f, .2f)); Emissive(m, Color.white, 160, st); } }
                 Done(m);
             }
         }
@@ -135,9 +148,10 @@ namespace NightShift.EditorTools
             Pbr("Trim", "concrete", 4, new Color(.62f, .6f, .57f), .8f);
             Pbr("Shutter", "shutter", 1, new Color(.8f, .8f, .82f), 1.2f);
             Pbr("Wood", "wood", 1, new Color(1, .95f, .9f));
-            Pbr("Asphalt", "asphalt", 4, new Color(1, 1, 1), 1.0f);
+            Pbr("Asphalt", "asphalt", 6, new Color(1, 1, 1), 1.0f);
             Pbr("Paving", "paving", 2, new Color(.9f, .9f, .9f), 1.0f, .85f);
             Pbr("Kerb", "kerb", 1, new Color(.85f, .85f, .85f));
+            var gut = Pbr("Gutter", "asphalt", 6, new Color(.45f, .45f, .5f)); gut.SetFloat("_SmoothnessRemapMin", .6f); Done(gut);
             Plain("Frame", new Color(.18f, .19f, .2f), .9f, .6f);
             Plain("Metal", new Color(.05f, .05f, .055f), .7f, .45f);
             Plain("Dark", new Color(.015f, .015f, .017f), 0, .2f);
@@ -162,11 +176,26 @@ namespace NightShift.EditorTools
             // neon signs: the HD atlas from the web build (Resources/Data/signs.json holds the slot rectangles)
             var sign = Get("City/Sign", lit); var st = Tex("signs");
             SetBase(sign, new Color(.22f, .22f, .22f)); sign.SetTexture("_BaseColorMap", st); sign.SetFloat("_Smoothness", .75f); sign.SetFloat("_Metallic", 0);
-            sign.SetTexture("_NormalMap", null); sign.SetTexture("_MaskMap", null); sign.SetFloat("_DoubleSidedEnable", 1);
-            Emissive(sign, Color.white, 220, st); Done(sign);
+            sign.SetTexture("_NormalMap", null); sign.SetTexture("_MaskMap", null); sign.SetFloat("_DoubleSidedEnable", 0);
+            Emissive(sign, Color.white, 70, st); Done(sign);
             var screen = Get("City/Screen", lit);
             SetBase(screen, new Color(.05f, .05f, .05f)); screen.SetTexture("_BaseColorMap", st); screen.SetFloat("_Smoothness", .9f);
-            Emissive(screen, Color.white, 320, st); Done(screen);
+            Emissive(screen, Color.white, 110, st); Done(screen);
+            var ads = Get("City/Ads", lit); var at = Tex("ads");
+            SetBase(ads, new Color(.04f, .04f, .04f)); ads.SetTexture("_BaseColorMap", at); ads.SetFloat("_Smoothness", .9f); ads.SetTexture("_NormalMap", null); ads.SetTexture("_MaskMap", null);
+            Emissive(ads, Color.white, 95, at); Done(ads);
+            // road decals (HDRP/Decal): patches, cracks, manholes, oil, drains
+            var dsh = Shader.Find("HDRP/Decal");
+            if (dsh != null)
+                foreach (var n in new[] { "patch", "crack", "manhole", "oil", "drain" })
+                {
+                    var d = Get("City/Decal_" + n, dsh);
+                    d.SetTexture("_BaseColorMap", Tex("decal_" + n + "_a")); d.SetTexture("_NormalMap", Tex("decal_" + n + "_n")); d.SetTexture("_MaskMap", Tex("decal_" + n + "_m"));
+                    d.SetFloat("_AffectAlbedo", 1); d.SetFloat("_AffectNormal", 1); d.SetFloat("_AffectSmoothness", 1); d.SetFloat("_AffectMetal", 0); d.SetFloat("_AffectAO", 0);
+                    d.SetFloat("_NormalBlendSrc", 0); d.SetFloat("_MaskBlendSrc", 1); d.SetFloat("_DecalBlend", 1); d.SetFloat("_SmoothnessRemapMax", 1);
+                    d.SetFloat("_DrawOrder", n == "oil" ? 1 : 0);
+                    Done(d);
+                }
             // the Bloom: foliage cards (alpha cut, double sided), glowing flowers, stems
             var leaves = Get("City/Leaves", lit); SetBase(leaves, new Color(.75f, .8f, .7f)); leaves.SetTexture("_BaseColorMap", Tex("leaves"));
             leaves.SetTexture("_NormalMap", null); leaves.SetTexture("_MaskMap", null); leaves.SetFloat("_Smoothness", .55f); leaves.SetFloat("_Metallic", 0);
@@ -191,7 +220,8 @@ namespace NightShift.EditorTools
             Fx("Steam", "fx_soft", new Color(.55f, .55f, .6f), 1.5f, false);
             Fx("BeaconFx", "fx_beam", new Color(.15f, .8f, 1f), 30, true);
             Fx("RingFx", "fx_ring", new Color(1f, .75f, .15f), 40, true);
-            Fx("Holo", "signs", new Color(1, 1, 1), 14, true);
+            var ho = Fx("Holo", "signs", new Color(1, 1, 1), 14, true); ho.SetFloat("_DoubleSidedEnable", 0); Done(ho);
+            var ha = Fx("HoloAds", "ads", new Color(1, 1, 1), 16, true); ha.SetFloat("_DoubleSidedEnable", 0); Done(ha);
             Fx("Spore", "fx_soft", new Color(.5f, 1f, .8f), 25, true);
         }
     }

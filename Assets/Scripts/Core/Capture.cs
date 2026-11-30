@@ -28,6 +28,11 @@ namespace NightShift
             log.AppendLine($"{name}: {n / settle:0.0} fps avg, worst frame {worst * 1000:0} ms, cam {Look.I.cam.transform.position}");
             yield return null; yield return null;
         }
+        void Tele(string what)
+        {
+            var c = Game.I.car; var t = c.transform;
+            log.AppendLine($"  [phys] {what}: pos {t.position} speed {c.SpeedKmh:0} km/h up·y {Vector3.Dot(t.up, Vector3.up):0.00} roll {Vector3.SignedAngle(Vector3.ProjectOnPlane(t.up, t.forward), Vector3.up, t.forward):0.0}° grounded {c.veh.Grounded} fold {c.fold:0.00}");
+        }
         void Cam(Vector3 p, Vector3 at, float fov = 60) { ChaseCam.I.enabled = false; var c = Look.I.cam; c.transform.position = p; c.transform.LookAt(at); c.fieldOfView = fov; }
 
         IEnumerator Run()
@@ -39,9 +44,12 @@ namespace NightShift
             var city = City.I; float P = City.P;
             // a long street through the middle, heading +z
             var start = new Vector3(3 * P - 1.9f, 0, 1 * P + 12); car.Place(start, Vector3.forward); ChaseCam.I.enabled = true; ChaseCam.I.Snap();
-            car.throttleIn = .7f; yield return new WaitForSecondsRealtime(2.5f); car.throttleIn = .25f;
-            yield return Shot("01_chase", 1.5f);
-            car.throttleIn = 0; car.brakeIn = 1; yield return new WaitForSecondsRealtime(1.5f); car.brakeIn = 0;
+            yield return new WaitForSecondsRealtime(1f); Tele("settled");
+            car.throttleIn = 1f; yield return new WaitForSecondsRealtime(3f); Tele("full throttle 3s");
+            car.throttleIn = .6f; car.steerIn = .7f; yield return new WaitForSecondsRealtime(1.2f); Tele("turning");
+            car.steerIn = 0; car.throttleIn = .25f;
+            yield return Shot("01_chase", 1.0f);
+            car.throttleIn = 0; car.brakeIn = 1; yield return new WaitForSecondsRealtime(2f); car.brakeIn = 0; Tele("braked");
             yield return Shot("01b_chase_still", 2);
             Hud.I.SetVisible(false);
             Cam(new Vector3(3 * P + 7.6f, 1.7f, 2 * P + 30), new Vector3(3 * P - 2, 4, 2 * P + 75)); yield return Shot("02_street");
@@ -53,9 +61,12 @@ namespace NightShift
             Cam(cp + cf * 5.5f + cr * 3.2f + Vector3.up * 1.2f, cp + Vector3.up * .8f, 40); yield return Shot("06_cab");
             Cam(new Vector3(3 * P - 9, 1.6f, 3 * P - 9), new Vector3(3 * P + 30, 12, 3 * P + 30), 70); yield return Shot("08_corner");
             Hud.I.SetVisible(true);
-            ChaseCam.I.enabled = true; car.control = false; car.flying = true; car.Place(new Vector3(2 * P, 45, 2 * P + 30), Vector3.forward); car.flying = true; ChaseCam.I.Snap();
-            car.throttleIn = .6f; yield return new WaitForSecondsRealtime(2f);
-            yield return Shot("07_flight", 1.5f);
+            ChaseCam.I.enabled = true; car.control = false; car.Place(new Vector3(2 * P - 1.9f, 0, 2 * P + 20), Vector3.forward); ChaseCam.I.Snap();
+            yield return new WaitForSecondsRealtime(1f); Tele("pre-flight");
+            car.ToggleFlight(); car.SetAltitude(40); yield return new WaitForSecondsRealtime(5f); Tele("hover at 40");
+            car.throttleIn = .7f; car.steerIn = .4f; yield return new WaitForSecondsRealtime(3f); Tele("flying forward + turn");
+            car.steerIn = 0; car.throttleIn = .4f;
+            yield return Shot("07_flight", 1.0f); Tele("after flight shot");
             File.WriteAllText(Path.Combine(dir, "capture_log.txt"), log.ToString());
             yield return new WaitForSecondsRealtime(1);
             Application.Quit();

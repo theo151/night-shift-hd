@@ -16,7 +16,7 @@ namespace NightShift
     public class City : MonoBehaviour
     {
         public static City I;
-        public const float P = 78f, Road = 5.5f, Walk = 3.5f, Kerb = .16f;   // grid pitch, half road width, sidewalk width, kerb height
+        public const float P = 78f, Road = 5.5f, Walk = 3.5f, Kerb = .18f;   // grid pitch, half road width, sidewalk width, kerb height
         public int nx = 5, nz = 5;
         const int MaxSpill = 380;
         public float SizeX => nx * P; public float SizeZ => nz * P;
@@ -50,6 +50,11 @@ namespace NightShift
                 }
                 slots[kv.Key] = l;
             }
+            var adsTa = Resources.Load<TextAsset>("Data/ads");
+            var al = new List<Slot>();
+            if (adsTa != null) foreach (var o in (List<object>)Json.Parse(adsTa.text)) { var uv = Json.Fa(o, "uv"); al.Add(new Slot { uv = Rect.MinMaxRect(uv[0], uv[1], uv[2], uv[3]), col = Color.white, aspect = 2, frames = Json.I(o, "frames", 1), fw = Json.F(o, "fw") }); }
+            if (al.Count == 0) al.AddRange(slots["bb"]);
+            slots["ads"] = al;
         }
 
         void Build(int seed)
@@ -80,8 +85,18 @@ namespace NightShift
             for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++)
             {
                 float x0 = i * P + Road, x1 = (i + 1) * P - Road, z0 = j * P + Road, z1 = (j + 1) * P - Road;
-                mb.QuadW(M("Paving"), new Vector3(x0, Kerb, z0), new Vector3(x1, Kerb, z0), new Vector3(x1, Kerb, z1), new Vector3(x0, Kerb, z1), x0, z0);
-                mb.Box(M("Kerb"), new Vector3(x0, 0, z0), new Vector3(x1, Kerb, z1), 8 | 4);
+                const float ks = .32f;   // kerbstone width
+                mb.QuadW(M("Paving"), new Vector3(x0 + ks, Kerb, z0 + ks), new Vector3(x1 - ks, Kerb, z0 + ks), new Vector3(x1 - ks, Kerb, z1 - ks), new Vector3(x0 + ks, Kerb, z1 - ks), x0, z0);
+                // granite kerbstones all round, a hair proud of the paving, and a dark wet gutter on the road side
+                mb.Box(M("Kerb"), new Vector3(x0, 0, z0), new Vector3(x1, Kerb + .012f, z0 + ks), 4);
+                mb.Box(M("Kerb"), new Vector3(x0, 0, z1 - ks), new Vector3(x1, Kerb + .012f, z1), 4);
+                mb.Box(M("Kerb"), new Vector3(x0, 0, z0 + ks), new Vector3(x0 + ks, Kerb + .012f, z1 - ks), 4 | 16 | 32);
+                mb.Box(M("Kerb"), new Vector3(x1 - ks, 0, z0 + ks), new Vector3(x1, Kerb + .012f, z1 - ks), 4 | 16 | 32);
+                const float gw = .5f, gy = .004f;
+                mb.QuadW(M("Gutter"), new Vector3(x0 - gw, gy, z0 - gw), new Vector3(x1 + gw, gy, z0 - gw), new Vector3(x1 + gw, gy, z0), new Vector3(x0 - gw, gy, z0), x0, z0);
+                mb.QuadW(M("Gutter"), new Vector3(x0 - gw, gy, z1), new Vector3(x1 + gw, gy, z1), new Vector3(x1 + gw, gy, z1 + gw), new Vector3(x0 - gw, gy, z1 + gw), x0, z1);
+                mb.QuadW(M("Gutter"), new Vector3(x0 - gw, gy, z0), new Vector3(x0, gy, z0), new Vector3(x0, gy, z1), new Vector3(x0 - gw, gy, z1), x0, z0);
+                mb.QuadW(M("Gutter"), new Vector3(x1, gy, z0), new Vector3(x1 + gw, gy, z0), new Vector3(x1 + gw, gy, z1), new Vector3(x1, gy, z1), x1, z0);
             }
             // lane paint: centre double line, dashed lane edges, zebra crossings at every junction
             var white = M("PaintWhite"); var yellow = M("PaintYellow"); const float y = .012f;
@@ -94,6 +109,28 @@ namespace NightShift
                 AddBox(g, new Vector3((x0 + x1) / 2, Kerb / 2, (z0 + z1) / 2), new Vector3(x1 - x0, Kerb, z1 - z0));
             }
             paint.Bake("Paint", root, false);
+            RoadDecals();
+        }
+
+        void RoadDecals()
+        {
+            var dr = new GameObject("RoadDecals").transform; dr.SetParent(root, false);
+            void D(string mat, Vector3 p, float yaw, Vector2 size)
+            {
+                var go = new GameObject(mat); go.transform.SetParent(dr, false); go.transform.SetPositionAndRotation(p + Vector3.up * .4f, Quaternion.Euler(90, yaw, 0));
+                var dp = go.AddComponent<DecalProjector>(); dp.material = M(mat); dp.size = new Vector3(size.x, size.y, 1.2f); dp.drawDistance = 160; dp.fadeFactor = 1;
+            }
+            for (int i = 0; i <= nx; i++) for (int j = 0; j <= nz; j++)
+                foreach (var dir in new[] { Vector3.forward, Vector3.right })
+                {
+                    if ((dir == Vector3.forward && j == nz) || (dir == Vector3.right && i == nx)) continue;
+                    var a = Node(i, j); var side = new Vector3(dir.z, 0, -dir.x); float yaw = dir == Vector3.forward ? 0 : 90;
+                    for (int k = 0; k < r.Range(2, 5); k++) D("Decal_patch", a + dir * r.Range(Road + 6, P - Road - 6) + side * r.Range(-3.5f, 3.5f), yaw + r.Range(-4f, 4f), new Vector2(r.Range(1.5f, 4f), r.Range(2f, 7f)));
+                    for (int k = 0; k < r.Range(3, 7); k++) D("Decal_crack", a + dir * r.Range(Road + 4, P - Road - 4) + side * r.Range(-4.5f, 4.5f), r.Range(0f, 360f), Vector2.one * r.Range(1.5f, 3.5f));
+                    for (int k = 0; k < r.Range(1, 3); k++) D("Decal_manhole", a + dir * r.Range(Road + 10, P - Road - 10) + side * 2f * r.Pick(-1, 1), r.Range(0f, 360f), Vector2.one * .9f);
+                    for (int k = 0; k < r.Range(2, 5); k++) D("Decal_oil", a + dir * r.Range(Road + 6, P - Road - 6) + side * 2f * r.Pick(-1, 1) + side * r.Range(-.4f, .4f), r.Range(0f, 360f), new Vector2(r.Range(.8f, 1.8f), r.Range(1.2f, 2.6f)));
+                    for (float s = Road + 8; s < P - Road - 8; s += r.Range(14f, 22f)) foreach (int kk in new[] { -1, 1 }) D("Decal_drain", a + dir * s + side * kk * (Road - .25f), yaw + 90, new Vector2(.6f, 1.0f));
+                }
         }
         void StreetPaint(MeshBuilder mb, Material white, Material yellow, Vector3 a, Vector3 dir, float y)
         {
@@ -362,7 +399,7 @@ namespace NightShift
             if (s.frames > 1) { b.x = c.x = s.uv.xMin + s.fw; }
             var m = M("Sign");
             mb.Quad(m, center - R - U, center + R - U, center + R + U, center - R + U, a, b, c, d);
-            if (both) mb.Quad(m, center + R - U, center - R - U, center - R + U, center + R + U, a, b, c, d);
+            if (both) { var o = -(rot * Vector3.forward) * .04f; mb.Quad(m, center + R - U + o, center - R - U + o, center - R + U + o, center + R + U + o, a, b, c, d); }
         }
         void BladeSign(Vector3 basePos, Quaternion facadeRot, int maxFloors)
         {
@@ -392,18 +429,19 @@ namespace NightShift
             var s = PickSlot(r.Chance(.75f) ? "h" : "sq"); float w = s.aspect >= 1.5f ? r.Range(2.4f, 3.6f) : r.Range(.9f, 1.4f); float h = w / s.aspect;
             var c = pos + rot * new Vector3(r.Range(-.6f, .6f), 0, .32f) + Vector3.up * h / 2;
             SignQuad(signs, c, rot, w, h, s, false);
-            var back = c - rot * Vector3.forward * .1f; var ext = rot * new Vector3(w / 2 + .05f, 0, .1f); var ey = new Vector3(0, h / 2 + .05f, 0);
+            var back = c - rot * Vector3.forward * .14f; var ext = rot * new Vector3(w / 2 + .05f, 0, .08f); var ey = new Vector3(0, h / 2 + .05f, 0);
             var a = back - ext - ey; var b = back + ext + ey; frames.Box(M("Metal"), Vector3.Min(a, b), Vector3.Max(a, b));
             if (r.Chance(.15f)) SpillLight(c + rot * Vector3.forward * 1.5f, s.col, 10, 900);
         }
         /// <summary>A lit billboard on a steel truss on the roof, facing the street.</summary>
         void RoofBillboard(Vector3 basePos, Quaternion rot, float width)
         {
-            var s = PickSlot(r.Chance(.6f) ? "bb" : "h"); float w = Mathf.Min(width, 10); float h = w / s.aspect; if (h > 6) { h = 6; w = h * s.aspect; }
+            bool ad = r.Chance(.65f);
+            var s = ad ? PickSlot("ads") : PickSlot(r.Chance(.6f) ? "bb" : "h"); float w = Mathf.Min(width, 10); float h = w / s.aspect; if (h > 6) { h = 6; w = h * s.aspect; }
             var c = basePos + Vector3.up * (2.2f + h / 2) + rot * Vector3.forward * .3f;
             var mb = new MeshBuilder(); var R = rot * Vector3.right * (w / 2); var U = Vector3.up * (h / 2);
             float u1 = s.frames > 1 ? s.uv.xMin + s.fw : s.uv.xMax;
-            mb.Quad(M("Screen"), c - R - U, c + R - U, c + R + U, c - R + U, new Vector2(s.uv.xMin, s.uv.yMin), new Vector2(u1, s.uv.yMin), new Vector2(u1, s.uv.yMax), new Vector2(s.uv.xMin, s.uv.yMax));
+            mb.Quad(ad ? M("Ads") : M("Screen"), c - R - U, c + R - U, c + R + U, c - R + U, new Vector2(s.uv.xMin, s.uv.yMin), new Vector2(u1, s.uv.yMin), new Vector2(u1, s.uv.yMax), new Vector2(s.uv.xMin, s.uv.yMax));
             var go = mb.Bake("RoofBillboard", root, false); if (s.frames > 1) go.AddComponent<ScreenAnim>().Init(s);
             // truss: legs, braces, a catwalk and lamps on arms
             for (int k = -1; k <= 1; k += 2)
@@ -414,20 +452,21 @@ namespace NightShift
             }
             var cw0 = basePos + Vector3.up * 2.1f + rot * new Vector3(-w / 2, 0, .1f); var cw1 = basePos + Vector3.up * 2.2f + rot * new Vector3(w / 2, 0, .9f);
             frames.Box(M("Metal"), Vector3.Min(cw0, cw1), Vector3.Max(cw0, cw1));
-            SpillLight(c + rot * Vector3.forward * .5f, s.col, 30, 9000, rect: true, rot: rot, size: new Vector2(w, h));
+            SpillLight(c + rot * Vector3.forward * .5f, s.col, 22, 3200, rect: true, rot: rot, size: new Vector2(w, h));
         }
         void WallScreen(Vector3 basePos, Quaternion rot, float H, float width)
         {
-            var s = PickSlot(r.Chance(.5f) ? "wall" : "bb"); float h = Mathf.Min(H * .45f, 26f); float w = Mathf.Min(h * s.aspect, width - 2);
+            bool ad = r.Chance(.6f);
+            var s = ad ? PickSlot("ads") : PickSlot(r.Chance(.5f) ? "wall" : "bb"); float h = Mathf.Min(H * .45f, 26f); float w = Mathf.Min(h * s.aspect, width - 2);
             h = w / s.aspect;
             var c = basePos + Vector3.up * (H * .62f) + rot * new Vector3(0, 0, .1f);
-            var mb = new MeshBuilder(); var m = M("Screen");
+            var mb = new MeshBuilder(); var m = ad ? M("Ads") : M("Screen");
             var R = rot * Vector3.right * (w / 2); var U = Vector3.up * (h / 2);
             float u1 = s.frames > 1 ? s.uv.xMin + s.fw : s.uv.xMax;
             mb.Quad(m, c - R - U, c + R - U, c + R + U, c - R + U, new Vector2(s.uv.xMin, s.uv.yMin), new Vector2(u1, s.uv.yMin), new Vector2(u1, s.uv.yMax), new Vector2(s.uv.xMin, s.uv.yMax));
             var go = mb.Bake("Screen", root, false);
             if (s.frames > 1) go.AddComponent<ScreenAnim>().Init(s);
-            SpillLight(c + rot * Vector3.forward * .4f, s.col, 45, 14000, rect: true, rot: rot, size: new Vector2(w, h));
+            SpillLight(c + rot * Vector3.forward * .4f, s.col, 30, 4500, rect: true, rot: rot, size: new Vector2(w, h));
         }
         void AircraftLight(Vector3 p)
         {
@@ -469,6 +508,8 @@ namespace NightShift
                 var basep = a + dir * s + side * k * (Road + .55f) + Vector3.up * Kerb;
                 var rot = Quaternion.LookRotation(-side * k, Vector3.up);
                 PutKit(furn, "Prop_lamp", basep, rot);
+                var post = new GameObject("LampPost"); post.layer = 10; post.transform.SetParent(root, false); post.transform.position = basep;
+                var pc = post.AddComponent<CapsuleCollider>(); pc.center = new Vector3(0, 4.5f, 0); pc.height = 9; pc.radius = .14f;
                 var head = basep + Vector3.up * 8.85f + (-side * k) * 2.45f;
                 var go = new GameObject("Lamp"); go.transform.SetParent(root, false); go.transform.position = head; go.transform.rotation = Quaternion.LookRotation(Vector3.down, -side * k);
                 var l = go.AddComponent<Light>(); go.AddHDLight(LightType.Spot);
@@ -487,16 +528,32 @@ namespace NightShift
                     var p = a + dir * s + side * k * (Road + Walk - .5f) + Vector3.up * Kerb;
                     var face = Quaternion.LookRotation(-side * k, Vector3.up);
                     float roll = r.Value;
-                    if (roll < .16f) { PutKit(furn, "Prop_vend", p, face); SpillLight(p + face * new Vector3(0, 1.2f, .8f), new Color(.75f, .9f, 1f), 6, 260); }
-                    else if (roll < .3f) PutKit(furn, "Prop_bin", p + side * k * .2f, face);
-                    else if (roll < .36f) PutKit(furn, "Prop_crate", p, Quaternion.Euler(0, r.Range(0f, 360f), 0));
-                    else if (roll < .40f) { PutKit(furn, "Prop_stall", p - side * k * .6f, face); SpillLight(p + Vector3.up * 2.2f - side * k * 1.2f, new Color(1f, .5f, .2f), 9, 900); }
-                    else if (roll < .43f) PutKit(furn, "Prop_cone", p - side * k * 3f, Quaternion.identity);
+                    if (roll < .16f) { DynProp("Prop_vend", p, face, 0); SpillLight(p + face * new Vector3(0, 1.2f, .8f), new Color(.75f, .9f, 1f), 6, 260); }
+                    else if (roll < .3f) DynProp("Prop_bin", p + side * k * .2f, face, 18);
+                    else if (roll < .36f) { DynProp("Prop_crate", p, Quaternion.Euler(0, r.Range(0f, 360f), 0), 25); if (r.Chance(.5f)) DynProp("Prop_crate", p + Vector3.up * .82f, Quaternion.Euler(0, r.Range(0f, 360f), 0), 25); }
+                    else if (roll < .40f) { DynProp("Prop_stall", p - side * k * .6f, face, 0); SpillLight(p + Vector3.up * 2.2f - side * k * 1.2f, new Color(1f, .5f, .2f), 9, 900); }
+                    else if (roll < .46f) { for (int q = 0; q < 3; q++) DynProp("Prop_cone", p - side * k * (2.2f + q * .8f) + dir * r.Range(-.3f, .3f), Quaternion.identity, 4); }
+                    else if (roll < .49f) DynProp("Prop_barrier", p - side * k * 2.6f, Quaternion.LookRotation(dir), 14);
                     else if (roll < .48f) parkSpots.Add((a + dir * s + side * k * (Road - 1.2f), dir * (k > 0 ? 1 : -1)));
                 }
             }
             // steam from a manhole in the road
             if (r.Chance(.22f)) Steam.Spawn(a + dir * r.Range(Road + 12, P - Road - 12) + side * r.Range(-2.5f, 2.5f), root);
+        }
+
+        /// <summary>A loose street prop as its own object: mass 0 = static (vending machines, stalls), else a physics body that tumbles when hit.</summary>
+        void DynProp(string rootName, Vector3 pos, Quaternion rot, float mass)
+        {
+            var go = kit.Spawn(rootName, root); go.transform.SetPositionAndRotation(pos, rot);
+            var b = new Bounds(); bool first = true;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
+            {
+                var mb = mf.sharedMesh.bounds; var m = go.transform.worldToLocalMatrix * mf.transform.localToWorldMatrix;
+                for (int c = 0; c < 8; c++) { var p = m.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3((c & 1) * 2 - 1, (c & 2) - 1, (c & 4) / 2 - 1))); if (first) { b = new Bounds(p, Vector3.zero); first = false; } else b.Encapsulate(p); }
+            }
+            var bc = go.AddComponent<BoxCollider>(); bc.center = b.center; bc.size = b.size;
+            foreach (var t in go.GetComponentsInChildren<Transform>()) t.gameObject.layer = mass > 0 ? 12 : 10;
+            if (mass > 0) { var rb = go.AddComponent<Rigidbody>(); rb.mass = mass; rb.interpolation = RigidbodyInterpolation.Interpolate; rb.sleepThreshold = .1f; rb.Sleep(); }
         }
 
         // ------------------------------------------------------------------ overhead cables and lantern strings

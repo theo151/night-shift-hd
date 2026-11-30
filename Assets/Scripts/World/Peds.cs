@@ -15,6 +15,7 @@ namespace NightShift
         {
             public Transform t; public Transform[] bones; public string clip = "Idle"; public float time, rate = 1;
             public Vector3[] path; public int seg; public float s, speed; public bool walker; public string kind;
+            public bool down; public float downT; public Rigidbody rb;
         }
         readonly List<Ped> peds = new(); Nsm nsm; Rng r; City city;
         readonly Dictionary<string, GameObject> templates = new(); Transform tplRoot;
@@ -42,6 +43,10 @@ namespace NightShift
             var clip = nsm.clips["Idle"]; var bones = new Transform[clip.bones.Length];
             for (int i = 0; i < bones.Length; i++) map.TryGetValue(clip.bones[i], out bones[i]);
             var p = new Ped { t = go.transform, bones = bones, kind = kind, time = r.Range(0f, 5f) };
+            foreach (var tr in go.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = 11;
+            var cap = go.AddComponent<CapsuleCollider>(); cap.center = new Vector3(0, 1.0f, 0); cap.height = 2.0f; cap.radius = .32f;
+            p.rb = go.AddComponent<Rigidbody>(); p.rb.isKinematic = true; p.rb.mass = 75; p.rb.interpolation = RigidbodyInterpolation.Interpolate;
+            go.AddComponent<PedBody>().ped = p;
             peds.Add(p); return p;
         }
         public void Remove(Ped p) { peds.Remove(p); if (p.t != null) Destroy(p.t.gameObject); }
@@ -97,6 +102,15 @@ namespace NightShift
             var rim = new GameObject("Rim"); rim.transform.SetParent(go.transform, false); rim.AddComponent<MeshFilter>().sharedMesh = rimMesh; rim.AddComponent<MeshRenderer>().sharedMaterial = Mats.City(pink ? "UmbrellaRimPink" : "UmbrellaRim");
         }
 
+        public static void Knock(Ped p, Vector3 impulse)
+        {
+            if (p.down) return;
+            p.down = true; p.downT = 7f; p.rb.isKinematic = false;
+            p.rb.AddForce(impulse + Vector3.up * impulse.magnitude * .35f, ForceMode.Impulse);
+            p.rb.AddTorque(Random.onUnitSphere * impulse.magnitude * 1.5f, ForceMode.Impulse);
+            Sfx.Play("bump", .5f);
+        }
+
         public Vector3 NearestFacadeDir(Vector3 p)
         {
             // which way is the nearest building line from a sidewalk point
@@ -114,6 +128,12 @@ namespace NightShift
             for (int i = 0; i < peds.Count; i++)
             {
                 var p = peds[i]; if (p.t == null) continue;
+                if (p.down)
+                {
+                    p.downT -= dt;
+                    if (p.downT <= 0) { p.down = false; p.rb.isKinematic = true; var e = p.t.eulerAngles; p.t.rotation = Quaternion.Euler(0, e.y, 0); var q = p.t.position; q.y = p.walker ? City.Kerb : Mathf.Max(q.y, 0); p.t.position = q; if (p.walker) p.t.position = Vector3.Lerp(p.path[p.seg], p.path[(p.seg + 1) % 4], .5f); }
+                    continue;
+                }
                 if (p.walker)
                 {
                     var a = p.path[p.seg]; var b = p.path[(p.seg + 1) % 4]; float len = Vector3.Distance(a, b);
