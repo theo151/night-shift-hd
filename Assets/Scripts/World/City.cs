@@ -83,7 +83,10 @@ namespace NightShift
             BuildGround();
             BuildStreetLife();      // lamps, kerbside props and their lights first: they get the light budget before signs
             BuildCables();
-            for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++) BuildBlock(i, j);
+            // shuffled order so the spill-light budget is spread over the whole map instead of running out on the last rows
+            var order = new List<Vector2Int>(); for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++) order.Add(new Vector2Int(i, j));
+            for (int k = order.Count - 1; k > 0; k--) { int q = r.Range(0, k + 1); (order[k], order[q]) = (order[q], order[k]); }
+            foreach (var bl in order) BuildBlock(bl.x, bl.y);
             BuildOuter();
             signs.Bake("Signs", root, false);
             frames.Bake("SignFrames", root);
@@ -386,7 +389,7 @@ namespace NightShift
         {
             var mesh = bld.MeshByName(name, out var mn); if (mesh == null) return;
             var mats = new Material[mn.Length]; int glassSlot = -1, shopSlot = -1;
-            int tile = r.Range(0, 8); string win = r.Weighted(2.6f, 3.2f, .45f, .25f, .35f, 2.2f, 2.6f) switch { 0 => "WinLit", 1 => "WinLitWarm", 2 => "WinLitCool", 3 => "WinTV", 4 => "WinNeon", 5 => "WinDim", _ => "WinDark" };
+            int tile = r.Range(0, 8); string win = r.Weighted(2.8f, 3.6f, .55f, .35f, .4f, 1.6f, 1.4f) switch { 0 => "WinLit", 1 => "WinLitWarm", 2 => "WinLitCool", 3 => "WinTV", 4 => "WinNeon", 5 => "WinDim", _ => "WinDark" };
             for (int k = 0; k < mn.Length; k++)
             {
                 if (mn[k] == "Glass") { mats[k] = M(win); glassSlot = k; }

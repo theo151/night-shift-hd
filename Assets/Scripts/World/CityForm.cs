@@ -243,6 +243,22 @@ namespace NightShift
             Vector3 P(float u, float v) => new(Mathf.Lerp(bmin.x + 1.5f, bmax.x - 1.5f, u), H, Mathf.Lerp(bmin.z + 1.5f, bmax.z - 1.5f, v));
             var hut = P(r.Range(.1f, .9f), r.Range(.1f, .9f)); Box(mb, M("Wall_concrete"), hut - new Vector3(1.5f, 0, 1.3f), hut + new Vector3(1.5f, 2.8f, 1.3f));
             Box(mb, M(r.Chance(.7f) ? "LanternW" : "LampCool"), hut + new Vector3(-.15f, 2.3f, 1.3f), hut + new Vector3(.15f, 2.5f, 1.36f));
+            Box(mb, M(r.Pick("WinLitWarm", "WinLitWarm", "WinLit", "WinDim")), hut + new Vector3(-.5f, 0, 1.3f), hut + new Vector3(.5f, 2.1f, 1.33f));   // the open stair door
+            // edge lighting so roofs read from the air: LED strip along the parapet, or neon crown on taller blocks
+            if (r.Chance(H > 30 ? .45f : .2f))
+            {
+                var em = M(r.Pick("Lantern", "LampCool", "WinNeon", "LanternW", "Lantern")); float y = H + 1.0f, t = .07f;
+                Box(mb, em, new Vector3(bmin.x - .02f, y, bmin.z - .02f), new Vector3(bmax.x + .02f, y + t, bmin.z + .02f)); Box(mb, em, new Vector3(bmin.x - .02f, y, bmax.z - .02f), new Vector3(bmax.x + .02f, y + t, bmax.z + .02f));
+                Box(mb, em, new Vector3(bmin.x - .02f, y, bmin.z), new Vector3(bmin.x + .02f, y + t, bmax.z)); Box(mb, em, new Vector3(bmax.x - .02f, y, bmin.z), new Vector3(bmax.x + .02f, y + t, bmax.z));
+            }
+            // lit windows in penthouses and roof structures
+            if (r.Chance(.35f) && sx > 10 && sz > 10)
+            {
+                var pc = P(r.Range(.3f, .7f), r.Range(.3f, .7f)); float pw2 = Mathf.Min(sx * .4f, 9), pd = Mathf.Min(sz * .4f, 7);
+                Box(mb, M("Wall_render"), pc - new Vector3(pw2 / 2, 0, pd / 2), pc + new Vector3(pw2 / 2, 3f, pd / 2));
+                Box(mb, M("Trim"), pc - new Vector3(pw2 / 2 + .4f, -3f, pd / 2 + .4f), pc + new Vector3(pw2 / 2 + .4f, 3.25f, pd / 2 + .4f));
+                for (float u = -pw2 / 2 + .8f; u < pw2 / 2 - .8f; u += 1.8f) { var wm = M(r.Pick("WinLitWarm", "WinLitWarm", "WinTV", "WinDark", "WinLit")); Box(mb, wm, pc + new Vector3(u - .55f, .7f, -pd / 2 - .03f), pc + new Vector3(u + .55f, 2.4f, -pd / 2)); Box(mb, wm, pc + new Vector3(u - .55f, .7f, pd / 2), pc + new Vector3(u + .55f, 2.4f, pd / 2 + .03f)); }
+            }
             int pick = r.Weighted(st == Style.Old || st == Style.Hive ? 2.2f : .6f, st == Style.Office ? 2.2f : .7f, 1.4f * Th.vines, Th.lanterns * 1.1f, Th.vines > 1.5f ? 1.6f : .4f, st == Style.Hive || st == Style.Old ? 1.6f : .5f, H > 40 ? 1.8f : .2f);
             switch (pick)
             {

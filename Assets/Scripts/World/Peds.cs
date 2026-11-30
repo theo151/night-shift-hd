@@ -134,6 +134,19 @@ namespace NightShift
                     if (p.downT <= 0) { p.down = false; p.rb.isKinematic = true; var e = p.t.eulerAngles; p.t.rotation = Quaternion.Euler(0, e.y, 0); var q = p.t.position; q.y = p.walker ? City.Kerb : Mathf.Max(q.y, 0); p.t.position = q; if (p.walker) p.t.position = Vector3.Lerp(p.path[p.seg], p.path[(p.seg + 1) % 4], .5f); }
                     continue;
                 }
+                // keep the crowd where the player is: walkers far from the camera re-enter the pavements of nearby blocks
+                if (p.walker && p.rb.isKinematic && (frame + i) % 20 == 0 && cam != null && cp.y < 120 && (p.t.position - cp).sqrMagnitude > 170 * 170)
+                {
+                    int bi = Mathf.Clamp(Mathf.FloorToInt(cp.x / City.P) + r.Range(-1, 2), 0, city.nx - 1), bj = Mathf.Clamp(Mathf.FloorToInt(cp.z / City.P) + r.Range(-1, 2), 0, city.nz - 1);
+                    float o = City.Road + City.Walk * r.Range(.35f, .75f);
+                    float x0 = bi * City.P + o, x1 = (bi + 1) * City.P - o, z0 = bj * City.P + o, z1 = (bj + 1) * City.P - o;
+                    var np = new[] { new Vector3(x0, City.Kerb, z0), new Vector3(x1, City.Kerb, z0), new Vector3(x1, City.Kerb, z1), new Vector3(x0, City.Kerb, z1) };
+                    if (r.Chance(.5f)) System.Array.Reverse(np);
+                    p.path = np; p.seg = r.Range(0, 4); p.s = r.Range(0f, 50f);
+                    var na = np[p.seg]; var nb = np[(p.seg + 1) % 4];
+                    if (((na + nb) / 2 - cp).sqrMagnitude < 25 * 25) p.s = 0;   // don't pop in right in front of the camera
+                    p.t.position = Vector3.Lerp(na, nb, Mathf.Clamp01(p.s / Vector3.Distance(na, nb)));
+                }
                 if (p.walker)
                 {
                     var a = p.path[p.seg]; var b = p.path[(p.seg + 1) % 4]; float len = Vector3.Distance(a, b);
