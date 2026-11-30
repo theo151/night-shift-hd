@@ -14,6 +14,10 @@ namespace NightShift
         public bool Chance(float p) => Value < p;
         public T Pick<T>(params T[] xs) => xs[Range(0, xs.Length)];
         public int Weighted(params float[] w) { float t = 0; foreach (var x in w) t += x; float v = Value * t; for (int i = 0; i < w.Length; i++) { v -= w[i]; if (v < 0) return i; } return w.Length - 1; }
+        // aliases used by the v2.1 game code
+        public float F => Value; public int I(int a, int b) => Range(a, b); public float R(float a, float b) => Range(a, b); public bool P(float p) => Chance(p);
+        public T Pick<T>(System.Collections.Generic.List<T> xs) => xs[Range(0, xs.Count)];
+        public static int Hash(int a, int b) { unchecked { return (int)((uint)a * 73856093u ^ (uint)b * 19349663u); } }
         public Vector2 InCircle() { var a = Value * Mathf.PI * 2; var r = Mathf.Sqrt(Value); return new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r; }
     }
 }

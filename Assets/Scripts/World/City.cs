@@ -31,8 +31,27 @@ namespace NightShift
         public class Slot { public Rect uv; public Color col; public float aspect; public int frames; public float fw; }
         public readonly Dictionary<string, List<Slot>> slots = new();
 
-        public static City Create(int seed)
+        /// <summary>A district's character: building mix, heights, sign and lantern density, lamp colour.</summary>
+        public class Theme
         {
+            public string key, name, jp, tag; public float[] w; public float floors = 1, signs = 1, lanterns = 1, vines = 1, heat = 1, fares = 1; public Color lamp = new(1f, .55f, .24f);
+        }
+        public static readonly Theme[] Themes =
+        {
+            new() { key = "market", name = "LANTERN MARKET", jp = "提灯市場", tag = "Lanterns, stalls, blossom. Lots of fares.", w = new[] { 4f, 3f, .5f, 3f }, floors = .75f, signs = 1.25f, lanterns = 1.6f, vines = 1.2f, fares = 1.3f },
+            new() { key = "strip", name = "NEON STRIP", jp = "ネオン街", tag = "Towers, billboards, big money, more heat.", w = new[] { 1.5f, .8f, 3.5f, 3f }, floors = 1.45f, signs = 1.9f, lanterns = .6f, vines = .6f, heat = 1.25f, lamp = new Color(1f, .5f, .42f) },
+            new() { key = "old", name = "OLD TOWN", jp = "旧市街", tag = "Overgrown brick and crooked alleys.", w = new[] { 2f, 6f, .2f, 1.5f }, floors = .7f, signs = .75f, lanterns = 1.2f, vines = 2f, heat = .8f, lamp = new Color(1f, .6f, .3f) },
+            new() { key = "docks", name = "THE DOCKS", jp = "港湾", tag = "Warehouses and sodium light. Long hauls.", w = new[] { 1f, 3f, .6f, 3.5f }, floors = .6f, signs = .55f, lanterns = .4f, vines = .7f, fares = .9f, lamp = new Color(1f, .46f, .14f) },
+            new() { key = "corp", name = "CORP HEIGHTS", jp = "企業区", tag = "Glass towers. Drones everywhere.", w = new[] { .8f, .3f, 6f, 1f }, floors = 1.8f, signs = .8f, lanterns = .2f, vines = .5f, heat = 1.5f, lamp = new Color(1f, .8f, .62f) },
+            new() { key = "spire", name = "THE SPIRE", jp = "尖塔", tag = "Bring down the Warden before dawn.", w = new[] { .8f, .3f, 6f, 1f }, floors = 1.9f, signs = .9f, lanterns = .2f, vines = .4f, heat = 1.5f, lamp = new Color(1f, .7f, .5f) },
+        };
+        public static Theme Th = Themes[0];
+        public static Theme ThemeOf(string key) { foreach (var t in Themes) if (t.key == key) return t; return Themes[0]; }
+        public Vector3 SpireCenter => new Vector3((nx / 2 + .5f) * P, 0, (nz / 2 + .5f) * P);
+
+        public static City Create(int seed, Theme theme = null)
+        {
+            Th = theme ?? Themes[0];
             var go = new GameObject("City"); I = go.AddComponent<City>(); I.Build(seed); return I;
         }
 
@@ -154,9 +173,26 @@ namespace NightShift
         enum Style { Mansion, Old, Office, Hive }
         static readonly string[] WallFor = { "Wall_tile", "Wall_render", "Wall_concrete", "Wall_brick", "Wall_metal" };
 
+        /// <summary>The Spire's plaza: open paving, a ring of lamps; the tower and pylons are raised by <see cref="Spire"/>.</summary>
+        void SpirePlaza(float x0, float x1, float z0, float z1)
+        {
+            var mb = new MeshBuilder();
+            mb.Box(M("Kerb"), new Vector3(x0, 0, z0), new Vector3(x1, Kerb, z1));
+            var c = new Vector3((x0 + x1) / 2, Kerb, (z0 + z1) / 2);
+            for (int k = 0; k < 12; k++)
+            {
+                float a = k * Mathf.PI / 6; var p = c + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 26;
+                mb.Box(M("Metal"), p + new Vector3(-.12f, 0, -.12f), p + new Vector3(.12f, 5f, .12f));
+                mb.Box(M("Lamp"), p + new Vector3(-.3f, 5f, -.3f), p + new Vector3(.3f, 5.2f, .3f));
+                if (k % 3 == 0) SpillLight(p + Vector3.up * 4.6f, new Color(1f, .6f, .35f), 18, 3000);
+            }
+            var go = mb.Bake("SpirePlaza", root, true); go.layer = 10;
+        }
+
         void BuildBlock(int i, int j)
         {
             float x0 = i * P + Road + Walk, x1 = (i + 1) * P - Road - Walk, z0 = j * P + Road + Walk, z1 = (j + 1) * P - Road - Walk;
+            if (Th.key == "spire" && i == nx / 2 && j == nz / 2) { SpirePlaza(x0, x1, z0, z1); return; }
             float w = x1 - x0;    // 60
             float centrality = 1 - Vector2.Distance(new Vector2(i + .5f, j + .5f), new Vector2(nx / 2f, nz / 2f)) / (nx * .7f);
             // north (+z) and south (-z) rows span the full width and own the corners; east/west rows fill between
@@ -182,9 +218,10 @@ namespace NightShift
                 float rest = b - u; float wlot = Mathf.Min(rest, r.Pick(8f, 12f, 12f, 16f, 20f));
                 if (rest - wlot < 8) wlot = rest;
                 wlot = Mathf.Floor(wlot / 4) * 4; if (wlot < 4) break;
-                var st = (Style)r.Weighted(4, 2.2f, 1.2f + centrality, 2.5f);
+                var st = (Style)r.Weighted(Th.w[0], Th.w[1], Th.w[2] * (1 + Mathf.Max(0, centrality)), Th.w[3]);
                 int floors = st == Style.Office ? r.Range(6, 14) : st == Style.Hive ? r.Range(5, 11) : st == Style.Old ? r.Range(3, 7) : r.Range(4, 10);
                 if (r.Chance(.12f + .2f * Mathf.Max(0, centrality))) floors = r.Range(14, 32);
+                floors = Mathf.Max(2, Mathf.RoundToInt(floors * Th.floors * r.Range(.85f, 1.15f)));
                 plan.Add((u, u + wlot, st, floors)); u += wlot;
             }
             for (int k = 0; k < plan.Count; k++)
@@ -274,7 +311,7 @@ namespace NightShift
                 if (r.Chance(.35f)) WallScreen(W2(s0 + scols * 2, 0, .35f), rot2, H, scols * 4);
             }
             // the Bloom
-            if (r.Chance(.5f)) { float uc = lo + r.Range(1f, width - 1); vines.Ivy(W(uc, Kerb, 0), outward, Quaternion.LookRotation(outward) * Vector3.right, r.Range(3f, 9f), r.Range(4f, Mathf.Min(H, 22f))); }
+            if (r.Chance(.5f * Th.vines)) { float uc = lo + r.Range(1f, width - 1); vines.Ivy(W(uc, Kerb, 0), outward, Quaternion.LookRotation(outward) * Vector3.right, r.Range(3f, 9f), r.Range(4f, Mathf.Min(H, 22f))); }
             if (r.Chance(.35f)) vines.Curtain(W(lo + .5f, H + .9f, .25f), W(hi - .5f, H + .9f, .25f), r.Range(3f, 11f), outward, .9f);
             if (style == Style.Mansion && r.Chance(.6f))
                 for (int q = 0; q < 3; q++) { float vy = 4.4f + 3.2f * r.Range(0, floors) + 1.15f; float u0 = lo + 4 * r.Range(0, Mathf.Max(1, cols)) + .6f; vines.Curtain(W(u0, vy, 1.18f), W(u0 + 2.8f, vy, 1.18f), r.Range(1.2f, 4f), outward, 1.6f); }
@@ -315,6 +352,7 @@ namespace NightShift
                     string g = shops ? r.Pick("G_shop", "G_shop", "G_halfshutter", "G_shutter", "G_noren", "G_door", "G_wall") : "G_wall";
                     PutModule(mb, g, basePos, rot, C, r.Range(8, 16));
                     if (g == "G_shop" || g == "G_halfshutter" || g == "G_noren") ShopSign(basePos, rot);
+                    if (shops && g != "G_wall" && r.Chance(.45f)) SpillLight(basePos + rot * new Vector3(0, 1.6f, 2.2f), new Color(1f, .52f + r.Range(-.06f, .06f), .22f), 16, 3200);   // shop light washing up the facade
                     if ((g == "G_shutter" && r.Chance(.5f)) || ((g == "G_shop" || g == "G_halfshutter" || g == "G_noren") && r.Chance(.6f))) LitAwning(mb, basePos, rot);
                 }
                 string col = upper[r.Range(0, upper.Length)];
@@ -334,7 +372,7 @@ namespace NightShift
                     {
                         var lp = p + rot * new Vector3(r.Chance(.5f) ? -1.72f : 1.72f, 2.6f, .1f);
                         var la = lp + rot * new Vector3(-.08f, -.05f, -.05f); var lb = lp + rot * new Vector3(.08f, .05f, .07f);
-                        mb.Box(M(r.Chance(.82f) ? "LanternW" : "LampCool"), Vector3.Min(la, lb), Vector3.Max(la, lb));
+                        mb.Box(M(r.Chance(.95f) ? "LanternW" : "LampCool"), Vector3.Min(la, lb), Vector3.Max(la, lb));
                     }
                 }
                 if (style == Style.Old || style == Style.Mansion)
@@ -343,12 +381,12 @@ namespace NightShift
                 PutModule(mb, "Parapet", basePos + Vector3.up * (H + (style == Style.Old ? .7f : 0)), rot, C, -1);
                 if (!ground) continue;
                 // signs everywhere: blade signs at varied heights, lightboxes stacked up the lower floors
-                if (r.Chance(.95f)) BladeSign(basePos + rot * new Vector3(r.Chance(.5f) ? -1.9f : 1.9f, 0, 0), rot, Mathf.Min(floors, 5));
-                if (r.Chance(.6f)) BladeSign(basePos + rot * new Vector3(r.Chance(.5f) ? -1.9f : 1.9f, 0, 0), rot, Mathf.Min(floors, 7));
+                if (r.Chance(.95f * Mathf.Min(1, Th.signs))) BladeSign(basePos + rot * new Vector3(r.Chance(.5f) ? -1.9f : 1.9f, 0, 0), rot, Mathf.Min(floors, 5));
+                if (r.Chance(.6f * Th.signs)) BladeSign(basePos + rot * new Vector3(r.Chance(.5f) ? -1.9f : 1.9f, 0, 0), rot, Mathf.Min(floors, 7));
                 for (int f = 0; f < Mathf.Min(floors, 6); f++)
-                    if (r.Chance(f == 0 ? .8f : .5f - f * .05f)) WallSign(basePos + Vector3.up * (4.4f + f * 3.2f + .3f), rot);
+                    if (r.Chance((f == 0 ? .8f : .5f - f * .05f) * Th.signs)) WallSign(basePos + Vector3.up * (4.4f + f * 3.2f + .3f), rot);
             }
-            if (ground && shops && cols >= 2 && r.Chance(.7f)) BigSign(W(start + cols * 2f, 4.4f + 3.2f * r.Range(0, Mathf.Min(2, floors)) + .4f, 0), rot, Mathf.Min(cols * 4 - 1.5f, r.Range(5f, 9f)));
+            if (ground && shops && cols >= 2 && r.Chance(.7f * Th.signs)) BigSign(W(start + cols * 2f, 4.4f + 3.2f * r.Range(0, Mathf.Min(2, floors)) + .4f, 0), rot, Mathf.Min(cols * 4 - 1.5f, r.Range(5f, 9f)));
             if ((style == Style.Old || style == Style.Hive) && cols >= 3 && r.Chance(style == Style.Old ? .8f : .45f))
             {
                 float uc = start + 2 + r.Range(1, cols - 1) * 4;
@@ -362,7 +400,7 @@ namespace NightShift
         {
             var mesh = bld.MeshByName(name, out var mn); if (mesh == null) return;
             var mats = new Material[mn.Length]; int glassSlot = -1, shopSlot = -1;
-            int tile = r.Range(0, 8); string win = r.Weighted(3f, 2.2f, 1.3f, .5f, .3f, 2.2f, 2.4f) switch { 0 => "WinLit", 1 => "WinLitWarm", 2 => "WinLitCool", 3 => "WinTV", 4 => "WinNeon", 5 => "WinDim", _ => "WinDark" };
+            int tile = r.Range(0, 8); string win = r.Weighted(2.6f, 3.2f, .45f, .25f, .35f, 2.2f, 2.6f) switch { 0 => "WinLit", 1 => "WinLitWarm", 2 => "WinLitCool", 3 => "WinTV", 4 => "WinNeon", 5 => "WinDim", _ => "WinDark" };
             for (int k = 0; k < mn.Length; k++)
             {
                 if (mn[k] == "Glass") { mats[k] = M(win); glassSlot = k; }
@@ -423,23 +461,23 @@ namespace NightShift
                 var wallP = basePos + Vector3.up * (y + h / 2 + yy); var signP = c + Vector3.up * yy - facadeRot * Vector3.forward * (w / 2);
                 frames.Box(M("Metal"), Vector3.Min(wallP, signP) - new Vector3(.025f, .025f, .025f), Vector3.Max(wallP, signP) + new Vector3(.025f, .025f, .025f));
             }
-            if (r.Chance(.65f)) SpillLight(c + facadeRot * Vector3.forward * .6f, s.col, 18, 2600);
+            if (r.Chance(.5f)) SpillLight(c + facadeRot * Vector3.forward * .6f, s.col, 14, 1300);
         }
         void ShopSign(Vector3 basePos, Quaternion rot)
         {
             var s = PickSlot(r.Chance(.8f) ? "h" : "sq"); float w = s.aspect >= 1.5f ? 3.3f : 1.1f; float h = w / s.aspect;
             var c = basePos + Vector3.up * 3.78f + rot * new Vector3(0, 0, .14f);
             SignQuad(signs, c, rot, w, Mathf.Min(h, .9f), s, false);
-            if (r.Chance(.6f)) SpillLight(c + rot * Vector3.forward * 1.2f + Vector3.down * 1.4f, s.col, 12, 1600);
+            if (r.Chance(.35f)) SpillLight(c + rot * Vector3.forward * 1.2f + Vector3.down * 1.4f, s.col, 10, 1000);
         }
         /// <summary>Shop awning with a lit valance strip and a warm pool of light on the pavement.</summary>
         void LitAwning(MeshBuilder mb, Vector3 basePos, Quaternion rot)
         {
             PutKit(mb, "Kit_awning", basePos + Vector3.up * 3.35f, rot, awning: true);
-            bool warm = r.Chance(.7f);
+            bool warm = r.Chance(.85f);
             var a = basePos + rot * new Vector3(-1.85f, 2.92f, 1.12f); var b = basePos + rot * new Vector3(1.85f, 2.97f, 1.2f);
             frames.Box(M(warm ? "LanternW" : (r.Chance(.5f) ? "Lantern" : "LampCool")), Vector3.Min(a, b), Vector3.Max(a, b));
-            SpillLight(basePos + rot * new Vector3(0, 2.6f, 1.4f), warm ? new Color(1f, .62f, .32f) : new Color(.55f, .75f, 1f), 9, 1300);
+            SpillLight(basePos + rot * new Vector3(0, 2.6f, 1.4f), warm ? new Color(1f, .58f, .28f) : new Color(1f, .4f, .55f), 10, 1800);
         }
         /// <summary>A big horizontal word sign (GIN, ARCADE, MOTEL...) on a steel frame across the shopfronts.</summary>
         void BigSign(Vector3 pos, Quaternion rot, float width)
@@ -450,7 +488,7 @@ namespace NightShift
             var back = c - rot * Vector3.forward * .18f; var ext = rot * new Vector3(w / 2 + .12f, 0, .1f); var ey = new Vector3(0, h / 2 + .12f, 0);
             var a = back - ext - ey; var b = back + ext + ey; frames.Box(M("Metal"), Vector3.Min(a, b), Vector3.Max(a, b));
             for (int k = -1; k <= 1; k += 2) { var p0 = c + rot * new Vector3(k * w * .35f, -h / 2 - .1f, -.2f); frames.Box(M("Metal"), p0 - new Vector3(.04f, .04f, .25f), p0 + new Vector3(.04f, .04f, .05f)); }
-            SpillLight(c + rot * Vector3.forward * 1.2f, s.col, 20, 4200);
+            SpillLight(c + rot * Vector3.forward * 1.2f, s.col, 16, 2200);
         }
         readonly MeshBuilder frames = new();
         /// <summary>A lightbox mounted flat on the facade (between windows), with a metal case behind it.</summary>
@@ -543,9 +581,9 @@ namespace NightShift
                 var head = basep + Vector3.up * 8.85f + (-side * k) * 2.45f;
                 var go = new GameObject("Lamp"); go.transform.SetParent(root, false); go.transform.position = head; go.transform.rotation = Quaternion.LookRotation(Vector3.down, -side * k);
                 var l = go.AddComponent<Light>(); go.AddHDLight(LightType.Spot);
-                l.type = LightType.Spot; l.spotAngle = 118; l.innerSpotAngle = 60; l.color = new Color(1f, .62f, .32f); l.lightUnit = LightUnit.Lumen; l.intensity = 5200; l.range = 26;
+                l.type = LightType.Spot; l.spotAngle = 118; l.innerSpotAngle = 60; l.color = Th.lamp; l.lightUnit = LightUnit.Lumen; l.intensity = 7000; l.range = 28;
                 l.shadows = LightShadows.None;
-                var hd = go.GetComponent<HDAdditionalLightData>(); hd.fadeDistance = 180; hd.volumetricFadeDistance = 90; hd.volumetricDimmer = 1.6f; hd.SetShadowResolution(512);
+                var hd = go.GetComponent<HDAdditionalLightData>(); hd.fadeDistance = 180; hd.volumetricFadeDistance = 90; hd.volumetricDimmer = .7f; hd.SetShadowResolution(512);
                 lamps.Add(l); lightCount++;
                 var lens = new GameObject("LampGlow"); lens.transform.SetParent(go.transform, false);
                 furn.Box(M("Lamp"), head + new Vector3(-.18f, -.08f, -.18f), head + new Vector3(.18f, -.02f, .18f));
@@ -623,7 +661,7 @@ namespace NightShift
                 for (int k = 0; k <= 12; k++) { float t = k / 12f; pts.Add(Vector3.Lerp(p0, p1, t) + Vector3.down * sag * 4 * t * (1 - t)); }
                 cb.Tube(M("Cable"), pts, .018f);
                 if (r.Chance(.45f)) for (int k = 1; k < 12; k += r.Range(1, 3)) if (r.Chance(.6f)) vines.Hang(pts[k], r.Range(.6f, 3.5f), Vector3.zero);
-                if (r.Chance(.55f))   // paper lanterns hanging on this one
+                if (r.Chance(.55f * Th.lanterns))   // paper lanterns hanging on this one
                 {
                     bool red = r.Chance(.75f); var lm = red ? M("Lantern") : M("LanternW");
                     for (int k = 1; k < 12; k += 1)

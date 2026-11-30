@@ -18,16 +18,15 @@ namespace NightShift
             Sfx.Create();
             var look = Look.Create();
             var game = Game.Create();
-            var city = City.Create(20261130);
-            Peds.Create(city, 230, 120);
-            Traffic.Create(city, 64, 44);
+            game.BuildWorld(20261130, City.Themes[0]);
             var cab = Cab.Create(); var car = CabController.Attach(cab); game.car = car;
-            var sp = new Vector3(3 * City.P - 1.9f, 0, 2 * City.P + 20); game.spawnPos = sp; game.spawnDir = Vector3.forward;
-            car.Place(sp, Vector3.forward); car.control = false;
             var chase = ChaseCam.Create(look.cam); chase.target = cab.transform; chase.car = car;
-            chase.orbit = true; chase.orbitCenter = new Vector3(3 * City.P, 0, 3 * City.P);
             Rain.Create(look.cam.transform);
-            Hud.Create(); Radio.Create();
+            Jobs.Create(); Drones.Create(); Gate.Create();
+            Screens.Create();
+            Look.I.SetQuality(Save.D.quality); Look.I.Mood("market");
+            game.ApplyLivery();
+            Screens.I.Title();
             Debug.Log("[NightShift] boot complete");
             if (Capture.Requested(out var dir)) Capture.Begin(dir);
         }

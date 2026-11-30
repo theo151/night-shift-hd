@@ -14,7 +14,7 @@ namespace NightShift
     {
         public static Traffic I;
         class Spinner { public Transform t; public Vector3 dir; public float speed; }
-        readonly List<TrafficCar> cars = new(); readonly List<Spinner> spinners = new(); readonly List<Light> pool = new();
+        public readonly List<TrafficCar> cars = new(); readonly List<Spinner> spinners = new(); readonly List<Light> pool = new();
         City city; Rng r; float poolT;
         const float Lane = 2.0f;
         static readonly Color[] Paints = { new(.5f, .49f, .46f), new(.05f, .055f, .06f), new(.12f, .14f, .2f), new(.3f, .05f, .05f), new(.38f, .36f, .3f), new(.45f, .3f, .05f), new(.06f, .16f, .16f), new(.2f, .06f, .26f) };

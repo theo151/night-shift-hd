@@ -195,7 +195,7 @@ namespace NightShift.EditorTools
             Plain("PaintWhite", new Color(.55f, .55f, .52f), 0, .55f);
             Plain("PaintYellow", new Color(.6f, .42f, .08f), 0, .55f);
             Plain("Roof", new Color(.12f, .12f, .12f), 0, .35f);
-            Glow("Lamp", new Color(1f, .78f, .5f), 900);
+            Glow("Lamp", new Color(1f, .62f, .3f), 900);
             Glow("LampCool", new Color(.8f, .9f, 1f), 700);
             Glow("Lantern", new Color(1f, .32f, .1f), 160, .3f);
             Glow("LanternW", new Color(1f, .85f, .6f), 140, .3f);

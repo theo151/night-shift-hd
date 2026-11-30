@@ -7,7 +7,7 @@ namespace NightShift
     /// add a roar when flying), and one-shots (lift, land, turbo, bump, fare chime). No audio files needed.</summary>
     public class Sfx : MonoBehaviour
     {
-        static Sfx I; AudioSource rain, hum, engine, thrust; readonly Dictionary<string, AudioClip> clips = new(); AudioSource one;
+        static Sfx I; AudioSource rain, hum, engine, thrust, music; readonly AudioSource[] pool = new AudioSource[8]; int poolI; readonly Dictionary<string, AudioClip> clips = new(); AudioSource one;
         const int SR = 44100;
 
         public static void Create() { var go = new GameObject("Sfx"); DontDestroyOnLoad(go); I = go.AddComponent<Sfx>(); I.Build(); }
@@ -37,16 +37,47 @@ namespace NightShift
             clips["chime"] = Make("chime", 1.4f, t => (Mathf.Sin(2 * Mathf.PI * 880 * t) * Mathf.Exp(-t * 3) + Mathf.Sin(2 * Mathf.PI * 1318.5f * Mathf.Max(0, t - .12f)) * Mathf.Exp(-Mathf.Max(0, t - .12f) * 3) * (t > .12f ? 1 : 0)) * .3f);
             clips["coin"] = Make("coin", .6f, t => (Mathf.Sin(2 * Mathf.PI * 1567 * t) + Mathf.Sin(2 * Mathf.PI * 2093 * t) * (t > .08f ? 1 : 0)) * Mathf.Exp(-t * 6) * .25f);
             clips["horn"] = Make("horn", .5f, t => (Mathf.Sin(2 * Mathf.PI * 415 * t) + Mathf.Sin(2 * Mathf.PI * 523 * t)) * .18f * Mathf.Clamp01((.5f - t) * 10));
+            clips["tick"] = Make("tick", .05f, t => Mathf.Sin(2 * Mathf.PI * 1800 * t) * Mathf.Exp(-t * 90) * .4f);
+            clips["hit"] = Make("hit", .45f, t => (((float)rnd.NextDouble() * 2 - 1) * .7f * Mathf.Exp(-t * 14) + Mathf.Sin(2 * Mathf.PI * (90 - 60 * t) * t) * Mathf.Exp(-t * 7)) * .55f);
+            float wl = 0; clips["whoosh"] = Make("whoosh", .55f, t => { float w = (float)rnd.NextDouble() * 2 - 1; wl += (w - wl) * (.05f + .4f * t); return wl * Mathf.Sin(Mathf.PI * t / .55f) * .9f; });
+            float bl = 0; clips["boom"] = Make("boom", 1.4f, t => { float w = (float)rnd.NextDouble() * 2 - 1; bl += (w - bl) * .06f; return (bl * 2.2f * Mathf.Exp(-t * 3) + Mathf.Sin(2 * Mathf.PI * (55 - 25 * t) * t) * Mathf.Exp(-t * 2.5f)) * .6f; });
+            clips["music"] = Make("music", 32, Music, true);
             rain = Loop(clips["rain"], .32f); hum = Loop(clips["hum"], .18f); engine = Loop(clips["engine"], 0); thrust = Loop(clips["thrust"], 0);
             one = gameObject.AddComponent<AudioSource>();
+            for (int i = 0; i < pool.Length; i++) pool[i] = gameObject.AddComponent<AudioSource>();
+            music = Loop(clips["music"], .22f);
         }
 
-        public static void Play(string n, float vol = 1) { if (I != null && I.clips.TryGetValue(n, out var c)) I.one.PlayOneShot(c, vol); }
+        public static void Play(string n, float vol = 1, float pitch = 1)
+        {
+            if (I == null || !I.clips.TryGetValue(n, out var c)) return;
+            float v = vol * Save.D.volume;
+            if (Mathf.Approximately(pitch, 1)) { I.one.PlayOneShot(c, v); return; }
+            var a = I.pool[I.poolI = (I.poolI + 1) % I.pool.Length]; a.pitch = pitch; a.PlayOneShot(c, v);
+        }
+        public static void MusicVolume(float k) { if (I != null) I.music.volume = .22f * k; }
+
+        // a slow minor synthwave loop: pads, sub bass on the beat, a soft arpeggio, gently pumped (8 bars, 32 s)
+        static float Note(int midi) => 440f * Mathf.Pow(2, (midi - 69) / 12f);
+        static readonly int[][] Chords = { new[] { 57, 60, 64 }, new[] { 53, 57, 60 }, new[] { 48, 52, 55 }, new[] { 55, 59, 62 }, new[] { 57, 60, 64 }, new[] { 53, 57, 60 }, new[] { 50, 53, 57 }, new[] { 52, 56, 59 } };
+        static float Music(float t)
+        {
+            float bar = 4f; int b = Mathf.FloorToInt(t / bar) % 8; float tb = t - Mathf.Floor(t / bar) * bar; var ch = Chords[b];
+            float beat = .5f; float tbeat = tb % beat; float pump = .55f + .45f * Mathf.Clamp01(tbeat / .35f);
+            float pad = 0; foreach (var m in ch) { float f = Note(m); pad += (Mathf.Sin(2 * Mathf.PI * f * t) + .5f * Mathf.Sin(2 * Mathf.PI * f * 1.003f * 2 * t) + .25f * Mathf.Sin(2 * Mathf.PI * f * .997f * 3 * t)) / 1.75f; }
+            pad *= .09f * pump * Mathf.Clamp01(tb * 2) * Mathf.Clamp01((bar - tb) * 6 + .3f);
+            float fb = Note(ch[0] - 24); float bass = Mathf.Sin(2 * Mathf.PI * fb * t) * Mathf.Exp(-tbeat * 5) * .22f;
+            float step = .125f; int si = Mathf.FloorToInt(tb / step); float ts = tb - si * step; int note = ch[(si * 2 + si / 3) % 3] + 12 + (si % 8 == 7 ? 12 : 0);
+            float arp = Mathf.Sin(2 * Mathf.PI * Note(note) * t) * Mathf.Exp(-ts * 18) * .06f * (b % 2 == 0 || si % 2 == 0 ? 1 : .5f);
+            float hat = (tbeat > .24f && tbeat < .27f) ? (Mathf.Sin(t * 91234.7f) * .5f) * Mathf.Exp(-(tbeat - .24f) * 120) * .05f : 0;
+            return pad + bass + arp + hat;
+        }
 
         void Update()
         {
             var c = Cab.I != null ? Cab.I.GetComponent<CabController>() : null;
-            if (c == null || Game.I == null || Game.I.state == Game.State.Title) { engine.volume = 0; thrust.volume = 0; return; }
+            MusicVolume(Save.D.music ? Save.D.volume : 0);
+            if (c == null || Game.I == null || Game.I.state != Game.State.Drive) { engine.volume = 0; thrust.volume = 0; return; }
             float s = Mathf.Clamp01(c.Speed / 50);
             engine.pitch = .6f + s * 1.6f + (c.boosting ? .3f : 0); engine.volume = Mathf.Lerp(engine.volume, .07f + s * .12f, Time.deltaTime * 4);
             thrust.volume = Mathf.Lerp(thrust.volume, c.fold * (.08f + (c.climbIn ? .1f : 0) + s * .08f), Time.deltaTime * 3);

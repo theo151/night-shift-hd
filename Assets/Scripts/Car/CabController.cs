@@ -15,6 +15,7 @@ namespace NightShift
         public bool control = true, flying; public float fold;
         public float Speed => rb.linearVelocity.magnitude; public float SpeedKmh => Speed * 3.6f;
         public float boost = 1f, lift = 1f; public bool boosting; public float driftCharge;
+        public float nitroGain = 1, nitroBurn = 1; public bool drifting; public bool Airborne => !flying && fold < .1f && veh.Grounded == 0;
         public float throttleIn, steerIn, brakeIn; public bool driftIn, boostIn, climbIn, diveIn;
         float altTarget, driftTime; bool wasDrifting;
         static readonly Vector3[] Thrusters = { new(-.85f, .45f, 1.7f), new(.85f, .45f, 1.7f), new(-.85f, .45f, -1.65f), new(.85f, .45f, -1.65f) };
@@ -62,7 +63,7 @@ namespace NightShift
             float dt = Time.fixedDeltaTime;
             fold = Mathf.MoveTowards(fold, flying ? 1 : 0, dt * 1.4f);
             boosting = boostIn && boost > .02f;
-            boost = Mathf.Clamp01(boost + (boosting ? -dt * .25f : dt * .07f));
+            boost = Mathf.Clamp01(boost + (boosting ? -dt * .25f / nitroBurn : dt * .05f * nitroGain));
             veh.enabled = fold < .35f;
             if (flying || fold > .35f) Fly(dt); else Drive(dt);
             if (flying) { lift = Mathf.Max(0, lift - dt * .01f); if (lift <= 0) flying = false; }
@@ -77,7 +78,7 @@ namespace NightShift
             else { veh.throttle = throttleIn; veh.brakeIn = brakeIn; }
             veh.Step(dt);
             float slipAngle = Vector3.SignedAngle(transform.forward, Vector3.ProjectOnPlane(rb.linearVelocity, transform.up), transform.up);
-            bool drifting = veh.Grounded >= 2 && rb.linearVelocity.magnitude > 10 && Mathf.Abs(slipAngle) > 12;
+            drifting = veh.Grounded >= 2 && rb.linearVelocity.magnitude > 10 && Mathf.Abs(slipAngle) > 12;
             if (drifting) { driftTime += dt; driftCharge = Mathf.Clamp01(driftTime / 1.8f); }
             else if (wasDrifting)
             {
@@ -131,6 +132,7 @@ namespace NightShift
         {
             float imp = c.impulse.magnitude / rb.mass;
             if (imp > 2.5f) { Sfx.Play("bump", Mathf.Clamp01(imp / 15f)); CamShake.Kick(Mathf.Clamp01(imp / 12f)); Game.I?.OnCrash(imp * 3); }
+            Run.I?.OnImpact(imp, c);
             var other = c.rigidbody != null ? c.rigidbody.GetComponent<TrafficCar>() : null;
             if (other != null && imp > 1.5f) other.Hit(4 + imp * .4f);
         }
