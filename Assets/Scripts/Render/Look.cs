@@ -33,7 +33,7 @@ namespace NightShift
         {
             // camera
             var cgo = new GameObject("MainCamera"); cgo.tag = "MainCamera"; DontDestroyOnLoad(cgo);
-            cam = cgo.AddComponent<Camera>(); cam.nearClipPlane = .1f; cam.farClipPlane = 2500; cam.fieldOfView = 62; cam.allowHDR = true;
+            cam = cgo.AddComponent<Camera>(); cam.nearClipPlane = .2f; cam.farClipPlane = 2500; cam.fieldOfView = 62; cam.allowHDR = true;
             hdCam = cgo.AddComponent<HDAdditionalCameraData>();
             hdCam.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
             hdCam.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;

@@ -24,7 +24,7 @@ namespace NightShift
             if (Traffic.I != null) Destroy(Traffic.I.gameObject);
             var city = City.Create(seed, theme);
             Peds.Create(city, theme.key == "spire" ? 140 : 220, 110);
-            Traffic.Create(city, theme.key == "drowned" ? 40 : 56, theme.key is "stacks" or "spire" ? 70 : 40);
+            Traffic.Create(city, theme.key == "drowned" ? 60 : 84, theme.key is "stacks" or "spire" ? 150 : 110);
         }
 
         /// <summary>Menu cameras: a high slow drift over the city for the title, a close orbit of the cab for the garage and pit.</summary>

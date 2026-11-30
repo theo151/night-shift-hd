@@ -13,7 +13,7 @@ namespace NightShift
     public class Traffic : MonoBehaviour
     {
         public static Traffic I;
-        class Spinner { public Transform t; public Vector3 dir; public float speed; }
+        class Spinner { public Transform t; public Vector3 dir; public float speed, phase, alt; }
         public readonly List<TrafficCar> cars = new(); readonly List<Spinner> spinners = new(); readonly List<Light> pool = new();
         City city; Rng r; float poolT;
         const float Lane = 2.0f;
@@ -46,20 +46,39 @@ namespace NightShift
                 var hc = new Kind { file = "hy_taxi_lo", root = "Body", wheel = null, half = new(.95f, .6f, 2.3f), wheelZf = 1.51f, wheelZr = -1.43f, track = .80f, radius = .36f }; kinds.Add(hc); kinds.Add(hc);
             }
             for (int n = 0; n < count; n++) Spawn(kinds[r.Range(0, kinds.Count)]);
-            var sn = Nsm.Get("traffic");
+            // sky traffic: the same cars, flying. Streams follow the street grid at three altitudes, one direction per side,
+            // so from the street you look up at rivers of headlights and tail lights crossing between the towers.
+            bool hy = Resources.Load<TextAsset>("Models/hy_taxi_lo") != null;
+            var sn = Nsm.Get(hy ? "hy_taxi_lo" : "traffic"); var kn = hy ? Nsm.Get("hy_kei_lo") : null;
+            float[] alts = { 26f, 48f, 82f };
             for (int k = 0; k < sky; k++)
             {
-                var go = sn.Spawn("Spinner", transform);
-                Mats.TintNamed(go, "Paint", Paints[r.Range(0, Paints.Length)].linear);
-                var dir = r.Pick(Vector3.forward, Vector3.back, Vector3.right, Vector3.left);
-                float alt = r.Pick(28f, 40f, 55f, 75f, 100f);
-                float lane = r.Range(0, Mathf.Max(c.nx, c.nz) + 1) * City.P + (dir.x + dir.z > 0 ? -3 : 3);
-                var p = dir.x != 0 ? new Vector3(r.Range(0, c.SizeX), alt, lane) : new Vector3(lane, alt, r.Range(0, c.SizeZ));
+                bool kei = hy && r.Chance(.45f);
+                var go = new GameObject("Flyer"); go.transform.SetParent(transform, false); go.layer = 9;
+                var body = hy ? (kei ? kn : sn).Spawn("Body", go.transform) : sn.Spawn("Spinner", go.transform);
+                if (hy && !kei) { int pk = r.Range(0, 3); var hl = pk == 0 ? null : Mats.Model("hy_taxi_lo", pk == 1 ? "HY_taxi_v1" : "HY_taxi_v2"); if (hl != null && hl.name.StartsWith("HY_taxi")) foreach (var mr in body.GetComponentsInChildren<MeshRenderer>()) { var ms = mr.sharedMaterials; for (int q = 0; q < ms.Length; q++) if (ms[q] != null && ms[q].name == "HY_taxi") ms[q] = hl; mr.sharedMaterials = ms; } }
+                if (!hy) Mats.TintNamed(body, "Paint", Paints[r.Range(0, Paints.Length)].linear);
+                foreach (var mr in body.GetComponentsInChildren<MeshRenderer>()) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                // thruster pads under the four corners and a light bar so they read as flying from below
+                var mb = new MeshBuilder(); var pad = Mats.City(r.Chance(.6f) ? "LampCool" : "Lantern");
+                float hx = kei ? .7f : .75f, hz = kei ? 1.2f : 1.6f;
+                foreach (var sx in new[] { -1f, 1f }) foreach (var sz in new[] { -1f, 1f }) mb.Box(pad, new Vector3(sx * hx - .22f, .12f, sz * hz - .22f), new Vector3(sx * hx + .22f, .16f, sz * hz + .22f));
+                mb.Bake("Thrusters", go.transform, false);
+                int ai = r.Range(0, alts.Length); float alt = alts[ai] + r.Range(-2.5f, 2.5f);
+                bool alongX = r.Chance(.5f); int line = r.Range(0, (alongX ? c.nz : c.nx) + 1);
+                float sgn = ((line + ai) % 2 == 0) ? 1 : -1;            // stream direction alternates per street and altitude
+                var dir = alongX ? new Vector3(sgn, 0, 0) : new Vector3(0, 0, sgn);
+                float off = (r.Chance(.5f) ? 2.6f : -2.6f) + (ai - 1) * 1.5f;
+                float lane = line * City.P + off;
+                var p = alongX ? new Vector3(r.Range(-200, c.SizeX + 200), alt, lane) : new Vector3(lane, alt, r.Range(-200, c.SizeZ + 200));
                 go.transform.SetPositionAndRotation(p, Quaternion.LookRotation(dir));
-                var lg = new GameObject("Glow"); lg.transform.SetParent(go.transform, false); lg.transform.localPosition = new Vector3(0, -.3f, 0);
-                var l = lg.AddComponent<Light>(); lg.AddHDLight(LightType.Point); l.type = LightType.Point; l.color = new Color(1f, .6f, .25f); l.lightUnit = LightUnit.Lumen; l.intensity = 1600; l.range = 14;
-                lg.GetComponent<HDAdditionalLightData>().fadeDistance = 300;
-                spinners.Add(new Spinner { t = go.transform, dir = dir, speed = r.Range(16f, 30f) });
+                if (k < 14)
+                {
+                    var lg = new GameObject("Glow"); lg.transform.SetParent(go.transform, false); lg.transform.localPosition = new Vector3(0, -.4f, 0);
+                    var l = lg.AddComponent<Light>(); lg.AddHDLight(LightType.Point); l.type = LightType.Point; l.color = pad.name.Contains("Cool") ? new Color(.5f, .8f, 1f) : new Color(1f, .6f, .25f); l.lightUnit = LightUnit.Lumen; l.intensity = 1400; l.range = 12;
+                    lg.GetComponent<HDAdditionalLightData>().fadeDistance = 260;
+                }
+                spinners.Add(new Spinner { t = go.transform, dir = dir, speed = r.Range(18f, 34f) * (ai == 2 ? 1.3f : 1), phase = r.Range(0, 6.28f), alt = alt });
             }
             for (int k = 0; k < 10; k++)
             {
@@ -163,7 +182,8 @@ namespace NightShift
                 var p = s.t.position + s.dir * s.speed * dt;
                 if (p.x < -300) p.x += city.SizeX + 600; if (p.x > city.SizeX + 300) p.x -= city.SizeX + 600;
                 if (p.z < -300) p.z += city.SizeZ + 600; if (p.z > city.SizeZ + 300) p.z -= city.SizeZ + 600;
-                s.t.position = p;
+                s.phase += dt; p.y = s.alt + Mathf.Sin(s.phase * .7f) * .5f;
+                s.t.SetPositionAndRotation(p, Quaternion.LookRotation(s.dir) * Quaternion.Euler(-2f + Mathf.Sin(s.phase * .5f) * 1.5f, 0, Mathf.Sin(s.phase * .9f) * 2.5f));
             }
             poolT -= dt; if (poolT > 0) return; poolT = .2f;
             var cam = Camera.main; if (cam == null) return; var cp = cam.transform.position;

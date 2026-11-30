@@ -13,11 +13,11 @@ namespace NightShift
     /// overhead cables strung with paper lanterns, steam vents, wall screens and holographic ads.
     /// Each building is one merged mesh; colliders are boxes.
     /// </summary>
-    public class City : MonoBehaviour
+    public partial class City : MonoBehaviour
     {
         public static City I;
         public const float P = 78f, Road = 5.5f, Walk = 3.5f, Kerb = .18f;   // grid pitch, half road width, sidewalk width, kerb height
-        public int nx = 5, nz = 5;
+        public int nx = 7, nz = 7;
         const int MaxSpill = 640;
         public float SizeX => nx * P; public float SizeZ => nz * P;
         public readonly List<Bounds> buildings = new();
@@ -110,14 +110,14 @@ namespace NightShift
                 mb.Box(M("Kerb"), new Vector3(x0, 0, z1 - ks), new Vector3(x1, Kerb + .012f, z1), 4);
                 mb.Box(M("Kerb"), new Vector3(x0, 0, z0 + ks), new Vector3(x0 + ks, Kerb + .012f, z1 - ks), 4 | 16 | 32);
                 mb.Box(M("Kerb"), new Vector3(x1 - ks, 0, z0 + ks), new Vector3(x1, Kerb + .012f, z1 - ks), 4 | 16 | 32);
-                const float gw = .5f, gy = .004f;
+                const float gw = .5f, gy = .018f;
                 mb.QuadW(M("Gutter"), new Vector3(x0 - gw, gy, z0 - gw), new Vector3(x1 + gw, gy, z0 - gw), new Vector3(x1 + gw, gy, z0), new Vector3(x0 - gw, gy, z0), x0, z0);
                 mb.QuadW(M("Gutter"), new Vector3(x0 - gw, gy, z1), new Vector3(x1 + gw, gy, z1), new Vector3(x1 + gw, gy, z1 + gw), new Vector3(x0 - gw, gy, z1 + gw), x0, z1);
                 mb.QuadW(M("Gutter"), new Vector3(x0 - gw, gy, z0), new Vector3(x0, gy, z0), new Vector3(x0, gy, z1), new Vector3(x0 - gw, gy, z1), x0, z0);
                 mb.QuadW(M("Gutter"), new Vector3(x1, gy, z0), new Vector3(x1 + gw, gy, z0), new Vector3(x1 + gw, gy, z1), new Vector3(x1, gy, z1), x1, z0);
             }
             // lane paint: centre double line, dashed lane edges, zebra crossings at every junction
-            var white = M("PaintWhite"); var yellow = M("PaintYellow"); const float y = .012f;
+            var white = M("PaintWhite"); var yellow = M("PaintYellow"); const float y = .036f;
             for (int i = 0; i <= nx; i++) for (int j = 0; j < nz; j++) StreetPaint(paint, white, yellow, new Vector3(i * P, y, j * P), Vector3.forward, y);
             for (int j = 0; j <= nz; j++) for (int i = 0; i < nx; i++) StreetPaint(paint, white, yellow, new Vector3(i * P, y, j * P), Vector3.right, y);
             var g = mb.Bake("Ground", root); g.layer = 10; AddBox(g, new Vector3(SizeX / 2, -.5f, SizeZ / 2), new Vector3(SizeX + 2 * m, 1, SizeZ + 2 * m));
@@ -235,7 +235,7 @@ namespace NightShift
         static System.Func<float, float, float, Vector3> Frame(Vector3 outward, float line) =>
             outward.x != 0 ? (c, y, o) => new Vector3(line + outward.x * o, y, c) : (c, y, o) => new Vector3(c, y, line + outward.z * o);
 
-        void Lot(float a, float b, float line, Vector3 outward, float depth, float centrality, bool cornerLo, bool cornerHi, Style style, int floors, float hLo, float hHi)
+        void LotFlat(float a, float b, float line, Vector3 outward, float depth, float centrality, bool cornerLo, bool cornerHi, Style style, int floors, float hLo, float hHi)
         {
             var W = Frame(outward, line);
             Quaternion rot = Quaternion.LookRotation(outward, Vector3.up);   // module +Z → outward
@@ -249,13 +249,7 @@ namespace NightShift
                 Style.Office => r.Chance(.5f) ? "Wall_metal" : "Wall_concrete",
                 _ => r.Chance(.55f) ? "Wall_render" : "Wall_concrete",
             };
-            Color tint = wallName switch
-            {
-                "Wall_tile" => r.Pick(new Color(.72f, .72f, .7f), new Color(.55f, .6f, .62f), new Color(.62f, .58f, .52f), new Color(.45f, .52f, .5f), new Color(.68f, .68f, .7f)),
-                "Wall_render" => r.Pick(new Color(.6f, .58f, .55f), new Color(.5f, .45f, .42f), new Color(.42f, .47f, .5f), new Color(.55f, .54f, .46f), new Color(.38f, .44f, .42f), new Color(.52f, .36f, .34f)),
-                "Wall_brick" => r.Pick(new Color(.78f, .72f, .7f), new Color(.6f, .55f, .55f), new Color(.5f, .48f, .5f)),
-                _ => new Color(r.Range(.45f, .7f), r.Range(.48f, .7f), r.Range(.5f, .72f)),
-            };
+            Color tint = WallTint(wallName);
             var wallMat = M(wallName);
             var mb = new MeshBuilder();
             var C = new Dictionary<string, Material>
@@ -275,7 +269,7 @@ namespace NightShift
             float inLo = cornerLo ? .3f : 0, inHi = cornerHi ? .3f : 0;
             Vector3 c0 = W(lo + inLo, 0, -.3f), c1 = W(hi - inHi, H, -depth);
             var bmin = Vector3.Min(c0, c1); var bmax = Vector3.Max(c0, c1);
-            mb.Box(wallMat, bmin, bmax, 4);
+            mb.Box(wallMat, bmin, bmax, 4 | 8);   // top face replaced by the roof quad (both at H z-fought into flicker)
             buildings.Add(new Bounds((bmin + bmax) / 2, bmax - bmin + new Vector3(.6f, 0, .6f)));
             mb.QuadW(M("Roof"), new Vector3(bmin.x, H + .01f, bmin.z), new Vector3(bmax.x, H + .01f, bmin.z), new Vector3(bmax.x, H + .01f, bmax.z), new Vector3(bmin.x, H + .01f, bmax.z), bmin.x, bmin.z);
 
@@ -315,14 +309,7 @@ namespace NightShift
             if (style == Style.Mansion && r.Chance(.6f))
                 for (int q = 0; q < 3; q++) { float vy = 4.4f + 3.2f * r.Range(0, floors) + 1.15f; float u0 = lo + 4 * r.Range(0, Mathf.Max(1, cols)) + .6f; vines.Curtain(W(u0, vy, 1.18f), W(u0 + 2.8f, vy, 1.18f), r.Range(1.2f, 4f), outward, 1.6f); }
             // rooftop billboard on mid-rise blocks
-            if (floors < 14 && r.Chance(.3f)) RoofBillboard(W(Mathf.Lerp(lo, hi, .5f), H, -2.5f), rot, Mathf.Min(width - 1, 12));
-            // rooftop kit
-            int nk = r.Range(1, 4);
-            for (int k = 0; k < nk; k++)
-            {
-                var kp = new Vector3(Mathf.Lerp(bmin.x + 2, bmax.x - 2, r.Value), H, Mathf.Lerp(bmin.z + 2, bmax.z - 2, r.Value));
-                PutKit(mb, r.Pick("Kit_tank", "Kit_hvac", "Kit_hvac", "Kit_antenna"), kp, Quaternion.Euler(0, r.Pick(0f, 90f, 180f, 270f), 0));
-            }
+            RoofDress(mb, bmin, bmax, H, style, rot, outward);
             var go = mb.Bake(style + "_" + buildings.Count, root);
             go.layer = 10;
             var rend = go.GetComponent<MeshRenderer>();

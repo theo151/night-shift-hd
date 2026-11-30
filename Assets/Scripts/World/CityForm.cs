@@ -1,0 +1,375 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace NightShift
+{
+    /// <summary>
+    /// Building form: instead of one extruded box per lot, buildings are stacked volumes with real silhouettes —
+    /// setbacks with roof terraces, towers on podiums, stepped towers, open-gallery apartment slabs (walkways, railings,
+    /// a stair tower), cantilevered bay windows — and every top roof is dressed (water towers on stilts, penthouses,
+    /// cooling towers, gardens, rooftop bars under string lights, greenhouses, shacks with laundry, masts).
+    /// </summary>
+    public partial class City
+    {
+        enum Form { Plain, Setback, Podium, Stepped, Gallery, Bays }
+        struct Vol { public float lo, hi, inset, depth; public int f0, f1; }
+        static float FloorY(int f) => f <= 0 ? 0 : 4.4f + (f - 1) * 3.2f + 3.2f;   // top of floor f (f=0 is the ground storey)
+        static float HOf(int floors) => 4.4f + floors * 3.2f;
+
+        void Lot(float a, float b, float line, Vector3 outward, float depth, float centrality, bool cornerLo, bool cornerHi, Style style, int floors, float hLo, float hHi)
+        {
+            float width = b - a;
+            var form = Form.Plain;
+            float w0 = 1, w1 = floors >= 6 ? 1.3f : 0, w2 = (width >= 16 && floors >= 9) ? 1.2f + centrality : 0, w3 = floors >= 11 ? 1f : 0,
+                  w4 = (style == Style.Hive || style == Style.Mansion) && floors >= 3 ? 1.6f : 0, w5 = floors >= 3 && style != Style.Office ? .9f : 0;
+            form = (Form)r.Weighted(w0, w1, w2, w3, w4, w5);
+            if (cornerLo || cornerHi) { if (form == Form.Gallery || form == Form.Bays) form = Form.Plain; }
+            if (form == Form.Plain) { LotFlat(a, b, line, outward, depth, centrality, cornerLo, cornerHi, style, floors, hLo, hHi); return; }
+
+            var W = Frame(outward, line); var rot = Quaternion.LookRotation(outward, Vector3.up);
+            var along = outward.x != 0 ? Vector3.forward : Vector3.right;
+            string wallName = style switch
+            {
+                Style.Mansion => r.Chance(.7f) ? "Wall_tile" : "Wall_render",
+                Style.Old => r.Chance(.6f) ? "Wall_brick" : "Wall_render",
+                Style.Office => r.Chance(.5f) ? "Wall_metal" : "Wall_concrete",
+                _ => r.Chance(.55f) ? "Wall_render" : "Wall_concrete",
+            };
+            var wallMat = M(wallName);
+            Color tint = WallTint(wallName);
+            var C = new Dictionary<string, Material>
+            {
+                ["Wall"] = wallMat, ["Trim"] = M("Trim"), ["Frame"] = M("Frame"), ["Metal"] = M("Metal"), ["Shutter"] = M("Shutter"), ["Fascia"] = M("Fascia"),
+                ["Wood"] = M("Wood"), ["Cloth"] = r.Chance(.5f) ? M("Cloth") : M("ClothBlue"), ["Lamp"] = M("Lamp"), ["Dark"] = M("Dark"), ["Grate"] = M("Metal"), ["Awning"] = M("Cloth")
+            };
+            string[] upper = style switch
+            {
+                Style.Mansion => new[] { "U_door", "U_win1", "U_door", "U_win2" },
+                Style.Old => new[] { "U_brick", "U_brick", "U_win2", "U_vent" },
+                Style.Office => r.Chance(.6f) ? new[] { "U_office" } : new[] { "U_strip" },
+                _ => new[] { "U_win2", "U_vent", "U_win1", "U_plain", "U_win2" },
+            };
+            var vols = new List<Vol>();
+            int fs;
+            switch (form)
+            {
+                case Form.Setback:
+                    fs = Mathf.Max(2, Mathf.RoundToInt(floors * r.Range(.45f, .7f)));
+                    vols.Add(new Vol { lo = a, hi = b, inset = 0, depth = depth, f0 = 0, f1 = fs });
+                    vols.Add(new Vol { lo = a + (width > 12 ? 2 : 0), hi = b - (width > 12 ? 2 : 0), inset = 3.2f, depth = depth, f0 = fs, f1 = floors });
+                    break;
+                case Form.Podium:
+                    {
+                        int pod = r.Range(2, 5); int top = Mathf.RoundToInt(floors * r.Range(1.3f, 1.9f));
+                        float tw = Mathf.Max(8, Mathf.Floor((width - r.Range(4, 9)) / 4) * 4); float tl = a + (width - tw) * r.Range(.2f, .8f); tl = a + Mathf.Round((tl - a) / 4) * 4;
+                        vols.Add(new Vol { lo = a, hi = b, inset = 0, depth = depth, f0 = 0, f1 = pod });
+                        vols.Add(new Vol { lo = tl, hi = Mathf.Min(b, tl + tw), inset = r.Range(3f, 5f), depth = depth - 1, f0 = pod, f1 = top });
+                        style = Style.Office; upper = r.Chance(.65f) ? new[] { "U_office" } : new[] { "U_strip" };
+                        break;
+                    }
+                case Form.Stepped:
+                    {
+                        int f1 = Mathf.RoundToInt(floors * .45f), f2 = Mathf.RoundToInt(floors * .75f);
+                        vols.Add(new Vol { lo = a, hi = b, inset = 0, depth = depth, f0 = 0, f1 = f1 });
+                        vols.Add(new Vol { lo = a + 2, hi = b - 2, inset = 2.6f, depth = depth - 1, f0 = f1, f1 = f2 });
+                        vols.Add(new Vol { lo = a + 4, hi = b - 4, inset = 5.2f, depth = depth - 2, f0 = f2, f1 = floors });
+                        break;
+                    }
+                default:
+                    vols.Add(new Vol { lo = a, hi = b, inset = 0, depth = depth, f0 = 0, f1 = floors });
+                    break;
+            }
+            for (int i = vols.Count - 1; i >= 0; i--) { var v = vols[i]; if (v.hi - v.lo < 8 || v.f1 <= v.f0) vols.RemoveAt(i); }
+            if (vols.Count == 0) { LotFlat(a, b, line, outward, depth, centrality, cornerLo, cornerHi, style, floors, hLo, hHi); return; }
+
+            var mb = new MeshBuilder();
+            float Htop = 0; Vector3 tmin = Vector3.zero, tmax = Vector3.zero;
+            for (int vi = 0; vi < vols.Count; vi++)
+            {
+                var v = vols[vi]; float y0 = v.f0 == 0 ? 0 : HOf(v.f0), y1 = HOf(v.f1);
+                bool gal = form == Form.Gallery && vi == 0;
+                float faceIn = v.inset + (gal ? 1.6f : 0);
+                // core box
+                Vector3 c0 = W(v.lo, gal ? 4.4f : y0, -faceIn - .3f), c1 = W(v.hi, y1, -v.depth);
+                var bmin = Vector3.Min(c0, c1); var bmax = Vector3.Max(c0, c1);
+                mb.Box(wallMat, bmin, bmax, (vi == 0 && !gal ? 4 : 0) | 8);
+                if (gal) { var g0 = W(v.lo, 0, -.3f); var g1 = W(v.hi, 4.4f, -v.depth); mb.Box(wallMat, Vector3.Min(g0, g1), Vector3.Max(g0, g1), 4 | 8); bmin = Vector3.Min(bmin, Vector3.Min(g0, g1)); bmax = Vector3.Max(bmax, Vector3.Max(g0, g1)); }
+                buildings.Add(new Bounds((bmin + bmax) / 2, bmax - bmin + new Vector3(.6f, 0, .6f)));
+                mb.QuadW(M("Roof"), new Vector3(bmin.x, y1 + .01f, bmin.z), new Vector3(bmax.x, y1 + .01f, bmin.z), new Vector3(bmax.x, y1 + .01f, bmax.z), new Vector3(bmin.x, y1 + .01f, bmax.z), bmin.x, bmin.z);
+                AddBoxTo(mb, bmin, bmax);
+                // facades
+                int cols = Mathf.RoundToInt((v.hi - v.lo) / 4);
+                System.Func<float, float, float, Vector3> Wi = (c, y, o) => W(c, y, o - v.inset);
+                if (vi == 0)
+                {
+                    if (gal)
+                    {
+                        Facade(mb, Wi, rot, v.lo, cols, 0, 4.4f, style, upper, C, true);
+                        System.Func<float, float, float, Vector3> Wg = (c, y, o) => W(c, y, o - faceIn);
+                        Facade(mb, Wg, rot, v.lo, cols, v.f1, y1, style, new[] { "U_door", "U_win1", "U_door", "U_vent" }, C, false, 1);
+                        Gallery(mb, W, v.lo, v.hi, 1, v.f1, faceIn, C);
+                    }
+                    else Facade(mb, Wi, rot, v.lo, cols, v.f1, y1, style, upper, C, true);
+                    if (form == Form.Bays) Bays(mb, W, v.lo, cols, v.f1, C);
+                    // corner facades on the side street for the base volume
+                    foreach (bool isLo in new[] { true, false })
+                    {
+                        if (isLo ? !cornerLo : !cornerHi) continue;
+                        var out2 = isLo ? -along : along; float line2 = isLo ? v.lo : v.hi;
+                        var W2 = Frame(out2, line2); var rot2 = Quaternion.LookRotation(out2, Vector3.up);
+                        float sideLen = v.depth - .3f; int scols = Mathf.FloorToInt(sideLen / 4);
+                        float s0 = (outward.x != 0 ? outward.x : outward.z) > 0 ? line - .3f - scols * 4 : line + .3f;
+                        Facade(mb, W2, rot2, s0, scols, v.f1, y1, style, upper, C, true);
+                    }
+                }
+                else
+                {
+                    // upper volumes: front from their own floor up, and both sides where they rise clear of the base
+                    Facade(mb, Wi, rot, v.lo, cols, v.f1, y1, style, upper, C, false, v.f0 + 1);
+                    float prevLo = vols[vi - 1].lo, prevHi = vols[vi - 1].hi;
+                    foreach (bool isLo in new[] { true, false })
+                    {
+                        var out2 = isLo ? -along : along; float line2 = isLo ? v.lo : v.hi;
+                        var Wb = Frame(out2, line2); System.Func<float, float, float, Vector3> W2 = (c, y, o) => Wb(c, y, o + .02f);
+                        var rot2 = Quaternion.LookRotation(out2, Vector3.up);
+                        float sideLen = v.depth - v.inset - .3f; int scols = Mathf.FloorToInt(sideLen / 4); if (scols <= 0) continue;
+                        float s0 = (outward.x != 0 ? outward.x : outward.z) > 0 ? line - v.inset - .3f - scols * 4 : line + v.inset + .3f;
+                        Facade(mb, W2, rot2, s0, scols, v.f1, y1, style, upper, C, false, v.f0 + 1);
+                    }
+                    // the terrace left on the roof below
+                    var prev = vols[vi - 1];
+                    Terrace(mb, W, prev.lo, prev.hi, prev.inset, v.inset, HOf(prev.f1), C, style);
+                }
+                if (y1 >= Htop) { Htop = y1; tmin = bmin; tmax = bmax; }
+            }
+            // the top roof
+            RoofDress(mb, tmin, tmax, Htop, style, rot, outward);
+            if (Htop > 46) { AircraftLight(new Vector3(tmin.x + .5f, Htop + 1.5f, tmin.z + .5f)); AircraftLight(new Vector3(tmax.x - .5f, Htop + 1.5f, tmax.z - .5f)); }
+            if (Htop > 60 && r.Chance(.6f)) WallScreen(W(Mathf.Lerp(a, b, .5f), 0, .35f), rot, Mathf.Min(Htop, 40), Mathf.Min(width, 16));
+            if (r.Chance(.5f * Th.vines)) { float uc = a + r.Range(1f, width - 1); vines.Ivy(W(uc, Kerb, 0), outward, rot * Vector3.right, r.Range(3f, 9f), r.Range(4f, Mathf.Min(Htop, 22f))); }
+            var go = mb.Bake(form + "_" + buildings.Count, root); go.layer = 10;
+            var rend = go.GetComponent<MeshRenderer>();
+            if (rend != null) { int ws = Mats.Slot(rend, wallMat.name); if (ws >= 0) Mats.Tint(rend, ws, tint.linear); }
+            foreach (var bx in pendingBoxes) AddBox(go, bx.center, bx.size); pendingBoxes.Clear();
+            if (r.Chance(.3f)) hailSpots.Add(W((a + b) / 2, Kerb, Walk - .6f));
+        }
+        readonly List<Bounds> pendingBoxes = new();
+        /// <summary>Wall colour: mostly weathered greys and stone, with the odd pastel or painted building so a street never reads as one material.</summary>
+        Color WallTint(string wallName)
+        {
+            if (r.Chance(.16f)) return r.Pick(new Color(.62f, .72f, .66f), new Color(.74f, .6f, .52f), new Color(.72f, .64f, .44f), new Color(.5f, .6f, .72f), new Color(.66f, .5f, .56f), new Color(.82f, .8f, .74f), new Color(.36f, .44f, .5f));
+            return wallName switch
+            {
+                "Wall_tile" => r.Pick(new Color(.72f, .72f, .7f), new Color(.55f, .6f, .62f), new Color(.62f, .58f, .52f), new Color(.45f, .52f, .5f), new Color(.68f, .68f, .7f)),
+                "Wall_render" => r.Pick(new Color(.6f, .58f, .55f), new Color(.5f, .45f, .42f), new Color(.42f, .47f, .5f), new Color(.55f, .54f, .46f), new Color(.38f, .44f, .42f), new Color(.52f, .36f, .34f)),
+                "Wall_brick" => r.Pick(new Color(.78f, .72f, .7f), new Color(.6f, .55f, .55f), new Color(.5f, .48f, .5f)),
+                _ => new Color(r.Range(.45f, .7f), r.Range(.48f, .7f), r.Range(.5f, .72f)),
+            };
+        }
+        void AddBoxTo(MeshBuilder mb, Vector3 bmin, Vector3 bmax) => pendingBoxes.Add(new Bounds((bmin + bmax) / 2, bmax - bmin + new Vector3(.6f, 0, .6f)));
+
+        /// <summary>Open walkways along the street face, one per floor, with railings, ceiling lamps and a stair tower.</summary>
+        void Gallery(MeshBuilder mb, System.Func<float, float, float, Vector3> W, float lo, float hi, int f0, int f1, float deep, Dictionary<string, Material> C)
+        {
+            var slab = C["Trim"]; var rail = M("Metal"); var lamp = M("LanternW");
+            for (int f = f0; f <= f1; f++)
+            {
+                float y = 4.4f + (f - 1) * 3.2f;
+                Box(mb, slab, W(lo, y - .2f, 0), W(hi, y, -deep));                 // walkway slab
+                if (f == f1) continue;
+                Box(mb, slab, W(lo, y, -.06f), W(hi, y + .9f, 0));                   // solid balustrade (concrete, Japanese mansion style)
+                Box(mb, rail, W(lo, y + .9f, -.05f), W(hi, y + 1.08f, .02f));         // top rail
+                for (float u = lo + 2; u < hi - 1; u += 4) Box(mb, lamp, W(u - .12f, y + 2.98f, -deep + .2f), W(u + .12f, y + 3.02f, -deep + .5f));   // ceiling lamps
+                if (r.Chance(.35f)) Laundry(mb, W(lo + r.Range(1f, hi - lo - 4), y + 2.4f, -.3f), W(lo + r.Range(1f, hi - lo - 1), y + 2.3f, -.3f));
+                for (float u = lo + 1.5f; u < hi - 1; u += r.Range(3.5f, 7f)) if (r.Chance(.3f)) PutKit(mb, "Kit_ac", W(u, y, -deep + .6f), Quaternion.LookRotation(Dir(W, 1), Vector3.up));
+            }
+            // stair tower at one end
+            bool atLo = r.Chance(.5f); float s0 = atLo ? lo : hi - 3.2f, s1 = s0 + 3.2f;
+            float top = 4.4f + (f1 - 1) * 3.2f + 3.6f;
+            Box(mb, C["Wall"], W(s0, 0, .4f), W(s1, top, -1.0f));
+            for (float y = 5.2f; y < top - 1; y += 1.6f) Box(mb, M(r.Chance(.8f) ? "WinLitWarm" : "WinDim"), W(s0 + 1.35f, y, .42f), W(s1 - 1.35f, y + 1.0f, .44f));
+        }
+        static Vector3 Dir(System.Func<float, float, float, Vector3> W, float o) => (W(0, 0, o) - W(0, 0, 0)).normalized;
+
+        /// <summary>Bay windows hanging over the street on the upper floors.</summary>
+        void Bays(MeshBuilder mb, System.Func<float, float, float, Vector3> W, float lo, int cols, int floors, Dictionary<string, Material> C)
+        {
+            int pattern = r.Range(0, 3);
+            for (int c = 0; c < cols; c++)
+            {
+                if (pattern == 0 && c % 2 == 1) continue; if (pattern == 1 && c % 3 == 1) continue;
+                float uc = lo + 2 + c * 4; string win = r.Pick("WinLitWarm", "WinLit", "WinDim", "WinDark", "WinLitWarm");
+                for (int f = 1; f < floors; f++)
+                {
+                    float y = 4.4f + (f - 1) * 3.2f + .5f;
+                    Box(mb, C["Wall"], W(uc - 1.4f, y - .25f, 0), W(uc + 1.4f, y, 1.0f));
+                    Box(mb, C["Wall"], W(uc - 1.4f, y + 2.2f, 0), W(uc + 1.4f, y + 2.45f, 1.0f));
+                    Box(mb, C["Frame"], W(uc - 1.4f, y, .9f), W(uc - 1.32f, y + 2.2f, 1.0f)); Box(mb, C["Frame"], W(uc + 1.32f, y, .9f), W(uc + 1.4f, y + 2.2f, 1.0f));
+                    var a = W(uc - 1.32f, y, .96f); var b = W(uc + 1.32f, y + 2.2f, .96f); mb.Box(M(r.Chance(.25f) ? r.Pick("WinLitWarm", "WinDark", "WinTV") : win), Vector3.Min(a, b), Vector3.Max(a, b));
+                }
+            }
+        }
+
+        /// <summary>A setback roof: parapet with rail, planters and small trees, a lit door to the floor above, string lights or a table.</summary>
+        void Terrace(MeshBuilder mb, System.Func<float, float, float, Vector3> W, float lo, float hi, float inset0, float inset1, float y, Dictionary<string, Material> C, Style st)
+        {
+            float d = inset1 - inset0; if (d < 1.5f) return;
+            var rail = M("Metal");
+            Box(mb, rail, W(lo, y + .9f, -inset0 - .05f), W(hi, y + 1.0f, -inset0 + .02f));
+            for (float u = lo + .5f; u < hi; u += 2.5f) Box(mb, rail, W(u - .03f, y, -inset0 - .05f), W(u + .03f, y + 1f, -inset0));
+            int kind = r.Range(0, 3);
+            for (float u = lo + 1.2f; u < hi - 1; u += r.Range(2.5f, 4.5f))
+            {
+                Box(mb, M("Wood"), W(u - .5f, y, -inset0 - .3f - .45f), W(u + .5f, y + .55f, -inset0 - .3f));
+                if (r.Chance(.6f)) vines.Clump(W(u, y + .55f, -inset0 - .5f), r.Range(.6f, 1.3f), r.Range(5, 9));
+            }
+            if (kind == 0)
+            {
+                var pts = new List<Vector3>(); for (float u = lo + .5f; u <= hi - .5f; u += (hi - lo - 1) / 6) pts.Add(W(u, y + 2.4f + Mathf.Sin(u) * .15f, -inset0 - .2f));
+                StringLights(mb, pts, r.Chance(.5f) ? "LanternW" : "Lantern");
+                if (r.Chance(.4f)) SpillLight(W((lo + hi) / 2, y + 2f, -inset0 - d * .5f), new Color(1f, .62f, .32f), 9, 900);
+            }
+            else if (kind == 1) Box(mb, M(r.Chance(.5f) ? "Umbrella" : "UmbrellaRimPink"), W((lo + hi) / 2 - 1.2f, y + 2.1f, -inset0 - d * .5f - 1.2f), W((lo + hi) / 2 + 1.2f, y + 2.2f, -inset0 - d * .5f + 1.2f));
+        }
+
+        /// <summary>Everything that lives on the top roof.</summary>
+        void RoofDress(MeshBuilder mb, Vector3 bmin, Vector3 bmax, float H, Style st, Quaternion rot, Vector3 outward)
+        {
+            var cen = (bmin + bmax) / 2; cen.y = H; float sx = bmax.x - bmin.x, sz = bmax.z - bmin.z;
+            // parapet and an access stair hut on every roof
+            float pw = .25f; var pm = M("Trim");
+            Box(mb, pm, new Vector3(bmin.x, H, bmin.z), new Vector3(bmax.x, H + 1f, bmin.z + pw)); Box(mb, pm, new Vector3(bmin.x, H, bmax.z - pw), new Vector3(bmax.x, H + 1f, bmax.z));
+            Box(mb, pm, new Vector3(bmin.x, H, bmin.z), new Vector3(bmin.x + pw, H + 1f, bmax.z)); Box(mb, pm, new Vector3(bmax.x - pw, H, bmin.z), new Vector3(bmax.x, H + 1f, bmax.z));
+            Vector3 P(float u, float v) => new(Mathf.Lerp(bmin.x + 1.5f, bmax.x - 1.5f, u), H, Mathf.Lerp(bmin.z + 1.5f, bmax.z - 1.5f, v));
+            var hut = P(r.Range(.1f, .9f), r.Range(.1f, .9f)); Box(mb, M("Wall_concrete"), hut - new Vector3(1.5f, 0, 1.3f), hut + new Vector3(1.5f, 2.8f, 1.3f));
+            Box(mb, M(r.Chance(.7f) ? "LanternW" : "LampCool"), hut + new Vector3(-.15f, 2.3f, 1.3f), hut + new Vector3(.15f, 2.5f, 1.36f));
+            int pick = r.Weighted(st == Style.Old || st == Style.Hive ? 2.2f : .6f, st == Style.Office ? 2.2f : .7f, 1.4f * Th.vines, Th.lanterns * 1.1f, Th.vines > 1.5f ? 1.6f : .4f, st == Style.Hive || st == Style.Old ? 1.6f : .5f, H > 40 ? 1.8f : .2f);
+            switch (pick)
+            {
+                case 0: WaterTower(mb, P(r.Range(.2f, .8f), r.Range(.2f, .8f))); if (sx > 14 && r.Chance(.5f)) WaterTower(mb, P(r.Range(.2f, .8f), r.Range(.2f, .8f))); break;
+                case 1: for (int k = 0; k < Mathf.Clamp((int)(sx * sz / 120), 1, 4); k++) CoolingTower(mb, P(r.Range(.15f, .85f), r.Range(.15f, .85f))); break;
+                case 2: RoofGarden(mb, bmin, bmax, H); break;
+                case 3: RoofBar(mb, bmin, bmax, H); break;
+                case 4: Greenhouse(mb, P(r.Range(.3f, .7f), r.Range(.3f, .7f)), Mathf.Min(sx, sz) * .5f); break;
+                case 5: Shack(mb, P(r.Range(.2f, .8f), r.Range(.2f, .8f))); break;
+                case 6: Mast(mb, P(.5f, .5f), r.Range(10f, 24f)); break;
+            }
+            for (int k = 0; k < r.Range(1, 4); k++) PutKit(mb, r.Pick("Kit_hvac", "Kit_hvac", "Kit_tank", "Kit_antenna"), P(r.Value, r.Value), Quaternion.Euler(0, r.Pick(0f, 90f, 180f, 270f), 0));
+            if (H < 60 && r.Chance(.3f)) RoofBillboard(cen + rot * Vector3.back * Mathf.Min(sx, sz) * .25f, rot, Mathf.Min(Mathf.Max(sx, sz) - 2, 14));
+        }
+
+        void WaterTower(MeshBuilder mb, Vector3 p)
+        {
+            var wood = M("Wood"); var metal = M("Metal"); float h = r.Range(2.5f, 4.5f), rad = r.Range(1.3f, 2.1f);
+            for (int k = 0; k < 4; k++) { float a = k * Mathf.PI / 2 + Mathf.PI / 4; var o = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * rad * .8f; mb.Tube(metal, new[] { p + o, p + o + Vector3.up * h }, .08f, 5); }
+            mb.Tube(metal, new[] { p + new Vector3(-rad * .8f, h * .5f, 0), p + new Vector3(rad * .8f, h * .5f, 0) }, .04f, 4);
+            Cyl(mb, wood, p + Vector3.up * h, rad, r.Range(2.6f, 3.6f), 14);
+            Cone(mb, metal, p + Vector3.up * (h + 3.1f), rad * 1.05f, 1.1f, 14);
+            for (int k = 0; k < 3; k++) mb.Tube(metal, new[] { p + Vector3.up * (h + .5f + k * 1f) }, .01f, 3);
+        }
+        void CoolingTower(MeshBuilder mb, Vector3 p)
+        {
+            float rad = r.Range(1.2f, 2f); var metal = M("Metal");
+            Box(mb, M("Trim"), p - new Vector3(rad + .3f, 0, rad + .3f), p + new Vector3(rad + .3f, 1.6f, rad + .3f));
+            Cyl(mb, M("Shutter"), p + Vector3.up * 1.6f, rad, 1.4f, 16);
+            Cyl(mb, M("Dark"), p + Vector3.up * 2.95f, rad * .9f, .1f, 16);
+            for (int k = 0; k < 4; k++) { float a = k * Mathf.PI / 4; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * rad * .85f; mb.Tube(metal, new[] { p + Vector3.up * 3.05f - d, p + Vector3.up * 3.05f + d }, .05f, 4); }
+        }
+        void RoofGarden(MeshBuilder mb, Vector3 bmin, Vector3 bmax, float H)
+        {
+            int n = Mathf.Clamp((int)((bmax.x - bmin.x) * (bmax.z - bmin.z) / 30), 3, 12);
+            for (int k = 0; k < n; k++)
+            {
+                var p = new Vector3(r.Range(bmin.x + 1.5f, bmax.x - 1.5f), H, r.Range(bmin.z + 1.5f, bmax.z - 1.5f)); float s = r.Range(.7f, 1.4f);
+                Box(mb, M("Wood"), p - new Vector3(s, 0, s * .6f), p + new Vector3(s, .6f, s * .6f));
+                vines.Clump(p + Vector3.up * .6f, r.Range(.8f, 2.2f), r.Range(6, 12));
+            }
+            var pts = new List<Vector3> { new(bmin.x + .5f, H + 2.6f, bmin.z + .5f), new(bmax.x - .5f, H + 2.4f, bmax.z - .5f) }; StringLights(mb, pts, "LanternW");
+        }
+        void RoofBar(MeshBuilder mb, Vector3 bmin, Vector3 bmax, float H)
+        {
+            float cx = (bmin.x + bmax.x) / 2, cz = (bmin.z + bmax.z) / 2;
+            // a counter with a lit back bar, stools, umbrellas and a canopy of lights from the parapet to poles
+            Box(mb, M("Wood"), new Vector3(cx - 2.5f, H, cz - .4f), new Vector3(cx + 2.5f, H + 1.1f, cz + .4f));
+            Box(mb, M("Lantern"), new Vector3(cx - 2.3f, H + 1.1f, cz - .05f), new Vector3(cx + 2.3f, H + 1.14f, cz + .05f));
+            Box(mb, M("WinNeon"), new Vector3(cx - 2.2f, H + 1.8f, cz + 1.2f), new Vector3(cx + 2.2f, H + 2.9f, cz + 1.3f));
+            for (int k = 0; k < 4; k++) { var p = new Vector3(cx - 2.6f + k * 1.7f, H, cz - 2.6f); Box(mb, M(k % 2 == 0 ? "Umbrella" : "UmbrellaRimPink"), p + new Vector3(-1.1f, 2.3f, -1.1f), p + new Vector3(1.1f, 2.4f, 1.1f)); mb.Tube(M("Metal"), new[] { p, p + Vector3.up * 2.3f }, .03f, 4); }
+            var poles = new[] { new Vector3(bmin.x + .6f, H, bmin.z + .6f), new Vector3(bmax.x - .6f, H, bmin.z + .6f), new Vector3(bmax.x - .6f, H, bmax.z - .6f), new Vector3(bmin.x + .6f, H, bmax.z - .6f) };
+            foreach (var po in poles) mb.Tube(M("Metal"), new[] { po, po + Vector3.up * 3f }, .04f, 4);
+            for (int k = 0; k < 4; k++) StringLights(mb, new List<Vector3> { poles[k] + Vector3.up * 3f, new Vector3(cx, H + 3.4f, cz), poles[(k + 2) % 4] + Vector3.up * 3f }, k % 2 == 0 ? "Lantern" : "LanternW");
+            SpillLight(new Vector3(cx, H + 2.5f, cz), new Color(1f, .55f, .3f), 12, 1600);
+        }
+        void Greenhouse(MeshBuilder mb, Vector3 p, float size)
+        {
+            float w = Mathf.Clamp(size, 3, 8), d = w * .6f, h = 2.6f; var fr = M("Metal"); var gl = M("WinLitCool");
+            for (float x = -w / 2; x <= w / 2 + .01f; x += w / 4) { mb.Tube(fr, new[] { p + new Vector3(x, 0, -d / 2), p + new Vector3(x, h, -d / 2), p + new Vector3(x, h + .9f, 0), p + new Vector3(x, h, d / 2), p + new Vector3(x, 0, d / 2) }, .04f, 4); }
+            var a = p + new Vector3(-w / 2, .1f, -d / 2 + .05f); var b = p + new Vector3(w / 2, h, -d / 2 + .1f); mb.Box(gl, Vector3.Min(a, b), Vector3.Max(a, b));
+            a = p + new Vector3(-w / 2, .1f, d / 2 - .1f); b = p + new Vector3(w / 2, h, d / 2 - .05f); mb.Box(gl, Vector3.Min(a, b), Vector3.Max(a, b));
+            for (int k = 0; k < 4; k++) vines.Clump(p + new Vector3(r.Range(-w / 2 + .5f, w / 2 - .5f), .2f, r.Range(-d / 3, d / 3)), r.Range(.5f, 1f), 6);
+            SpillLight(p + Vector3.up * 2f, new Color(.55f, 1f, .7f), 8, 700);
+        }
+        void Shack(MeshBuilder mb, Vector3 p)
+        {
+            float w = r.Range(2.5f, 4f), d = r.Range(2f, 3f), h = r.Range(2.2f, 2.7f);
+            Box(mb, M(r.Pick("Shutter", "Wall_metal", "Wood")), p - new Vector3(w / 2, 0, d / 2), p + new Vector3(w / 2, h, d / 2));
+            Box(mb, M("Metal"), p + new Vector3(-w / 2 - .3f, h, -d / 2 - .3f), p + new Vector3(w / 2 + .3f, h + .12f, d / 2 + .3f));
+            Box(mb, M(r.Pick("WinLitWarm", "WinTV", "WinLit")), p + new Vector3(-.5f, 1f, -d / 2 - .02f), p + new Vector3(.5f, 1.8f, -d / 2));
+            Laundry(mb, p + new Vector3(w / 2, 1.9f, -d / 2), p + new Vector3(w / 2 + r.Range(3f, 6f), 1.8f, -d / 2 + r.Range(-2f, 2f)));
+            if (r.Chance(.6f)) PutKit(mb, "Kit_dish", p + new Vector3(0, h + .1f, 0), Quaternion.Euler(0, r.Range(0, 360f), 0));
+        }
+        void Mast(MeshBuilder mb, Vector3 p, float h)
+        {
+            var m = M("Metal");
+            for (int k = 0; k < 3; k++) { float a = k * Mathf.PI * 2 / 3; var o = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * .6f; mb.Tube(m, new[] { p + o, p + o * .25f + Vector3.up * h }, .05f, 4); }
+            for (float y = 2; y < h - 1; y += 2.2f) { float k = 1 - y / h * .75f; mb.Tube(m, new[] { p + new Vector3(.6f * k, y, 0), p + new Vector3(-.3f * k, y, .52f * k), p + new Vector3(-.3f * k, y, -.52f * k), p + new Vector3(.6f * k, y, 0) }, .025f, 3); }
+            AircraftLight(p + Vector3.up * h);
+            for (int k = 0; k < 3; k++) PutKit(mb, "Kit_dish", p + Vector3.up * (h * .4f + k * 2.5f), Quaternion.Euler(0, k * 120 + r.Range(0, 60f), 0));
+        }
+        void Laundry(MeshBuilder mb, Vector3 a, Vector3 b)
+        {
+            var mid = (a + b) / 2 + Vector3.down * .25f; mb.Tube(M("Cable"), new[] { a, mid, b }, .008f, 3);
+            int n = Mathf.Clamp((int)(Vector3.Distance(a, b) / .7f), 2, 9); var cloth = new[] { "Cloth", "ClothBlue", "Umbrella", "Wall_render", "Trim" };
+            var dir = (b - a).normalized; var side = Vector3.Cross(dir, Vector3.up).normalized;
+            for (int k = 1; k < n; k++)
+            {
+                float t = k / (float)n; var p = Vector3.Lerp(Vector3.Lerp(a, mid, t * 2), Vector3.Lerp(mid, b, t * 2 - 1), t < .5f ? 0 : 1); p = t < .5f ? Vector3.Lerp(a, mid, t * 2) : Vector3.Lerp(mid, b, t * 2 - 1);
+                float w = r.Range(.3f, .6f), h = r.Range(.4f, .8f); var m = M(cloth[r.Range(0, cloth.Length)]);
+                mb.Quad(m, p - dir * w / 2, p + dir * w / 2, p + dir * w / 2 + Vector3.down * h, p - dir * w / 2 + Vector3.down * h, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+                mb.Quad(m, p + dir * w / 2, p - dir * w / 2, p - dir * w / 2 + Vector3.down * h, p + dir * w / 2 + Vector3.down * h, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+            }
+        }
+        void StringLights(MeshBuilder mb, List<Vector3> pts, string bulb)
+        {
+            var dense = new List<Vector3>();
+            for (int i = 0; i < pts.Count - 1; i++) for (int k = 0; k < 8; k++) { float t = k / 8f; dense.Add(Vector3.Lerp(pts[i], pts[i + 1], t) + Vector3.down * Mathf.Sin(t * Mathf.PI) * .35f); }
+            dense.Add(pts[^1]);
+            mb.Tube(M("Cable"), dense, .01f, 3);
+            var bm = M(bulb);
+            for (int i = 1; i < dense.Count - 1; i++) { var p = dense[i] + Vector3.down * .08f; Box(mb, bm, p - Vector3.one * .06f, p + Vector3.one * .06f); }
+        }
+
+        // ---- primitives
+        static void Box(MeshBuilder mb, Material m, Vector3 a, Vector3 b) => mb.Box(m, Vector3.Min(a, b), Vector3.Max(a, b));
+        static void Cyl(MeshBuilder mb, Material m, Vector3 baseC, float rad, float h, int n)
+        {
+            for (int k = 0; k < n; k++)
+            {
+                float a0 = k * Mathf.PI * 2 / n, a1 = (k + 1) * Mathf.PI * 2 / n;
+                var d0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * rad; var d1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1)) * rad;
+                float u0 = a0 * rad, u1 = a1 * rad;
+                mb.Quad(m, baseC + d1, baseC + d0, baseC + d0 + Vector3.up * h, baseC + d1 + Vector3.up * h, new Vector2(u1, 0), new Vector2(u0, 0), new Vector2(u0, h), new Vector2(u1, h));
+                var top = baseC + Vector3.up * h; mb.Quad(m, top, top + d1, top + d0, top, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+            }
+        }
+        static void Cone(MeshBuilder mb, Material m, Vector3 baseC, float rad, float h, int n)
+        {
+            var tip = baseC + Vector3.up * h;
+            for (int k = 0; k < n; k++)
+            {
+                float a0 = k * Mathf.PI * 2 / n, a1 = (k + 1) * Mathf.PI * 2 / n;
+                var p0 = baseC + new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * rad; var p1 = baseC + new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1)) * rad;
+                mb.Quad(m, p1, p0, tip, tip, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+            }
+        }
+    }
+}
