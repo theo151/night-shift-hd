@@ -172,7 +172,7 @@ namespace NightShift.EditorTools
             Glass("WinLit", "interiors", 45, new Color(1, .95f, .88f));
             Glass("WinDim", "interiors", 12, new Color(1, .9f, .8f));
             Glass("WinDark", null, 0, Color.black);
-            Glass("ShopGlass", "interiors", 110, Color.white);
+            Glass("ShopGlass", "interiors", 70, Color.white);
             // neon signs: the HD atlas from the web build (Resources/Data/signs.json holds the slot rectangles)
             var sign = Get("City/Sign", lit); var st = Tex("signs");
             SetBase(sign, new Color(.22f, .22f, .22f)); sign.SetTexture("_BaseColorMap", st); sign.SetFloat("_Smoothness", .75f); sign.SetFloat("_Metallic", 0);
@@ -180,10 +180,10 @@ namespace NightShift.EditorTools
             Emissive(sign, Color.white, 70, st); Done(sign);
             var screen = Get("City/Screen", lit);
             SetBase(screen, new Color(.05f, .05f, .05f)); screen.SetTexture("_BaseColorMap", st); screen.SetFloat("_Smoothness", .9f);
-            Emissive(screen, Color.white, 110, st); Done(screen);
+            Emissive(screen, Color.white, 60, st); Done(screen);
             var ads = Get("City/Ads", lit); var at = Tex("ads");
             SetBase(ads, new Color(.04f, .04f, .04f)); ads.SetTexture("_BaseColorMap", at); ads.SetFloat("_Smoothness", .9f); ads.SetTexture("_NormalMap", null); ads.SetTexture("_MaskMap", null);
-            Emissive(ads, Color.white, 95, at); Done(ads);
+            Emissive(ads, Color.white, 62, at); Done(ads);
             // road decals (HDRP/Decal): patches, cracks, manholes, oil, drains
             var dsh = Shader.Find("HDRP/Decal");
             if (dsh != null)

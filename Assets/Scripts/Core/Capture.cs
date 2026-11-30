@@ -56,7 +56,7 @@ namespace NightShift
             Cam(new Vector3(3 * P + 1.5f, .45f, 2 * P + 20), new Vector3(3 * P - 1, 2.5f, 2 * P + 70), 55); yield return Shot("03_puddles");
             Cam(new Vector3(2 * P + 2, 16, 2 * P + 2), new Vector3(2 * P + 60, 4, 2 * P + 30), 62); yield return Shot("04_junction");
             Cam(new Vector3(1 * P, 70, 1 * P), new Vector3(3.5f * P, 10, 3.5f * P), 62); yield return Shot("05_rooftops");
-            Cam(new Vector3(2 * P - 2, 1.7f, 2 * P - 14), new Vector3(2 * P - 2, 9, 2 * P + 40), 60); yield return Shot("09_signs");
+            Cam(new Vector3(2 * P - 2, 3.4f, 2 * P - 14), new Vector3(2 * P - 2, 10, 2 * P + 40), 60); yield return Shot("09_signs");
             var cp = car.transform.position; var cf = car.transform.forward; var cr = car.transform.right;
             Cam(cp + cf * 5.5f + cr * 3.2f + Vector3.up * 1.2f, cp + Vector3.up * .8f, 40); yield return Shot("06_cab");
             Cam(new Vector3(3 * P - 9, 1.6f, 3 * P - 9), new Vector3(3 * P + 30, 12, 3 * P + 30), 70); yield return Shot("08_corner");
