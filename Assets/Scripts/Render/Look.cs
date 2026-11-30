@@ -51,7 +51,7 @@ namespace NightShift
             env.skyType.Override((int)SkyType.Gradient);
             env.skyAmbientMode.Override(SkyAmbientMode.Dynamic);
             sky = Add<GradientSky>(profile);
-            sky.top.Override(new Color(.008f, .007f, .028f)); sky.middle.Override(new Color(.07f, .03f, .07f)); sky.bottom.Override(new Color(.035f, .022f, .05f));
+            sky.top.Override(new Color(.008f, .007f, .028f)); sky.middle.Override(new Color(.07f, .03f, .07f)); sky.bottom.Override(new Color(.075f, .038f, .03f));
             sky.gradientDiffusion.Override(1.6f);
             sky.exposure.Override(1.0f);
             sky.updateMode.Override(EnvironmentUpdateMode.OnChanged);
@@ -104,7 +104,7 @@ namespace NightShift
             ao.intensity.Override(1.4f); ao.radius.Override(1.6f); ao.quality.Override((int)ScalableSettingLevelParameter.Level.High);
             var cs = Add<ContactShadows>(profile); cs.enable.Override(true); cs.length.Override(.25f);
             var sh = Add<HDShadowSettings>(profile); sh.maxShadowDistance.Override(160f);
-            var il = Add<IndirectLightingController>(profile); il.indirectDiffuseLightingMultiplier.Override(2.6f); il.reflectionLightingMultiplier.Override(1f);
+            var il = Add<IndirectLightingController>(profile); il.indirectDiffuseLightingMultiplier.Override(7.5f); il.reflectionLightingMultiplier.Override(1f);
 
             // faint violet moon: the city is lit by its own sodium lamps and shopfronts (the v2.1 palette)
             var mgo = new GameObject("Moon"); mgo.transform.SetParent(transform); mgo.transform.rotation = Quaternion.Euler(38, -35, 0);
@@ -138,16 +138,27 @@ namespace NightShift
 
         public void SetExposure(float ev) { exposure.fixedExposure.Override(ev); }
 
+        float baseTemp, nightK, dawnK; string moodKey = "lantern";
+        /// <summary>The night wears on: a touch cooler and darker toward the small hours.</summary>
+        public void Night(float k) { if (Mathf.Abs(k - nightK) < .01f) return; nightK = k; }
+        /// <summary>The finale's climb into the sunrise (0..1).</summary>
+        public void Dawn(float k)
+        {
+            if (Mathf.Abs(k - dawnK) < .02f) return; dawnK = k;
+            sky.middle.Override(Color.Lerp(new Color(.07f, .03f, .07f), new Color(.95f, .45f, .4f), k)); sky.top.Override(Color.Lerp(new Color(.008f, .007f, .028f), new Color(.15f, .14f, .32f), k));
+            exposure.fixedExposure.Override(Mathf.Lerp(baseEV, baseEV + 2.2f, k)); moon.intensity = Mathf.Lerp(1.4f, 40, k); moon.color = Color.Lerp(new Color(.6f, .52f, .85f), new Color(1, .64f, .5f), k);
+            fog.albedo.Override(Color.Lerp(new Color(.85f, .74f, .72f), new Color(1, .82f, .78f), k));
+        }
         /// <summary>Per-district mood on top of the base night: a little warmer, pinker or more sodium; and dawn.</summary>
         public void Mood(string key)
         {
             float temp = 9, tint = 2, sat = 4, ev = baseEV, moonLux = 1.4f; Color mid = new(.07f, .03f, .07f), top = new(.008f, .007f, .028f), fogA = new(.85f, .74f, .72f), moonC = new(.6f, .52f, .85f);
             switch (key)
             {
-                case "strip": tint = 7; sat = 7; mid = new Color(.09f, .03f, .08f); break;
-                case "old": temp = 12; sat = 1; fogA = new Color(.85f, .78f, .68f); break;
-                case "docks": temp = 16; sat = 2; mid = new Color(.07f, .035f, .03f); fogA = new Color(.9f, .75f, .6f); break;
-                case "corp": case "spire": temp = 4; tint = 3; mid = new Color(.06f, .03f, .08f); break;
+                case "stacks": tint = 7; sat = 7; mid = new Color(.09f, .03f, .08f); break;
+                case "orchard": temp = 12; sat = 1; fogA = new Color(.85f, .78f, .68f); break;
+                case "drowned": temp = 16; sat = 2; mid = new Color(.07f, .035f, .03f); fogA = new Color(.9f, .75f, .6f); break;
+                case "spire": temp = 4; tint = 3; mid = new Color(.06f, .03f, .08f); break;
                 case "dawn": temp = 6; tint = 6; sat = 8; ev = baseEV - 1.6f; moonLux = 30; moonC = new Color(1f, .62f, .55f); top = new Color(.12f, .1f, .25f); mid = new Color(.9f, .42f, .38f); fogA = new Color(1f, .8f, .78f); break;
             }
             wb.temperature.Override(temp); wb.tint.Override(tint); color.saturation.Override(sat); exposure.fixedExposure.Override(ev);

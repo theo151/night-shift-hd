@@ -6,306 +6,384 @@ using UnityEngine.Rendering.HighDefinition;
 
 namespace NightShift
 {
-    /// <summary>Gameplay events: style, heat and mods all listen here.</summary>
-    public static class Events
-    {
-        public static void Damaged(string why)
-        {
-            Style.Drop();
-            if (Mods.Has("decoy")) Drones.I?.LoseAll();
-            Run.I?.Radio(Crew.OnShift.radio, .3f);
-        }
-        public static void Landed(float air)
-        {
-            Style.Add(air > 1.3f ? "BIG AIR" : "AIR", air * 110 * Mods.Stats.styleAir);
-            Run.I.AddNitro(.04f * air); Jobs.ride.air += air;
-            if (Mods.Has("meteor") && air > 1) Drones.I?.Shockwave(Run.I.car.transform.position, 14);
-        }
-        public static void NearMiss() { Jobs.ride.near++; Sfx.Play("whoosh"); Style.Add("NEAR MISS", 90); Run.I.AddNitro(.05f); }
-        public static void TrafficHit(float speed)
-        {
-            Style.Add("SLAM", 60 * Mods.Stats.styleSmash); Run.I.AddHeat(.12f); CamShake.Kick(.5f);
-            bool rammer = Mods.Has("bullbar") || (Mods.Has("overcharge") && Run.I.car.boosting);
-            if (!rammer && speed > 22 * Mods.Stats.crashTol) Run.I.Damage(1, "traffic");
-            if (Mods.Has("demo")) Run.I.AddNitro(.08f);
-        }
-        public static void Smash()
-        {
-            Style.Add("SMASH", 22 * Mods.Stats.styleSmash); Run.I.AddHeat(.03f); Jobs.ride.smash++;
-            if (Mods.Has("magnet")) Run.I.Earn(3, false);
-            if (Mods.Has("demo")) Run.I.AddNitro(.05f);
-        }
-        public static void Takedown()
-        {
-            Style.Add("TAKEDOWN", 260); Sfx.Play("boom"); Run.I.AddHeat(-.3f); Run.I.takedowns++; Save.D.totalTakedowns++;
-            Run.I.Earn(Run.I.Has("blood") ? 40 : 12, false);
-            if (Mods.Has("recycler")) Run.I.AddNitro(.34f);
-            CamShake.Kick(.8f);
-        }
-    }
-
-    /// <summary>Style chains: tricks stack into a chain with a growing multiplier; the chain banks after a breather.</summary>
-    public static class Style
-    {
-        public static float chain, idle; public static int links; public static string last = ""; public static float total, rideStyle;
-        public static float Mult => Mathf.Min(6, 1 + links / 3 * .5f) * (Mods.Set("HEAT") && Run.I != null ? 1 + Run.I.HeatLevel * .2f : 1);
-        public static void Reset() { chain = 0; links = 0; idle = 0; total = 0; rideStyle = 0; last = ""; }
-        public static void Add(string label, float pts)
-        {
-            if (Run.I == null || !Run.I.driving) return;
-            chain += pts; links++; idle = 0; last = label;
-            Hud.I?.Pop(label, pts);
-        }
-        public static void Tick(float dt, bool drifting, float speed)
-        {
-            if (drifting && speed > 10)
-            {
-                float k = dt * 70 * Mods.Stats.styleDrift * Mathf.Clamp01((speed - 10) / 12 + .4f);
-                chain += k; idle = 0; if (last != "DRIFT") { last = "DRIFT"; links++; Hud.I?.Pop("DRIFT", 0); }
-                Run.I.AddNitro(dt * .05f * (Mods.Has("hot_tyres") ? 2 : 1));
-                if (Mods.Set("DRIFT")) Run.I.driftHeal += dt;
-                Jobs.ride.drift += dt;
-            }
-            else idle += dt;
-            if (chain > 0 && idle > 2.4f) Bank();
-        }
-        public static void Bank()
-        {
-            float v = chain * Mult; total += v; rideStyle += v;
-            if (v > 30 && Run.I != null) { Run.I.Earn(Mathf.RoundToInt(v / 45f), true); Run.I.AddNitro(v / 2200f); Hud.I?.Banked(Mathf.RoundToInt(v)); }
-            chain = 0; links = 0; last = "";
-        }
-        public static void Drop() { if (chain > 0) Hud.I?.Dropped(); chain = 0; links = 0; last = ""; }
-    }
-
     /// <summary>
-    /// One night: five districts and then the Spire. Each district is a shift: fill the quota with jobs before curfew,
-    /// then reach the gate. Heat climbs and corp drones hunt you. Between districts you pick a mod, maybe deal with the
-    /// Salesman, get patched up at the pit and choose where to go next. A wreck ends the night; Scrap and Rep come home.
+    /// One night of Night Shift, ported from the web build: five chapters (Lantern Row; the Drowned Mile and Cathedral
+    /// Stacks in the order you choose; the Orchard; Halcyon Spire), each with its own scene, quota, radio calls and
+    /// story fare. Make quota before the Bloom wakes, reach the bridge north, pick a part at Moss's pit and a bargain
+    /// from the Owl, then choose the route. Wrecks and Bloom-outs send you back to the start of the chapter.
     /// </summary>
     public class Run : MonoBehaviour
     {
         public static Run I;
-        public int seed, district = -1, cred, earned, quota, takedowns, jobsDone, rerolls, curfewLate, hull, hullMax; public float clock, clockMax, heat;
-        public bool driving, curfew, quotaMet, boss, over; public float driftHeal;
-        public City.Theme theme; public Rng r; public CabController car;
-        public readonly List<string> route = new();
-        public int scrapEarned, repEarned; readonly List<int> visitedSalesman = new();
-        public const int Districts = 5;
-        public int HeatLevel => Mathf.Clamp(Mathf.FloorToInt(heat), 0, 5);
-        float airTime; readonly HashSet<TrafficCar> nearCool = new(); float nearScan;
+        public RunState S; public CabController car; public Fares fares; public Heat heat; public Encounters enc;
+        public float clock, shiftLen = 270, shiftNow; public bool quotaMet, gateOpen, driving, over;
+        public string clockStr = "22:00", leftStr = "4:30", endingKind; public int Quota => S.Quota();
+        public Finale finale; readonly HashSet<string> radioDone = new(); float quietT = 25, lastDmg = -9; bool dawnWarned, lowBark, highBark;
+        public bool talking; public Fare talkFare; public float talkT; readonly Rng r = new(System.Environment.TickCount);
+        readonly HashSet<TrafficCar> nearCool = new(); float nearScan;
+        public string ThemeId => S.Theme;
 
         public static Run Begin(CabController car)
         {
             if (I != null) Destroy(I.gameObject);
             var go = new GameObject("Run"); I = go.AddComponent<Run>(); I.car = car;
-            I.seed = Random.Range(1, 1 << 30); I.r = new Rng(I.seed);
-            Mods.Reset(); Style.Reset();
-            I.rerolls = 1 + Save.D.Up("reroll"); I.cred = 60 * Save.D.Up("float");
-            if (Save.D.CrewOn("nana")) { var offer = Mods.Offer(I.r, 1, 0); if (offer.Count > 0) Mods.Add(offer[0].id); }
-            I.ApplyStats(); I.hull = I.hullMax;
-            Save.D.runs++; Save.Write();
-            return I;
+            I.fares = Fares.I; I.heat = Heat.I; I.enc = Encounters.I;
+            car.OnEvent = I.CarEvent; return I;
         }
 
-        public void ApplyStats()
+        // ------------------------------------------------------------------ the night
+        public void StartRun(int from) => StartCoroutine(StartRunCo(from));
+        IEnumerator StartRunCo(int from)
         {
-            var s = Mods.Stats; if (car == null) return;
-            hullMax = 3 + Save.D.Up("hull") + s.hull - (Has("glass") ? 1 : 0);
-            hull = Mathf.Min(hull, hullMax);
-            car.veh.grip = 1.15f * s.grip; car.veh.engine = 9800 * s.drive; car.veh.topSpeed = 48 * s.top;
-            car.nitroGain = s.nitroGain; car.nitroBurn = s.nitroTime;
-        }
-        public void AddNitro(float k) { if (car != null) car.boost = Mathf.Clamp01(car.boost + k * Mods.Stats.nitroGain); }
-
-        // ------------------------------------------------------------------------------------- districts
-        public void StartDistrict(City.Theme t)
-        {
-            district++; theme = t; route.Add(t.key);
-            boss = t.key == "spire";
-            earned = 0; curfew = false; quotaMet = false; over = false; heat = 0; driftHeal = 0;
-            quota = Mathf.RoundToInt((110 + district * 65) * (Has("dice") ? 1.25f : 1)); clockMax = clock = (boss ? 240 : 200) + (Has("owl") ? 40 : 0);
-            Style.Reset();
-            StartCoroutine(Load());
-        }
-
-        IEnumerator Load()
-        {
-            Screens.I.Loading(theme.name, theme.jp, theme.tag);
-            yield return null; yield return null;
-            Game.I.BuildWorld(r.I(1, 1 << 20), theme);
-            yield return null;
-            Look.I.Mood(theme.key);
-            var city = City.I;
-            // start on a road near the first corner, facing in
-            var start = new Vector3(1 * City.P - City.Road * .35f, 0, 1 * City.P + 16);
-            car.Place(start, Vector3.forward); car.control = false; car.flying = false; car.fold = 0; car.boost = Mods.Has("capacitor") || Save.D.CrewOn("soo") ? 1 : Mathf.Max(car.boost, .34f);
-            ChaseCam.I.orbit = false; ChaseCam.I.Snap();
-            Jobs.I.Clear(); Drones.I.Clear(); Spire.I?.Cleanup();
-            if (boss) { Gate.I.Hide(); Spire.Build(city); }
-            else
+            S = new RunState();
+            var mods = new List<Mod>(Catalog.Modifiers); Shuffle(mods); S.modPool = mods;
+            S.planMods[0] = mods[0].id; S.planMods[3] = mods[3 % mods.Count].id;
+            var cp = Save.D.chapterPlan;
+            if (from > 0 && cp.Count > 2 && !string.IsNullOrEmpty(cp[1]) && !string.IsNullOrEmpty(cp[2])) { S.order[1] = cp[1]; S.order[2] = cp[2]; S.planMods[1] = mods[1].id; S.planMods[2] = mods[2].id; }
+            else if (from > 0 && from <= 2) from = Mathf.Min(from, 1);
+            S.flags = from > 0 ? Save.D.Flags() : new Dictionary<string, string>();
+            if (from == 0) { Save.D.SetFlags(new Dictionary<string, string>()); Save.Write(); }
+            if (S.crewId == "nana") S.AddMod(Catalog.Mods[r.Range(0, Catalog.Mods.Count)]);
+            for (int k = 0; k < from; k++) { var pool = Catalog.Mods.FindAll(m => !S.mods.Contains(m)); S.AddMod(pool[r.Range(0, pool.Count)]); }
+            if (from == 0)
             {
-                int gi = r.I(city.nx - 1, city.nx + 1), gj = r.I(city.nz - 1, city.nz + 1);
-                Gate.I.Place(new Vector3(gi * City.P, 0, (gj - .5f) * City.P), Vector3.forward);
-                Jobs.I.Fill();
+                bool done = false; Game.I.state = Game.State.Menu;
+                Screens.I.Scene(D.Scene("intro"), "Chapter 1 · Moss & Daughters · 21:58", () => done = true);
+                while (!done) yield return null;
+                Save.D.seenIntro = true; Save.Write();
             }
-            yield return new WaitForSeconds(.4f);
-            Screens.I.Loaded();
-            Screens.I.Scene(Story.Before[Mathf.Min(district, Story.Before.Length - 1)], () => Screens.I.Brief(this));
+            StartDistrict(from);
         }
 
-        public void Go()
+        public void StartDistrict(int i) => StartCoroutine(DistrictCo(i));
+        IEnumerator DistrictCo(int i)
+        {
+            S.di = i; var th = S.order[i];
+            S.modifier = S.planMods[i] != null ? Catalog.Modifiers.Find(m => m.id == S.planMods[i]) : null;
+            S.Recalc(); S.rerolls = 0; enc.Reset(); radioDone.Clear(); finale = null; gateOpen = false;
+            // checkpoint: the furthest chapter reached and the route taken to it
+            Save.D.chapterPlan = new List<string>(S.order); if (i > Save.D.chapter) Save.D.chapter = i; Save.Write();
+            driving = false; over = false; Game.I.state = Game.State.Menu; Hud.I.Show(false);
+            Screens.I.Loading(D.ThemeName(th), D.ThemeKana(th), D.ThemeBlurb(th));
+            yield return null; yield return null;
+            Game.I.BuildWorld(1000 + i * 77 + r.Range(0, 999), City.ThemeOf(th));
+            yield return null;
+            Look.I.Mood(th);
+            S.ApplyStats(car); car.lift = 1; car.boost = S.crewId == "soo" ? 1 : .45f;
+            S.masks = S.masksBase + (int)S.Mod("masks", 0) + (int)S.Deal("masks", 0); S.catUsed = false; S.cash = 0;
+            shiftNow = shiftLen + S.Deal("clock", 0);
+            heat.Reset(); if (S.Mod("startHeat", 0) > 0) heat.heat = S.Mod("startHeat", 0) + .01f;
+            clock = 0; quotaMet = false; S.finale = th == "spire"; dawnWarned = false; lowBark = false;
+            var start = new Vector3(1 * City.P - City.Road * .35f, 0, 1 * City.P + 16);
+            car.Place(start, Vector3.forward); car.control = false; car.frozen = false;
+            ChaseCam.I.orbit = false; ChaseCam.I.Snap();
+            Spire.I?.Cleanup();
+            if (th == "spire") Gate.I.Hide();
+            else { var c = City.I; Gate.I.Place(new Vector3((c.nx - 1) * City.P, 0, (c.nz - .5f) * City.P), Vector3.forward); }
+            fares.Build(City.I, S, Random.Range(1, 1 << 20));
+            yield return new WaitForSeconds(.3f);
+            Screens.I.Loaded();
+            bool done = false;
+            var sc = D.Scene(th);
+            if (sc.Length > 0) { Screens.I.Scene(sc, $"Chapter {i + 1} · {D.ThemeName(th)}", () => done = true); while (!done) yield return null; }
+            if (th != "spire") { done = false; Screens.I.DistrictCard(th, i, S.Quota(), S.modifier, () => done = true); while (!done) yield return null; }
+            if (th == "spire") { Spire.Build(City.I); finale = new Finale(this); }
+            Go();
+            Bark("start");
+            if (i == 0) StartCoroutine(Later(2.5f, () => Hud.I.Voice("DOLORES", "WASD to drive. SPACE to drift. E to lift off, SPACE and C to climb and dive. Shift to boost. F swaps your holo-mask.", true)));
+        }
+        void Go()
         {
             car.control = true; driving = true; Time.timeScale = 1; Game.I.state = Game.State.Drive;
-            if (boss) Spire.I.Begin(); else Radio(Crew.OnShift.hello, 1);
+            Screens.I.ClearAll(); Hud.I.BuildMap(City.I); Hud.I.Show(true);
+        }
+        IEnumerator Later(float t, System.Action a) { yield return new WaitForSeconds(t); a(); }
+
+        public void EndDistrict() { if (!driving) return; StartCoroutine(EndDistrictCo()); }
+        IEnumerator EndDistrictCo()
+        {
+            driving = false; car.Release(); Game.I.state = Game.State.Menu; Hud.I.Show(false); Hud.I.CloseHail(); fares.Clear(); heat.Reset();
+            if (S.crewId == "moss") S.hull = Mathf.Min(S.hullMax, S.hull + 1);
+            Sfx.Play("chime");
+            var th = S.Theme; var end = new List<(string, string)>(D.Scene(th + "_end"));
+            if (th == "stacks") { S.flags["kikiCode"] = "1"; var f = Save.D.Flags(); f["kikiCode"] = "1"; Save.D.SetFlags(f); Save.Write(); }
+            if (S.di == 2) end.AddRange(D.Scene("cases_done"));
+            if (end.Count > 0) { bool done = false; Screens.I.Scene(end.ToArray(), $"End of chapter {S.di + 1} · {D.ThemeName(th)}", () => done = true); while (!done) yield return null; }
+            var offers = Catalog.Mods.FindAll(m => !S.mods.Contains(m)); Shuffle(offers); if (offers.Count > 3) offers = offers.GetRange(0, 3);
+            var deals = Catalog.Deals.FindAll(d => !S.deals.Contains(d)); Shuffle(deals); if (deals.Count > 2) deals = deals.GetRange(0, 2);
+            Screens.I.Pit(S, offers, deals, (m, d) =>
+            {
+                if (m != null) { var set = S.AddMod(m); if (set != null) StartCoroutine(Later(1.2f, () => Hud.I.Banner("SET COMPLETE · " + Catalog.SetName(set), Catalog.SetDesc(set), "#ffb000", 4.2f))); }
+                if (d != null) S.ApplyDeal(d);
+                Route();
+            });
+        }
+        void Route()
+        {
+            int next = S.di + 1; if (next >= 5) return;
+            List<(string th, Mod mod)> choices;
+            Mod MP(int k) => S.modPool[k % S.modPool.Count];
+            if (next == 1) choices = new() { ("drowned", MP(1)), ("stacks", MP(2)) };
+            else choices = new() { (S.order[next] ?? (S.order[1] == "drowned" ? "stacks" : "drowned"), next == 4 ? null : (S.planMods[next] != null ? Catalog.Modifiers.Find(m => m.id == S.planMods[next]) : MP(2))) };
+            Screens.I.RouteMap(S, choices, c =>
+            {
+                S.order[next] = c.th; S.planMods[next] = c.mod?.id;
+                if (next == 1) { var other = choices.Find(x => x.th != c.th); S.order[2] = other.th; S.planMods[2] = other.mod?.id; }
+                StartDistrict(next);
+            });
         }
 
+        public void EndRun(string kind) { if (over) return; StartCoroutine(EndRunCo(kind)); }
+        IEnumerator EndRunCo(string kind)
+        {
+            over = true; driving = false; car.Release(); Game.I.state = Game.State.Menu; Hud.I.Show(false); Hud.I.CloseHail(); enc.Abort(); fares.Clear(); heat.Reset();
+            Sfx.Play(kind == "dawn" ? "chime" : "boom");
+            bool done = false;
+            if (kind == "wreck" || kind == "bloom") { Screens.I.Scene(D.Scene(kind), null, () => done = true); while (!done) yield return null; }
+            if (kind == "dawn")
+            {
+                var lines = new List<(string, string)>(D.Scene("ending"));
+                var ek = D.Scene("ending_" + (endingKind ?? "standard")); lines.AddRange(ek.Length > 0 ? ek : D.Scene("ending_standard"));
+                foreach (var e in D.Arr("EPILOGUE")) { var p = D.L(e); if (D.Cond(p[0], S.flags, false, 0, S.di)) { var l = D.L(p[1]); lines.Add(((string)l[0], (string)l[1])); } }
+                lines.AddRange(D.Scene("ending_tail"));
+                done = false; Screens.I.Scene(lines.ToArray(), "Dawn · 05:52", () => done = true); while (!done) yield return null;
+                Save.D.SetFlags(new Dictionary<string, string>());
+            }
+            int scrap = Mathf.RoundToInt(S.total / 8f + S.di * 25 + (kind == "dawn" ? 200 : 0)), rep = Mathf.RoundToInt(S.di * 15 + S.fares * 2 + (kind == "dawn" ? 60 : 0));
+            var sv = Save.D; sv.scrap += scrap; sv.rep += rep; sv.nights++;
+            if (kind == "dawn") { sv.dawns++; sv.chapter = 0; sv.chapterPlan.Clear(); }
+            sv.bestCash = Mathf.Max(sv.bestCash, S.total); sv.best = Mathf.Max(sv.best, S.di); Save.Write();
+            Spire.I?.Cleanup();
+            Screens.I.Results(kind, S, scrap, rep, () => Game.I.EndNight());
+        }
+
+        // ------------------------------------------------------------------ the drive
         void Update()
         {
-            if (!driving || over || car == null) return;
+            if (!driving || over || car == null || Game.I.state != Game.State.Drive) return;
             float dt = Time.deltaTime;
-            clock -= dt;
-            if (!boss)
+            if (Input.GetKeyDown(KeyCode.F)) UseMask();
+            if (heat.hail != null) { for (int k = 0; k < 3; k++) if (Input.GetKeyDown(KeyCode.Alpha1 + k)) heat.Answer(k, S); Hud.I.HailTimer(heat.hail != null ? heat.hail.t / 11 : 0); }
+            else if (talking) { for (int k = 0; k < 2; k++) if (Input.GetKeyDown(KeyCode.Alpha1 + k)) AnswerTalk(k); talkT -= dt; Hud.I.HailTimer(talkT / 12); if (talking && talkT <= 0) { talking = false; Hud.I.CloseHail(); } }
+            bool encOn = enc.Tick(dt);
+            if (!encOn) { fares.Tick(dt, car); heat.Tick(dt, car, S); }
+            if (S.Mod("boostRegen", 0) > 0) car.boost = Mathf.Min(1, car.boost + dt * .02f * S.Deal("boostFill", 1));
+            if (S.Mod("freeClimb", 0) > 0 && car.flying && car.climbIn) car.lift = Mathf.Min(1, car.lift + dt * .03f);
+            if (S.Deal("minHeat", 0) > 0 && heat.heat < 1) heat.heat = 1.01f;
+            if (S.combo > 0) { S.comboT -= dt; if (S.comboT <= 0) BankCombo(null); }
+            // radio calls at set points in the shift
+            var radio = D.L(D.G(D.Obj("RADIO"), ThemeId));
+            if (!encOn && radio != null)
             {
-                if (clock <= 0 && !curfew) { curfew = true; clock = 0; heat = Mathf.Max(heat, 4.5f); Gate.I.Open(); Hud.I.Banner("CURFEW", "Heat maxed. Get to the gate!"); Sfx.Play("chime", 1, .6f); }
-                float gain = .011f * (1 + district * .25f) * theme.heat * Mods.Stats.heatGain;
-                heat = Mathf.Min(5.99f, heat + gain * dt);
-                if (Drones.I.Hunting == 0 && !Has("blood")) heat = Mathf.Max(Mathf.Floor(heat), heat - .02f * Mods.Stats.lose * dt);
-                if ((quotaMet || curfew) && Gate.I.Reached(car.transform.position)) EndDistrict();
+                float frac = clock / Mathf.Max(1, shiftNow);
+                for (int i = 0; i < radio.Count; i++)
+                {
+                    var b = radio[i]; string key = ThemeId + i;
+                    if (radioDone.Contains(key) || frac < D.F(b, "at") || !D.Cond(D.G(b, "need"), S.flags, false, 0, S.di)) continue;
+                    radioDone.Add(key); var ls = D.Lines(D.G(b, "lines"));
+                    for (int j = 0; j < ls.Length; j++) { var l = ls[j]; StartCoroutine(Later(.6f + j * 4.8f, () => { if (driving) Hud.I.Voice(l.who, l.text, true); })); }
+                }
             }
-            else if (clock <= 0) { Wrecked("dawn"); return; }
-            Style.Tick(dt, car.drifting && car.veh.Grounded >= 2 && !car.flying, car.Speed);
-            if (driftHeal > 12) { driftHeal = 0; if (hull < hullMax) { hull++; Hud.I.Pop("REPAIRED", 0); } }
-            // air
-            if (car.Airborne) airTime += dt; else { if (airTime > .45f) Events.Landed(airTime); airTime = 0; }
-            // near misses: traffic sliding past fast without contact
-            if ((nearScan -= dt) < 0 && Traffic.I != null)
+            if (!encOn) clock += dt;
+            float left = Mathf.Max(0, shiftNow - clock);
+            float night = (S.di + clock / shiftNow) / 4f; float mins = 22 * 60 + night * (7 * 60 + 52);
+            clockStr = $"{(int)(mins / 60) % 24:00}:{(int)(mins % 60):00}";
+            leftStr = S.finale ? T(finale?.t ?? 0) : T(left);
+            Look.I.Night(Mathf.Clamp01(night * .22f));
+            if (!S.finale)
             {
-                nearScan = .1f; var p = car.transform.position;
-                if (car.Speed > 14 && !car.flying)
-                    foreach (var tc in Traffic.I.cars)
-                    {
-                        if (tc == null) continue; float d = Vector3.Distance(tc.transform.position, p);
-                        if (d < 3.6f && d > 2.0f && !nearCool.Contains(tc)) { nearCool.Add(tc); Events.NearMiss(); StartCoroutine(Uncool(tc)); }
-                    }
+                if (S.cash >= S.Quota() && !quotaMet)
+                {
+                    quotaMet = true;
+                    if (ThemeId != "orchard" || (fares.active != null && fares.active.dest.gate)) OpenGate();
+                    else Hud.I.Voice("juno", "You've made quota, so come and get me. I'm in the Saint's head, and I'm not walking to the Spire.", true);
+                    Hud.I.Banner("QUOTA MET", "The bridge north is open. Keep earning, or leave whenever you like.", "#7affb0", 4.2f); Sfx.Play("chime"); Bark("quota");
+                }
+                if (left < 45 && !dawnWarned) { dawnWarned = true; Hud.I.Banner("THE BLOOM IS WAKING", quotaMet ? "Get to the bridge." : "Make quota before it closes.", "#7affb0"); Bark("dawnSoon"); }
+                if (gateOpen && Gate.I.Reached(car.transform.position) && car.transform.position.y < 40)
+                {
+                    if (fares.active != null && fares.active.dest.gate) { int pay = Mathf.RoundToInt(fares.active.pay); S.cash += pay; S.total += pay; fares.active = null; }
+                    EndDistrict(); return;
+                }
+                if (left <= 0) { if (quotaMet && (ThemeId != "orchard" || (fares.active != null && fares.active.dest.gate))) EndDistrict(); else EndRun("bloom"); return; }
+            }
+            else finale?.Tick(dt);
+            quietT -= dt; if (quietT <= 0) { quietT = 30 + Random.value * 25; if (heat.drones.Count == 0) Bark("quiet"); }
+            if (car.flying && car.transform.position.y > 62 && !highBark) { highBark = true; Bark("high"); }
+            if (car.transform.position.y < 30) highBark = false;
+            if (S.hull <= S.hullMax / 2.5f && !lowBark) { lowBark = true; Bark("lowHull"); }
+            if (car.Airborne) fares.Note("air", dt);
+            NearMisses(dt);
+        }
+        static string T(float s) { s = Mathf.Max(0, s); return $"{(int)(s / 60)}:{(int)(s % 60):00}"; }
+        public void OpenGate() { gateOpen = true; Gate.I.Open(); }
+
+        void NearMisses(float dt)
+        {
+            if ((nearScan -= dt) > 0 || Traffic.I == null) return; nearScan = .1f;
+            var p = car.transform.position; if (car.Speed < 14) return;
+            foreach (var tc in Traffic.I.cars)
+            {
+                if (tc == null) continue; float d = Vector3.Distance(tc.transform.position, p);
+                if (d < 3.6f && d > 2.0f && !nearCool.Contains(tc))
+                {
+                    nearCool.Add(tc); StartCoroutine(Later(3, () => nearCool.Remove(tc)));
+                    if (S.Mod("missCool", 0) > 0) heat.heat = Mathf.Max(0, heat.heat - .22f);
+                    Sfx.Play("whoosh"); Style(car.flying ? 40 : 25, "NEAR MISS", "#ffb000"); S.near++; fares.Note("near");
+                    car.boost = Mathf.Min(1, car.boost + (S.Mod("slip", 0) > 0 ? S.Mod("slip", 0) : .04f * S.Deal("boostFill", 1)));
+                    if (Random.value < .12f) Bark("nearMiss");
+                }
             }
         }
-        IEnumerator Uncool(TrafficCar tc) { yield return new WaitForSeconds(3); nearCool.Remove(tc); }
 
-        /// <summary>Every bump the cab takes: traffic, props, walls.</summary>
+        // ------------------------------------------------------------------ feel → money, voices
+        void CarEvent(string e, float k)
+        {
+            if (!driving) return;
+            switch (e)
+            {
+                case "land":
+                    if (S.Mod("roofRat", 0) > 0 && car.transform.position.y > 6) { car.lift = Mathf.Min(1, car.lift + .25f); car.boost = Mathf.Min(1, car.boost + .25f); Hud.I.Pop("ROOF RAT", "LIFT + BOOST", "#4af0ff"); }
+                    CamShake.Kick(Mathf.Min(.8f, k * .04f));
+                    if (car.lastAir > .6f) Style(Mathf.RoundToInt(car.lastAir * 40), $"AIR {car.lastAir:0.0}s", "#4af0ff");
+                    if (k > 23 && S.Mod("feather", 0) <= 0) Damage(1, "landing");
+                    if (S.Mod("feather", 0) > 0) car.boost = Mathf.Min(1, car.boost + .1f);
+                    if (car.lastAir > 1.2f && Random.value < .4f) Bark("air");
+                    break;
+                case "driftTier": Sfx.Play("tick", .6f, .8f + k * .2f); Hud.I.Pop(new[] { "", "DRIFT", "DRIFT ●●", "DRIFT ●●●" }[(int)k], "", new[] { "", "#4af0ff", "#ffb000", "#ff5ec4" }[(int)k]); break;
+                case "driftBoost":
+                    {
+                        int t = (int)k;
+                        if (t == 3 && S.Mod("decoy", 0) > 0 && heat.Level > 0) { heat.confused = 3; Hud.I.Pop("AFTERIMAGE", "THEY LOST YOU", "#9b7bff"); }
+                        Style(25 * t * t, "", new[] { "", "#4af0ff", "#ffb000", "#ff5ec4" }[t], true);
+                        if (t == 3) { Bark("bigDrift"); if (S.Mod("driftKing", 0) > 0) car.boost = Mathf.Min(1, car.boost + .33f); if (S.Mod("driftLift", 0) > 0) car.lift = Mathf.Min(1, car.lift + .25f); }
+                        else if (t > 1 && Random.value < .25f) Bark("drift");
+                        fares.Note("drift", t); break;
+                    }
+                case "liftOn": Hud.I.Banner("FLYING", "SPACE climb · C descend · E land", "#4af0ff", 3.2f); if (Random.value < .5f) Bark("liftOn"); fares.Note("air", .3f); break;
+                case "noCharge": Sfx.Play("hit", .4f, 1.5f); Bark("noCharge"); break;
+                case "chargeOut": Sfx.Play("hit", .4f, 1.5f); Bark("chargeOut"); break;
+            }
+        }
         public void OnImpact(float imp, Collision c)
         {
-            if (!driving || over) return;
+            if (!driving || over || car.frozen) return;
             var tc = c.rigidbody != null ? c.rigidbody.GetComponent<TrafficCar>() : null;
-            if (tc != null) { if (imp > 2) Events.TrafficHit(car.Speed + imp); return; }
-            if (c.gameObject.layer == 12) { Events.Smash(); return; }
-            if (c.rigidbody != null && c.rigidbody.GetComponent<Drone>() != null) return;
-            if (imp > 9 * Mods.Stats.crashTol) Damage(1, "wall");
-            else if (imp > 4) Style.Drop();
+            if (tc != null)
+            {
+                float kk = car.Speed + imp; CamShake.Kick(Mathf.Min(.7f, kk * .05f)); fares.Note("hit"); heat.Add(kk > 8 ? .45f : .15f, "traffic");
+                if (kk > (S.Mod("shuntSafe", 0) > 0 ? 22 : 15) && S.Mod("bull", 0) <= 0) Damage(1, "traffic"); else Style(15, "SHUNT", "#ff5ec4");
+                return;
+            }
+            if (c.gameObject.layer == 12) { Sfx.Play("hit", .5f, 1.3f); Style(10, "SMASH", "#efe6d8"); heat.Add(.06f, "smash"); if (S.Mod("bull", 0) > 0) S.cash += 5; if (S.Mod("scav", 0) > 0) { S.cash += (int)S.Mod("scav", 0); S.total += (int)S.Mod("scav", 0); } return; }
+            if (c.gameObject.layer == 11) { heat.Add(1.2f, "ped"); Hud.I.Voice("INSOMNIA", "They got back up, and now they're shouting. Shouting is a good sign, medically."); return; }
+            fares.Note("hit");
+            float hitK = imp * 2.2f;
+            if (hitK > (S.Mod("tough", 0) > 0 ? 20 : 17)) { Damage(S.Deal("crash2", 0) > 0 ? 2 : 1, "crash"); BreakCombo(); if (Random.value < .4f) Bark("crash"); }
+            else if (hitK > 4 && Random.value < .02f) Bark("kerb");
         }
 
-        float hurtCool;
-        public void Damage(int n, string why)
+        public void Damage(int k, string why)
         {
-            if (over || Time.time < hurtCool) return; hurtCool = Time.time + .8f;
-            if (Has("devil") && why != "zap") n *= 2;
-            hull -= n; Events.Damaged(why); Sfx.Play("hit"); CamShake.Kick(1); Hud.I.Hurt();
-            if (hull <= 0) { hull = 0; Wrecked(why); }
+            if (S.Mod("boostShield", 0) > 0 && car.boosting) { Hud.I.Pop("REDLINE", "NO DAMAGE", "#ff5ec4"); return; }
+            if (S.streak > 0) { S.streak = 0; Hud.I.Pop("STREAK LOST", "", "#ff2a6d"); }
+            if (Time.time - lastDmg < 1.5f) return; lastDmg = Time.time;
+            S.hull -= k; fares.Note("hit"); Sfx.Play("hit"); CamShake.Kick(1); Hud.I.Hurt();
+            if (S.hull <= 0)
+            {
+                if (S.Mod("cat", 0) > 0 && !S.catUsed) { S.catUsed = true; S.hull = 1; Hud.I.Banner("LUCKY CAT", "It waves its little arm, and somehow you survive.", "#7affb0"); return; }
+                EndRun("wreck");
+            }
         }
-        public void AddHeat(float h) { if (!boss && driving) heat = Mathf.Clamp(heat + h * Mods.Stats.heatGain, 0, 5.99f); }
-
-        public void Earn(int c, bool fromStyle)
+        public void Style(float pts, string label, string col, bool silent = false)
         {
-            if (c <= 0) return;
-            cred += c; earned += c; Sfx.Play("coin", .5f, fromStyle ? 1.2f : 1);
-            Hud.I.Cash(c);
-            if (!quotaMet && !boss && earned >= quota) { quotaMet = true; Gate.I.Open(); Sfx.Play("chime"); Hud.I.Banner("QUOTA MET", "The gate is open. Keep earning or head out."); Radio(Crew.OnShift.radio, 1); }
+            S.combo += pts * S.mult; S.comboT = 3; S.mult = Mathf.Min(6, S.mult + .15f);
+            if (!string.IsNullOrEmpty(label) && !silent) Hud.I.Pop(label, "+" + Mathf.RoundToInt(pts * S.mult), col);
+            Sfx.Play("tick", .35f, .8f + S.mult * .12f);
         }
-        public float PayMult => Mods.Stats.farePay * (Mods.Has("outlaw") ? 1 + .15f * HeatLevel : 1) * (Has("glass") ? 1.5f : 1);
-
-        public void Radio(string[] lines, float chance)
+        public void BankCombo(Fare f)
         {
-            if (lines == null || lines.Length == 0 || Random.value > chance) return;
-            var c = Crew.OnShift; Hud.I.Talk(c.name + " // RADIO", c.face.accent, lines[Random.Range(0, lines.Length)], c.Portrait, 6);
+            if (S.combo <= 0) return;
+            int cash = Mathf.RoundToInt(S.combo * .1f * S.Mod("style", 1) * (fares.active != null || f != null ? 1.6f : 1));
+            if (cash > 0) { S.cash += cash; S.total += cash; Hud.I.Pop($"STYLE +¢{cash}", $"×{S.mult:0.0}", "#ffb000"); }
+            S.combo = 0; S.mult = 1;
         }
+        public void BreakCombo() { if (S.combo > 0) { S.combo = 0; S.mult = 1; Hud.I.Pop("COMBO LOST", "", "#ff2a6d"); } }
+        public void Bark(string kind, float prob = 1) { if (Random.value > prob) return; var (who, text) = D.Bark(kind, r); if (who != null) Hud.I.Voice(who, text); }
 
-        // ------------------------------------------------------------------------------------- transitions
-        public void EndDistrict()
+        public void UseMask()
         {
-            driving = false; Style.Bank(); car.Release(); Game.I.state = Game.State.Menu;
-            bool late = !quotaMet; if (late) curfewLate++;
-            Jobs.I.Clear(); Drones.I.Clear();
-            Save.D.bestDistrict = Mathf.Max(Save.D.bestDistrict, district + 1); Save.Write();
-            if (skipPick) { skipPick = false; AfterPick(); return; }
-            var offer = Mods.Offer(r, dice ? 4 : late ? 2 : 3, district + (dice ? 3 : 0)); dice = false;
-            Screens.I.ModPick(this, offer, late);
+            if (S.masks <= 0 && S.wares.Contains("plates")) { S.DropWare("plates"); S.masks++; Hud.I.Pop("SPARE PLATES", "from the trunk", "#ffb000"); }
+            heat.UseMask(car, S);
         }
-
-        public readonly List<string> deals = new(); bool skipPick, dice;
-        public bool Has(string deal) => deals.Contains(deal);
-        public void TakeDeal(string id)
+        public void StartTalk(Fare f) { talking = true; talkFare = f; talkT = 12; Sfx.Play("chime", .5f, 1.5f); Hud.I.Talk(f, S, AnswerTalk); }
+        public void AnswerTalk(int i)
         {
-            deals.Add(id);
-            if (id == "skin") { ApplyStats(); hull = hullMax; skipPick = true; }
-            if (id == "dice") dice = true;
-            Mods.Recalc(); ApplyStats();
+            if (!talking) return; talking = false; var f = talkFare;
+            var a = D.L(D.G(f.pax.talk, "a")); if (a == null || i >= a.Count) return;
+            var opt = D.L(a[i]); string reply = (string)opt[1]; string sk = ((string)opt[2]).ToUpperInvariant(); int diff = 8 + (i > 0 ? 2 : 0);
+            int d1 = Random.Range(1, 7), d2 = Random.Range(1, 7); int k = S.Skill(sk);
+            bool win = d1 + d2 == 12 || (d1 + d2 != 2 && d1 + d2 + k >= diff);
+            f.talkGood = win; Hud.I.TalkResult(reply, new Roll { skill = sk, d1 = d1, d2 = d2, sk = k, diff = diff, win = win });
         }
 
-        public void AfterPick()
+        // ------------------------------------------------------------------ fares report back here
+        public void OnBoard(Fare f)
         {
-            if ((district == 0 || district == 2 || district == 3) && !visitedSalesman.Contains(district)) { visitedSalesman.Add(district); Screens.I.Salesman(this, AfterPick); return; }
-            // the pit: Moss patches you up
-            int fix = Save.D.CrewOn("moss") ? 2 : 1; hull = Mathf.Min(hullMax, hull + fix);
-            if (district + 1 >= Districts) { Screens.I.Pit(this, new List<City.Theme> { City.ThemeOf("spire") }); return; }
-            var pool = new List<City.Theme>(); foreach (var t in City.Themes) if (t.key != "spire" && !route.Contains(t.key)) pool.Add(t);
-            var opts = new List<City.Theme>();
-            for (int k = 0; k < 2 && pool.Count > 0; k++) { var t = r.Pick(pool); pool.Remove(t); opts.Add(t); }
-            Screens.I.Pit(this, opts);
+            if (f.dest.gate && quotaMet) OpenGate();
+            Sfx.Play("chime", .6f, 1.2f); Hud.I.PaxCard(f, "board", 0, 0, false); Bark("pickup", .35f); S.passengerSkill = null;
+            if (f.pax.trait == "wanted") heat.Add(2, "wanted");
+        }
+        public void OnDeliver(Fare f, int total, int stars, bool good)
+        {
+            if (S.Mod("streak", 0) > 0) { if (S.streak > 0) total += Mathf.RoundToInt(total * .1f * S.streak); S.streak++; if (S.streak > 1) Hud.I.Banner($"HOT STREAK ×{S.streak}", $"+{(S.streak - 1) * 10}% on the next fare", "#ffb000", 1.8f); }
+            Sfx.Play("coin"); S.cash += total; S.total += total; S.fares++; S.stars += stars;
+            Hud.I.PaxCard(f, "deliver", total, stars, good); BankCombo(f);
+            Hud.I.Pop($"+¢{total}", new string('★', stars), "#ffd36a");
         }
 
-        public void Wrecked(string why)
-        {
-            if (over) return; over = true; driving = false; car.Release();
-            CamShake.Kick(1.5f); Sfx.Play("boom"); Time.timeScale = .35f;
-            Radio(Crew.OnShift.wreck, 1);
-            Hud.I.Banner(why == "dawn" ? "DAWN PROTOCOL" : "WRECKED", why == "dawn" ? "The sun came up on the Warden's terms." : "The cab's had enough for one night.");
-            Invoke(nameof(ShowWreck), 1.1f);
-        }
-        void ShowWreck() { Time.timeScale = 1; Finish(false); }
+        static void Shuffle<T>(List<T> l) { for (int i = l.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (l[i], l[j]) = (l[j], l[i]); } }
+    }
 
-        public void Victory()
-        {
-            over = true; driving = false; car.Release(); Look.I.Mood("dawn");
-            Radio(Crew.OnShift.win, 1);
-            Invoke(nameof(ShowWin), 3.5f);
-        }
-        void ShowWin() { Screens.I.Scene(Story.Ending, () => Finish(true)); }
+    public struct Roll { public string skill; public int d1, d2, sk, diff; public bool win, broth; }
 
-        void Finish(bool won)
+    /// <summary>The finale: fly Juno through three relay rings climbing the Spire, then land on the irrigation crown.</summary>
+    public class Finale
+    {
+        readonly Run run; public float t = 180; public int stage; bool talked;
+        public Finale(Run r) { run = r; Run.I.heat.heat = 3; r.car.lift = 1; Hud.I.Voice("juno", "Fly us through the relay rings, then set us down on the crown and I'll do the rest.", true); }
+        public void Tick(float dt)
         {
-            Style.Bank(); Game.I.state = Game.State.Menu;
-            scrapEarned = cred / 6 + takedowns * 4 + (district + (won ? 2 : 0)) * 12 + (won ? 80 : 0);
-            repEarned = district * 3 + jobsDone * 2 + (won ? 25 : 0);
-            Save.D.scrap += scrapEarned; Save.D.rep += repEarned; Save.D.bestCred = Mathf.Max(Save.D.bestCred, cred);
-            if (won) Save.D.wins++;
-            Save.Write();
-            Drones.I.Clear(); Jobs.I.Clear(); Spire.I?.Cleanup();
-            Screens.I.Results(this, won);
+            var car = run.car; var sp = Spire.I; if (sp == null) return;
+            t -= dt; car.lift = Mathf.Min(1, car.lift + dt * .03f);
+            for (int i = 0; i < sp.relays.Count; i++)
+            {
+                var rl = sp.relays[i]; if (rl.done) continue;
+                if (Vector3.Distance(car.transform.position, rl.pos) < 9)
+                {
+                    rl.done = true; stage++; rl.go.SetActive(false); Sfx.Play("boom", .7f, 1.2f); CamShake.Kick(.6f); run.heat.confused = 4;
+                    Hud.I.Banner($"RELAY {stage} / 3", stage < 3 ? "Halcyon flinches." : "The crown is open. Land on it.", "#ffd36a"); run.heat.Add(.6f, "relay");
+                    if (stage >= 3) sp.OpenCrown();
+                }
+            }
+            float k = Mathf.Clamp01((car.transform.position.y - 200) / 160f); Look.I.Dawn(.15f + k * .85f);
+            if (!talked && stage >= 3 && !car.flying && car.transform.position.y > sp.crownY - 4 && car.Speed < 4)
+            {
+                talked = true; run.enc.BeginScene(D.R["FINAL_TALK"], how => { run.endingKind = how; run.EndRun("dawn"); });
+                return;
+            }
+            if (t <= 0) run.EndRun("bloom");
         }
     }
 
-    /// <summary>The district exit: a neon toll arch across the road, shuttered until the quota is met (or curfew hits).</summary>
     public class Gate : MonoBehaviour
     {
         public static Gate I; GameObject shut, open; Vector3 at; bool isOpen; Light glow;
-        public static Gate Create()
-        {
-            var go = new GameObject("Gate"); I = go.AddComponent<Gate>(); I.Build(); go.SetActive(false); return I;
-        }
+        public static Gate Create() { var go = new GameObject("Gate"); I = go.AddComponent<Gate>(); I.Build(); go.SetActive(false); return I; }
         void Build()
         {
             var mb = new MeshBuilder(); float hw = City.Road + .6f;
-            var frame = Mats.City("Frame"); var neon = Mats.City("LeafGlowPink"); var sign = Mats.City("Lantern");
+            var frame = Mats.City("Frame"); var neon = Mats.City("LeafGlowCyan"); var sign = Mats.City("Lantern");
             for (int s = -1; s <= 1; s += 2)
             {
                 mb.Box(frame, new Vector3(s * hw - .6f, 0, -.8f), new Vector3(s * hw + .6f, 8, .8f));
@@ -313,26 +391,20 @@ namespace NightShift
             }
             mb.Box(frame, new Vector3(-hw - .6f, 8, -.8f), new Vector3(hw + .6f, 9.4f, .8f));
             mb.Box(sign, new Vector3(-hw + .4f, 8.45f, -.88f), new Vector3(hw - .4f, 8.95f, -.82f));
-            var arch = mb.Bake("Arch", transform, true);
+            mb.Bake("Arch", transform, true);
             var sm = new MeshBuilder(); var slat = Mats.City("Shutter");
             for (int y = 0; y < 8; y++) sm.Box(slat, new Vector3(-hw + .6f, y + .08f, -.15f), new Vector3(hw - .6f, y + .92f, .15f));
-            sm.Box(Mats.City("Aircraft"), new Vector3(-1.5f, 3.6f, -.22f), new Vector3(1.5f, 4.4f, -.16f));
             shut = sm.Bake("Shutter", transform, true);
             var om = new MeshBuilder(); var green = Mats.City("LeafGlowCyan");
             for (int k = 0; k < 3; k++) om.Box(green, new Vector3(-hw + 1, .03f, -3 + k * 3 - .4f), new Vector3(hw - 1, .07f, -3 + k * 3 + .4f));
             open = om.Bake("OpenFloor", transform, false);
             var lg = new GameObject("GateGlow"); lg.transform.SetParent(transform, false); lg.transform.localPosition = new Vector3(0, 4, -2);
-            glow = lg.AddComponent<Light>(); lg.AddHDLight(LightType.Point); glow.type = LightType.Point; glow.lightUnit = LightUnit.Lumen; glow.intensity = 6000; glow.range = 20; glow.color = new Color(1f, .25f, .45f);
+            glow = lg.AddComponent<Light>(); lg.AddHDLight(LightType.Point); glow.type = LightType.Point; glow.lightUnit = LightUnit.Lumen; glow.intensity = 5000; glow.range = 20; glow.color = new Color(1f, .35f, .3f);
         }
-        public void Place(Vector3 p, Vector3 along)
-        {
-            at = p; transform.SetPositionAndRotation(p, Quaternion.LookRotation(along)); gameObject.SetActive(true);
-            isOpen = false; shut.SetActive(true); open.SetActive(false); glow.color = new Color(1f, .25f, .45f);
-        }
+        public void Place(Vector3 p, Vector3 along) { at = p; transform.SetPositionAndRotation(p, Quaternion.LookRotation(along)); gameObject.SetActive(true); isOpen = false; shut.SetActive(true); open.SetActive(false); glow.color = new Color(1f, .35f, .3f); }
         public void Hide() => gameObject.SetActive(false);
-        public void Open() { if (isOpen) return; isOpen = true; Sfx.Play("chime", 1, 1.3f); shut.SetActive(false); open.SetActive(true); glow.color = new Color(.3f, 1f, .7f); }
-        public bool Reached(Vector3 p) { var d = p - at; d.y = 0; return isOpen && d.magnitude < 7; }
-        public Vector3 Pos => at;
-        public bool IsOpen => isOpen;
+        public void Open() { if (isOpen) return; isOpen = true; Sfx.Play("chime", 1, 1.3f); shut.SetActive(false); open.SetActive(true); glow.color = new Color(.48f, 1f, .69f); }
+        public bool Reached(Vector3 p) { var d = p - at; d.y = 0; return isOpen && d.magnitude < 11; }
+        public Vector3 Pos => at; public bool IsOpen => isOpen;
     }
 }

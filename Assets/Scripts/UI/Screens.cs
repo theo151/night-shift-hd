@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -7,25 +8,15 @@ using UnityEngine.UI;
 namespace NightShift
 {
     /// <summary>
-    /// Every screen outside the drive: title, Moss's garage (crew, upgrades, livery, records), story scenes with painted
-    /// portraits, the district brief, the mod pick, the Salesman, the pit and route choice, results and pause.
-    /// One canvas owns them all, plus the HUD.
+    /// Every screen outside the drive, laid out as in the web build: the title over the city, the chapter scenes (big
+    /// painted portrait, a dialogue log with small portraits, typewriter text), the district card, Moss's mobile pit
+    /// with the Owl's table, the night's route, the receipt, Moss's garage (paint, tuning, crew), settings, pause,
+    /// loading, and the letterboxed street encounters with their dice.
     /// </summary>
     public class Screens : MonoBehaviour
     {
         public static Screens I;
-        public Canvas canvas; RectTransform root, layer; CanvasGroup fade; float fadeT;
-        readonly Dictionary<string, bool> sides = new(); Action sceneDone; (string who, string line)[] sceneLines; int sceneI; float typed; Text sceneName, sceneText, sceneHint; RawImage scenePortL, scenePortR; RectTransform sceneBox;
-        static readonly string[] Thoughts =
-        {
-            "You haven't slept since the Bloom arrived. Eleven years. You stopped missing it.",
-            "If you watch long enough, you can see the vines grow. Not much, but enough.",
-            "Every fare is somebody's whole night. Try not to ruin it.",
-            "The meter ticks like a second heart. Yours is slower.",
-            "Somewhere up in the Spire, someone is deciding what morning means.",
-            "Rain on the canopy. The only applause this city gives.",
-        };
-        public static string Thought(int i) => Thoughts[((i % Thoughts.Length) + Thoughts.Length) % Thoughts.Length];
+        public Canvas canvas; RectTransform root, layer, encLayer; CanvasGroup fade; float fadeT;
 
         public static Screens Create()
         {
@@ -36,327 +27,529 @@ namespace NightShift
         {
             var cgo = new GameObject("Canvas"); cgo.transform.SetParent(transform, false);
             canvas = cgo.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 10;
-            var sc = cgo.AddComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = .5f;
+            var sc = cgo.AddComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 1;
             cgo.AddComponent<GraphicRaycaster>();
             if (FindFirstObjectByType<EventSystem>() == null) { var es = new GameObject("EventSystem"); es.AddComponent<EventSystem>(); es.AddComponent<StandaloneInputModule>(); DontDestroyOnLoad(es); }
             root = (RectTransform)cgo.transform;
             Hud.Create(root);
+            encLayer = UI.Fill(root, "Encounter");
             layer = UI.Fill(root, "Screens");
             var f = UI.Fill(root, "Fade"); var fi = f.gameObject.AddComponent<Image>(); fi.color = Color.black; fi.raycastTarget = false; fade = f.gameObject.AddComponent<CanvasGroup>(); fade.alpha = 0; fade.blocksRaycasts = false;
         }
-        void Clear() { foreach (Transform c in layer) Destroy(c.gameObject); sceneDone = null; }
-        RectTransform Screen(bool dim = true)
+        public void ClearAll() { Clear(); }
+        void Clear() { foreach (Transform c in layer) Destroy(c.gameObject); }
+        public void Flash(float secs = .6f) { fadeT = secs; fade.alpha = 1; }
+        void Update() { if (fadeT > 0) { fadeT -= Time.unscaledDeltaTime; fade.alpha = Mathf.Clamp01(fadeT / .6f); } }
+
+        // ------------------------------------------------------------------ helpers
+        RectTransform Screen(string scrim = "radial")
         {
             Clear(); var s = UI.Fill(layer, "Screen");
-            if (dim) { var d = s.gameObject.AddComponent<Image>(); d.color = new Color(.02f, .01f, .04f, .55f); d.raycastTarget = false; }
-            return s;
+            var img = s.gameObject.AddComponent<RawImage>(); img.texture = Scrim(scrim); img.raycastTarget = true; return s;
         }
-        // verification helpers (capture mode)
-        public void PressFirst() { var m = layer.GetComponentInChildren<Menu>(); if (m != null && m.items.Count > 0) m.items[0].act?.Invoke(); }
-        public void SkipScene() { if (sceneLines == null) return; sceneLines = null; var d = sceneDone; sceneDone = null; d?.Invoke(); }
-        public void Flash(float secs = .6f) { fadeT = secs; fade.alpha = 1; }
-        void Update()
+        static readonly Dictionary<string, Texture2D> scrims = new();
+        /// <summary>The CSS scrims: .scrim (radial, darker at the edges), .scrim-l (dark on the left, clear on the right).</summary>
+        static Texture2D Scrim(string kind)
         {
-            if (fadeT > 0) { fadeT -= Time.unscaledDeltaTime; fade.alpha = Mathf.Clamp01(fadeT / .6f); }
-            if (sceneLines != null) SceneTick();
+            if (scrims.TryGetValue(kind, out var t)) return t;
+            int W = 256, H = 144; t = new Texture2D(W, H, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp }; var px = new Color[W * H];
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
+                {
+                    float u = x / (W - 1f), v = y / (H - 1f), a;
+                    if (kind == "left") a = u < .55f ? Mathf.Lerp(.92f, .5f, u / .55f) : Mathf.Lerp(.5f, .1f, (u - .55f) / .45f);
+                    else if (kind == "none") a = 0;
+                    else if (kind == "scene") a = Mathf.Lerp(.15f, .5f, Mathf.Clamp01(Vector2.Distance(new Vector2(u * 1.6f, v), new Vector2(.48f, .4f)) / 1.1f));
+                    else a = Mathf.Lerp(.2f, .78f, Mathf.Clamp01(Vector2.Distance(new Vector2(u * 1.6f, v), new Vector2(.48f, .4f)) / 1.0f));
+                    px[y * W + x] = new Color(4 / 255f, 3 / 255f, 6 / 255f, a);
+                }
+            t.SetPixels(px); t.Apply(); scrims[kind] = t; return t;
         }
-
-        // ------------------------------------------------------------------ menu helpers
-        Menu NewMenu(Transform parent, bool horiz = false) { var m = parent.gameObject.AddComponent<Menu>(); m.horizontal = horiz; return m; }
-        Menu.Item Button(Menu m, Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, string label, Action act, string sub = null, Color? col = null)
+        Menu NewMenu(Transform t, bool horiz = false) { var m = t.gameObject.AddComponent<Menu>(); m.horizontal = horiz; return m; }
+        void Head(Transform s, string jp, string en, string sub, Vector2 pos)
         {
-            var bg = UI.Img(parent, UI.Ink, anchor, pos, size); var rt = bg.rectTransform;
-            var frame = UI.Img(rt, new Color(1, 1, 1, .12f), new Vector2(0, .5f), Vector2.zero, new Vector2(4, size.y), new Vector2(0, .5f));
-            var t = UI.Txt(rt, label, UI.Label, 26, UI.White, sub == null ? TextAnchor.MiddleLeft : TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(26, sub == null ? 0 : 14), new Vector2(size.x - 40, size.y), new Vector2(0, .5f));
-            Text st = null; if (sub != null) st = UI.Txt(rt, sub, UI.Text_, 20, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(26, -16), new Vector2(size.x - 40, size.y), new Vector2(0, .5f));
-            var it = m.Add(rt, bg, t, act, st); it.frame = frame; if (col != null) m.hi = col.Value; return it;
+            var jt = UI.Txt(s, jp, UI.Jp, 30, UI.Mag, TextAnchor.UpperLeft, new Vector2(0, 1), pos, new Vector2(200, 40));
+            float w = jt.preferredWidth + 14;
+            UI.Txt(s, en.ToUpperInvariant(), UI.PxB, 32, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), pos + new Vector2(w, 2), new Vector2(1100, 40), null, .14f);
+            if (sub != null) UI.Txt(s, sub, UI.Body, 20, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, 1), pos + new Vector2(0, -44), new Vector2(1100, 30));
         }
-        Text Header(Transform s, string jp, string en, string sub)
+        static void Stat(Transform p, string label, string value, Color col, Vector2 anchor, Vector2 pos, int size = 26)
         {
-            UI.Txt(s, jp, UI.Jp, 26, UI.Pink, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(70, -54), new Vector2(900, 34));
-            var t = UI.Txt(s, en, UI.Label, 64, UI.White, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(66, -86), new Vector2(1400, 80));
-            if (sub != null) UI.Txt(s, sub, UI.Text_, 24, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(70, -164), new Vector2(1100, 40));
-            return t;
-        }
-        void Counters(Transform s)
-        {
-            var p = UI.Panel(s, new Vector2(1, 1), new Vector2(-50, -50), new Vector2(330, 92), UI.Amber);
-            UI.Txt(p, "SCRAP", UI.Label, 16, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, -14), new Vector2(140, 20));
-            UI.Txt(p, $"¢{Save.D.scrap}", UI.Big, 40, UI.Gold, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, -34), new Vector2(160, 48));
-            UI.Txt(p, "REP", UI.Label, 16, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(200, -14), new Vector2(120, 20));
-            UI.Txt(p, $"{Save.D.rep}", UI.Big, 40, UI.Cyan, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(200, -34), new Vector2(120, 48));
-        }
-        void Talker(Transform s, string id, string line, Vector2 anchor, Vector2 pos)
-        {
-            var p = UI.Panel(s, anchor, pos, new Vector2(760, 150), new Color(1, 1, 1, .1f));
-            var acc = UI.Hex(Crew.ColorOf(id)); UI.Img(p, acc, new Vector2(0, 0), Vector2.zero, new Vector2(5, 150), new Vector2(0, 0));
-            var fp = UI.Panel(p, new Vector2(0, .5f), new Vector2(18, 0), new Vector2(122, 122), new Color(1, 1, 1, .2f), new Vector2(0, .5f), UI.InkSolid);
-            UI.Raw(fp, Crew.PortraitOf(id), new Vector2(.5f, .5f), Vector2.zero, new Vector2(114, 114));
-            UI.Txt(p, Crew.NameOf(id), UI.Label, 18, acc, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(160, -16), new Vector2(580, 24), new Vector2(0, 1));
-            UI.Txt(p, line, UI.Text_, 24, UI.White, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(160, -46), new Vector2(580, 100), new Vector2(0, 1));
+            UI.Lbl(p, label, anchor, pos, new Vector2(200, 14), null, TextAnchor.UpperLeft, 10, null, .14f);
+            UI.Txt(p, value, UI.Jp, size, col, TextAnchor.UpperLeft, anchor, pos + new Vector2(0, -16), new Vector2(300, size + 8));
         }
 
         // ------------------------------------------------------------------ title
         public void Title()
         {
-            Hud.I.Show(false); var s = Screen(false);
-            var shade = s.gameObject.AddComponent<Image>(); shade.color = new Color(.02f, .01f, .04f, .25f); shade.raycastTarget = false;
-            UI.Txt(s, "夜 勤", UI.Jp, 60, UI.Pink, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(150, 250), new Vector2(600, 80), new Vector2(0, .5f));
-            var t = UI.Txt(s, "NIGHT SHIFT", UI.Label, 150, UI.Gold, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(140, 140), new Vector2(1600, 170), new Vector2(0, .5f));
-            var o = t.gameObject.AddComponent<Outline>(); o.effectColor = new Color(1, .3f, .5f, .5f); o.effectDistance = new Vector2(4, -4);
-            UI.Txt(s, "The last licensed lift-cab in the lower city. Five districts, one night, and a Spire that wants it quiet by dawn.", UI.Text_, 28, UI.White, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(150, 50), new Vector2(1000, 80), new Vector2(0, .5f));
-            var m = NewMenu(s);
-            Button(m, s, new Vector2(0, .5f), new Vector2(150, -90), new Vector2(460, 64), "START", () => { Flash(); Garage(); });
-            Button(m, s, new Vector2(0, .5f), new Vector2(150, -166), new Vector2(460, 64), "SETTINGS", () => Settings(Title));
-            Button(m, s, new Vector2(0, .5f), new Vector2(150, -242), new Vector2(460, 64), "QUIT", Application.Quit);
-            UI.Txt(s, "ARROWS / MOUSE TO CHOOSE   ·   ENTER TO CONFIRM", UI.Label, 16, UI.Dim, TextAnchor.LowerLeft, new Vector2(0, 0), new Vector2(150, 50), new Vector2(900, 24), new Vector2(0, 0));
-            Game.I.state = Game.State.Title; Game.I.Orbit(true);
-        }
-
-        void Settings(Action back)
-        {
-            var s = Screen(); Header(s, "設定", "SETTINGS", null);
-            var m = NewMenu(s); m.back = back;
-            string Q() => new[] { "LOW", "HIGH", "ULTRA" }[Mathf.Clamp(Save.D.quality, 0, 2)];
-            Menu.Item qi = null, vi = null, mi = null;
-            qi = Button(m, s, new Vector2(0, 1), new Vector2(70, -240), new Vector2(620, 64), "QUALITY  " + Q(), () => { Save.D.quality = (Save.D.quality + 1) % 3; Look.I.SetQuality(Save.D.quality); qi.label.text = "QUALITY  " + Q(); Save.Write(); });
-            vi = Button(m, s, new Vector2(0, 1), new Vector2(70, -316), new Vector2(620, 64), $"VOLUME  {Mathf.RoundToInt(Save.D.volume * 100)}%", () => { Save.D.volume = Save.D.volume >= 1 ? 0 : Mathf.Round((Save.D.volume + .2f) * 10) / 10; vi.label.text = $"VOLUME  {Mathf.RoundToInt(Save.D.volume * 100)}%"; Save.Write(); });
-            mi = Button(m, s, new Vector2(0, 1), new Vector2(70, -392), new Vector2(620, 64), "MUSIC  " + (Save.D.music ? "ON" : "OFF"), () => { Save.D.music = !Save.D.music; mi.label.text = "MUSIC  " + (Save.D.music ? "ON" : "OFF"); Save.Write(); });
-            Button(m, s, new Vector2(0, 1), new Vector2(70, -488), new Vector2(620, 64), "BACK", back);
-        }
-
-        // ------------------------------------------------------------------ garage
-        public void Garage(int tab = 0)
-        {
-            Hud.I.Show(false); var s = Screen(false);
-            var shade = UI.Img(s, new Color(.02f, .01f, .04f, .5f), new Vector2(0, .5f), Vector2.zero, new Vector2(820, 2000), new Vector2(0, .5f));
-            Header(s, "モス&娘  整備工場", "MOSS & DAUGHTERS", "Cabs rebuilt from cabs. The daughters are mostly a branding decision.");
-            Counters(s);
-            var m = NewMenu(s);
-            string[] tabs = { "START THE NIGHT", "CREW", "UPGRADES", "LIVERY", "RECORDS", "TITLE" };
-            string[] subs = { "Five districts. Then the Spire.", $"On shift: {Crew.OnShift.name}", "Spend scrap on the cab", "Pick your paint", "The story so far", "Back to the title" };
-            for (int i = 0; i < tabs.Length; i++)
+            Hud.I.Show(false); var s = Screen("left"); var S = Save.D;
+            float x = 134;
+            var k = UI.Txt(s, "夜 勤", UI.Jp, 58, UI.Mag, TextAnchor.LowerLeft, new Vector2(0, .5f), new Vector2(x, 292), new Vector2(400, 70), new Vector2(0, 0));
+            k.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(3, -3);
+            UI.Txt(s, "NIGHT", UI.Disp, 150, UI.Paper, TextAnchor.LowerLeft, new Vector2(0, .5f), new Vector2(x - 6, 150), new Vector2(900, 160), new Vector2(0, 0), 0, .78f);
+            UI.Txt(s, "SHIFT", UI.Disp, 150, UI.Amber, TextAnchor.LowerLeft, new Vector2(0, .5f), new Vector2(x + 66, 44), new Vector2(900, 160), new Vector2(0, 0), 0, .78f);
+            var line = UI.Img(s, UI.Mag, new Vector2(0, .5f), new Vector2(x - 18, 160), new Vector2(380, 7), new Vector2(0, .5f));
+            var glow = line.gameObject.AddComponent<Shadow>(); glow.effectColor = new Color(1, .16f, .43f, .45f); glow.effectDistance = new Vector2(0, -4);
+            UI.Txt(s, "Tonight the Bloom flowers and the city is sold as a forest. Get everyone home before dawn.", UI.Body, 27, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x, 20), new Vector2(720, 80), new Vector2(0, 1));
+            var m = NewMenu(s); float y = -88;
+            bool cont = S.chapter > 0 && S.chapterPlan.Count > S.chapter && !string.IsNullOrEmpty(S.chapterPlan[S.chapter]);
+            if (cont)
             {
-                int k = i;
-                Button(m, s, new Vector2(0, 1), new Vector2(70, -230 - i * 92), new Vector2(560, 80), tabs[i], () =>
+                m.Add(UI.Button(s, $"Continue · Chapter {S.chapter + 1}", new Vector2(0, .5f), new Vector2(x, y), new Vector2(390, 68), () => { Flash(); Game.I.NewNight(S.chapter); }, true, new Vector2(0, 1), 18, D.ThemeName(S.chapterPlan[S.chapter]))); y -= 78;
+                m.Add(UI.Button(s, "New night · Chapter 1", new Vector2(0, .5f), new Vector2(x, y), new Vector2(350, 54), () => { Flash(); Game.I.NewNight(0); }, false, new Vector2(0, 1), 16)); y -= 64;
+            }
+            else { m.Add(UI.Button(s, S.nights > 0 ? "Start the night" : "Start your shift", new Vector2(0, .5f), new Vector2(x, y), new Vector2(390, 56), () => { Flash(); Game.I.NewNight(0); }, true, new Vector2(0, 1), 18)); y -= 66; }
+            m.Add(UI.Button(s, "Moss's garage", new Vector2(0, .5f), new Vector2(x, y), new Vector2(350, 54), () => Garage(), false, new Vector2(0, 1), 16)); y -= 64;
+            m.Add(UI.Button(s, "Settings", new Vector2(0, .5f), new Vector2(x, y), new Vector2(350, 54), () => Settings(Title), false, new Vector2(0, 1), 16)); y -= 64;
+            m.Add(UI.Button(s, "Quit", new Vector2(0, .5f), new Vector2(x, y), new Vector2(350, 54), Application.Quit, false, new Vector2(0, 1), 16));
+            float fx = x;
+            foreach (var (l, v, c) in new[] { ("NIGHTS", S.nights.ToString(), UI.Paper), ("DAWNS", S.dawns.ToString(), UI.Paper), ("BEST", "¢" + S.bestCash, UI.Paper), ("SCRAP", S.scrap.ToString(), UI.Amber) })
+            { Stat(s, l, v, c, new Vector2(0, 0), new Vector2(fx, 80), 28); fx += 120; }
+            UI.Lbl(s, "Night Shift HD 1.0", new Vector2(1, 0), new Vector2(-22, 22), new Vector2(300, 14), new Color(1, 1, 1, .25f), TextAnchor.LowerRight, 10, new Vector2(1, 0));
+            Game.I.state = Game.State.Title; Game.I.Orbit("title");
+        }
+
+        // ------------------------------------------------------------------ settings, pause, loading
+        public void Settings(Action back)
+        {
+            var s = Screen(); Head(s, "設定", "Settings", null, new Vector2(134, -120)); var S = Save.D;
+            var m = NewMenu(s); m.numbers = false; float y = -220;
+            void Seg(string label, string[] opts, int cur, Action<int> set)
+            {
+                UI.Lbl(s, label, new Vector2(0, 1), new Vector2(134, y - 15), new Vector2(300, 18), null, TextAnchor.UpperLeft, 13);
+                float x = 440;
+                for (int i = 0; i < opts.Length; i++)
                 {
-                    if (k == 0) { Flash(); Game.I.NewNight(); }
-                    else if (k == 1) Crews(); else if (k == 2) Upgrades(); else if (k == 3) Livery(); else if (k == 4) Records(); else { Flash(); Title(); }
-                }, subs[i]);
+                    int k = i; var b = UI.Button(s, opts[i], new Vector2(0, 1), new Vector2(x, y), new Vector2(170, 46), () => { set(k); Save.Write(); Settings(back); }, false, null, 14);
+                    if (i == cur) { b.accent = UI.Paper; b.img.sprite = UI.Frame(UI.Paper, new Color(.94f, .9f, .85f, .95f)); b.label.color = UI.Ink; b.enabled = false; }
+                    m.Add(b); x += 180;
+                }
+                y -= 66;
             }
-            m.sel = tab; m.back = Title;
-            var c = Crew.OnShift; var r = new Rng(Save.D.runs * 13 + Time.frameCount);
-            Talker(s, c.id, r.Pick(c.hello), new Vector2(1, 0), new Vector2(-50, 50));
-            Game.I.state = Game.State.Menu; Game.I.Orbit(true);
+            Seg("Graphics", new[] { "Low", "High", "Ultra" }, S.quality, k => { S.quality = k; Look.I.SetQuality(k); });
+            Seg("Inner voices", new[] { "On", "Off" }, S.voices ? 0 : 1, k => S.voices = k == 0);
+            Seg("Music", new[] { "On", "Off" }, S.music ? 0 : 1, k => S.music = k == 0);
+            Seg("Volume", new[] { "20%", "40%", "60%", "80%", "100%" }, Mathf.Clamp(Mathf.RoundToInt(S.volume * 5) - 1, 0, 4), k => S.volume = (k + 1) / 5f);
+            m.Add(UI.Button(s, "Done", new Vector2(0, 1), new Vector2(134, y - 20), new Vector2(200, 50), back, true, null, 16));
+            m.back = back;
         }
-
-        void Crews()
-        {
-            var s = Screen(); Header(s, "仲間", "CREW", "Whoever's on shift rides along on the radio, with a perk."); Counters(s);
-            var m = NewMenu(s); m.back = () => Garage(1);
-            for (int i = 0; i < Crew.All.Length; i++)
-            {
-                var c = Crew.All[i]; bool open = Save.D.CrewUnlocked(c.id);
-                var it = Button(m, s, new Vector2(0, 1), new Vector2(70, -230 - i * 132), new Vector2(1180, 120), (open ? c.name : "LOCKED") + (Save.D.crew == c.id ? "   <color=#5affb0>ON SHIFT</color>" : ""),
-                    () => { Save.D.crew = c.id; Save.Write(); Crews(); }, open ? $"{c.role}  ·  {c.perk}" : $"{c.role}  ·  needs {c.rep} rep");
-                it.locked = !open; it.label.rectTransform.anchoredPosition += new Vector2(130, 0); it.sub.rectTransform.anchoredPosition += new Vector2(130, 0);
-                var fp = UI.Panel(it.rt, new Vector2(0, .5f), new Vector2(18, 0), new Vector2(100, 100), new Color(1, 1, 1, .15f), new Vector2(0, .5f), UI.InkSolid);
-                var pr = UI.Raw(fp, c.Portrait, new Vector2(.5f, .5f), Vector2.zero, new Vector2(92, 92)); pr.color = open ? Color.white : new Color(.15f, .15f, .2f);
-            }
-        }
-
-        void Upgrades()
-        {
-            var s = Screen(); Header(s, "整備", "UPGRADES", "Permanent. Paid in scrap from the nights you survive (or don't)."); Counters(s);
-            var m = NewMenu(s); m.back = () => Garage(2);
-            for (int i = 0; i < Upgrade.All.Length; i++)
-            {
-                var u = Upgrade.All[i]; int lv = Save.D.Up(u.id); bool max = lv >= u.cost.Length; int cost = max ? 0 : u.cost[lv];
-                string pips = ""; for (int k = 0; k < u.cost.Length; k++) pips += k < lv ? "■ " : "□ ";
-                var it = Button(m, s, new Vector2(0, 1), new Vector2(70, -230 - i * 96), new Vector2(1180, 86), $"{u.name}   <color=#ffd36a>{pips}</color>",
-                    () => { if (max || Save.D.scrap < cost) { Sfx.Play("hit", .5f, 1.4f); return; } Save.D.scrap -= cost; Save.D.SetUp(u.id, lv + 1); Save.Write(); Sfx.Play("coin"); var sel = m.sel; Upgrades(); }, u.desc + (max ? "   ·   MAXED" : $"   ·   ¢{cost}"));
-                if (!max && Save.D.scrap < cost) it.sub.color = new Color(1, .4f, .4f, .8f);
-            }
-        }
-
-        static readonly (string name, string mat)[] Liveries = { ("T-42  YELLOW", "T3_Body"), ("CANAL TEAL", "T3_Body_v1"), ("OXBLOOD", "T3_Body_v2") };
-        void Livery()
-        {
-            var s = Screen(false); UI.Img(s, new Color(.02f, .01f, .04f, .5f), new Vector2(0, .5f), Vector2.zero, new Vector2(820, 2000), new Vector2(0, .5f));
-            Header(s, "塗装", "LIVERY", "Moss has three tins. One of them is mostly rust."); Counters(s);
-            var m = NewMenu(s); m.back = () => Garage(3);
-            for (int i = 0; i < Liveries.Length; i++)
-            {
-                int k = i;
-                Button(m, s, new Vector2(0, 1), new Vector2(70, -230 - i * 92), new Vector2(560, 80), Liveries[i].name + (Save.D.livery == i ? "   <color=#5affb0>FITTED</color>" : ""), () => { Save.D.livery = k; Save.Write(); Game.I.ApplyLivery(); Livery(); });
-            }
-            m.onMove = i => { Game.I.ApplyLivery(i); };
-        }
-        public static string LiveryMat(int i) => Liveries[Mathf.Clamp(i, 0, Liveries.Length - 1)].mat;
-
-        void Records()
-        {
-            var s = Screen(); Header(s, "記録", "RECORDS", null); Counters(s);
-            var d = Save.D;
-            UI.Txt(s, $"NIGHTS DRIVEN   <color=#ffd36a>{d.runs}</color>\nDAWNS SEEN   <color=#5affb0>{d.wins}</color>\nFURTHEST DISTRICT   <color=#3ad6ff>{d.bestDistrict}</color>\nBEST NIGHT   <color=#ff5a5a>¢{d.bestCred}</color>\nDRONES DOWNED   <color=#ff4fa0>{d.totalTakedowns}</color>",
-                UI.Label, 30, UI.White, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(70, -240), new Vector2(1000, 400));
-            var m = NewMenu(s); m.back = () => Garage(4);
-            Button(m, s, new Vector2(0, 0), new Vector2(70, 80), new Vector2(400, 64), "BACK", () => Garage(4));
-        }
-
-        // ------------------------------------------------------------------ loading + story
-        public void Loading(string name, string jp, string tag)
-        {
-            Hud.I.Show(false); var s = Screen(false); var b = s.gameObject.AddComponent<Image>(); b.color = UI.InkSolid;
-            UI.Txt(s, jp, UI.Jp, 40, UI.Pink, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(0, 90), new Vector2(1200, 60));
-            UI.Txt(s, name, UI.Label, 90, UI.Gold, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(0, 0), new Vector2(1800, 110));
-            UI.Txt(s, tag, UI.Text_, 28, UI.Dim, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(0, -80), new Vector2(1400, 40));
-            UI.Txt(s, "LOADING THE DISTRICT...", UI.Label, 18, UI.Dim, TextAnchor.LowerCenter, new Vector2(.5f, 0), new Vector2(0, 60), new Vector2(800, 30));
-        }
-        public void Loaded() { Flash(.5f); }
-
-        public void Scene((string who, string line)[] lines, Action done)
-        {
-            Hud.I.Show(false); var s = Screen();
-            sceneBox = UI.Panel(s, new Vector2(.5f, 0), new Vector2(0, 60), new Vector2(1500, 280), UI.Amber);
-            scenePortL = UI.Raw(s, null, new Vector2(.5f, 0), new Vector2(-560, 360), new Vector2(300, 300), new Vector2(.5f, 0));
-            scenePortR = UI.Raw(s, null, new Vector2(.5f, 0), new Vector2(560, 360), new Vector2(300, 300), new Vector2(.5f, 0));
-            sceneName = UI.Txt(sceneBox, "", UI.Label, 30, UI.Gold, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -26), new Vector2(1400, 40), new Vector2(0, 1));
-            sceneText = UI.Txt(sceneBox, "", UI.Text_, 36, UI.White, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(40, -80), new Vector2(1420, 180), new Vector2(0, 1));
-            sceneHint = UI.Txt(sceneBox, "ENTER  NEXT     ESC  SKIP", UI.Label, 16, UI.Dim, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(-30, 20), new Vector2(600, 24), new Vector2(1, 0));
-            var click = s.gameObject.AddComponent<Button>(); click.transition = Selectable.Transition.None; var img = s.GetComponent<Image>(); img.raycastTarget = true; click.onClick.AddListener(SceneAdvance);
-            sides.Clear(); sceneLines = lines; sceneI = 0; typed = 0; sceneDone = done; ShowLine();
-            Game.I.state = Game.State.Menu;
-        }
-        void ShowLine()
-        {
-            var (who, line) = sceneLines[sceneI]; var col = UI.Hex(Crew.ColorOf(who));
-            sceneName.text = Crew.NameOf(who); sceneName.color = col; typed = 0;
-            if (!sides.ContainsKey(who)) sides[who] = sides.Count % 2 == 0;
-            bool left = sides[who];
-            var tex = Crew.PortraitOf(who);
-            if (left) { scenePortL.texture = tex; scenePortL.color = Color.white; if (scenePortR.texture != null) scenePortR.color = new Color(.35f, .3f, .45f); }
-            else { scenePortR.texture = tex; scenePortR.color = Color.white; if (scenePortL.texture != null) scenePortL.color = new Color(.35f, .3f, .45f); }
-            Sfx.Play("tick", .6f, .8f);
-        }
-        void SceneTick()
-        {
-            var line = sceneLines[sceneI].line; typed += Time.unscaledDeltaTime * 55; int n = Mathf.Min(line.Length, (int)typed);
-            sceneText.text = line.Substring(0, n) + (n < line.Length ? "<color=#00000000>" + line.Substring(n) + "</color>" : "");
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.KeypadEnter)) SceneAdvance();
-            else if (Input.GetKeyDown(KeyCode.Escape)) { sceneI = sceneLines.Length - 1; typed = 9999; SceneAdvance(); }
-        }
-        void SceneAdvance()
-        {
-            if (sceneLines == null) return;
-            if (typed < sceneLines[sceneI].line.Length) { typed = 9999; return; }
-            sceneI++;
-            if (sceneI >= sceneLines.Length) { sceneLines = null; var d = sceneDone; sceneDone = null; d?.Invoke(); return; }
-            ShowLine();
-        }
-
-        public void Brief(Run r)
-        {
-            var s = Screen(); var t = r.theme;
-            var p = UI.Panel(s, new Vector2(.5f, .5f), Vector2.zero, new Vector2(1100, 600), UI.Amber);
-            UI.Txt(p, r.boss ? "THE FINALE" : $"DISTRICT {r.district + 1} / {Run.Districts}", UI.Label, 22, UI.Pink, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -36), new Vector2(1000, 30));
-            UI.Txt(p, t.jp, UI.Jp, 34, UI.Pink, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -76), new Vector2(1000, 44));
-            UI.Txt(p, t.name, UI.Label, 76, UI.Gold, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -122), new Vector2(1060, 90));
-            UI.Txt(p, t.tag, UI.Text_, 28, UI.White, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -222), new Vector2(1000, 40));
-            string goal = r.boss ? "Ram the 4 shield pylons, then hit the Warden's core 3 times before dawn." : $"Earn <color=#ff5a5a>¢{r.quota}</color> before curfew in <color=#3ad6ff>{Mathf.RoundToInt(r.clockMax / 60)}:{Mathf.RoundToInt(r.clockMax % 60):00}</color>, then reach the gate.";
-            UI.Txt(p, goal, UI.Text_, 30, UI.White, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -300), new Vector2(980, 90));
-            string mods = Mods.owned.Count == 0 ? "No mods yet." : string.Join("   ", Mods.owned.ConvertAll(id => { var md = Mods.Get(id); return $"<color=#{Mods.TagColor[md.tag]}>{md.name}</color>"; }));
-            UI.Txt(p, "MODS   " + mods, UI.Label, 18, UI.Dim, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -410), new Vector2(1000, 80));
-            UI.Txt(p, $"HULL  <color=#ffd36a>{new string('■', r.hull)}{new string('□', Mathf.Max(0, r.hullMax - r.hull))}</color>     CREDIT  <color=#ff5a5a>¢{r.cred}</color>", UI.Label, 22, UI.White, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -470), new Vector2(1000, 30));
-            var m = NewMenu(s);
-            Button(m, p, new Vector2(.5f, 0), new Vector2(0, 40), new Vector2(420, 64), "      DRIVE  ▸", () => { Clear(); Hud.I.Show(true); Hud.I.BuildMap(City.I); r.Go(); }, null, UI.Green);
-        }
-
-        // ------------------------------------------------------------------ between districts
-        public void ModPick(Run r, List<Mod> offer, bool late)
-        {
-            Hud.I.Show(false); var s = Screen();
-            Header(s, "改造", late ? "LATE AT THE GATE" : "PICK A MOD", late ? "Curfew caught you. Fewer offers tonight." : "Three of a tag unlocks its set bonus.");
-            var m = NewMenu(s, true);
-            float w = 470, gap = 30, x0 = -(offer.Count - 1) * (w + gap) / 2;
-            string[] rar = { "STREET", "CHROME", "BLACK MARKET" }; string[] rcol = { "c8c8d0", "3ad6ff", "c84cff" };
-            for (int i = 0; i < offer.Count; i++)
-            {
-                var md = offer[i]; var tc = UI.Hex(Mods.TagColor[md.tag]);
-                var it = Button(m, s, new Vector2(.5f, .5f), new Vector2(x0 + i * (w + gap), -20), new Vector2(w, 460), "", () => { Mods.Add(md.id); r.ApplyStats(); Flash(.3f); r.AfterPick(); }, null, tc);
-                UI.Img(it.rt, tc, new Vector2(.5f, 1), Vector2.zero, new Vector2(w, 10), new Vector2(.5f, 1));
-                UI.Txt(it.rt, $"<color=#{rcol[md.rarity]}>{rar[md.rarity]}</color>   ·   <color=#{Mods.TagColor[md.tag]}>{md.tag}</color>   {Mods.Count(md.tag)}/3", UI.Label, 18, UI.White, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -40), new Vector2(w - 40, 26));
-                UI.Txt(it.rt, md.name, UI.Label, 40, UI.White, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -110), new Vector2(w - 40, 110));
-                UI.Txt(it.rt, md.desc, UI.Text_, 28, UI.Dim, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -240), new Vector2(w - 60, 160));
-                UI.Txt(it.rt, $"{i + 1}", UI.Label, 22, UI.Dim, TextAnchor.LowerCenter, new Vector2(.5f, 0), new Vector2(0, 20), new Vector2(60, 30));
-            }
-            if (r.rerolls > 0) UI.Txt(s, $"R  REROLL ({r.rerolls})", UI.Label, 20, UI.Gold, TextAnchor.LowerCenter, new Vector2(.5f, 0), new Vector2(0, 70), new Vector2(600, 30));
-            var rr = s.gameObject.AddComponent<KeyAction>(); rr.key = KeyCode.R; rr.act = () => { if (r.rerolls <= 0) return; r.rerolls--; ModPick(r, Mods.Offer(r.r, offer.Count, r.district), late); };
-        }
-
-        public void Salesman(Run r, Action next)
-        {
-            var s = Screen(); Header(s, "取引", "THE SALESMAN", "Power now. A price later.");
-            var rng = new Rng(r.seed + r.district * 7);
-            Talker(s, "salesman", rng.Pick(Deal.Pitch), new Vector2(.5f, 1), new Vector2(0, -230));
-            var pool = new List<Deal>(Deal.All); pool.RemoveAll(d => r.Has(d.id));
-            var m = NewMenu(s, true);
-            for (int i = 0; i < 2 && pool.Count > 0; i++)
-            {
-                var d = rng.Pick(pool); pool.Remove(d);
-                var it = Button(m, s, new Vector2(.5f, .5f), new Vector2(-260 + i * 520, -110), new Vector2(480, 300), "", () => { r.TakeDeal(d.id); Sfx.Play("boom", .5f, 1.4f); next(); }, null, UI.Hex("c84cff"));
-                UI.Txt(it.rt, d.name, UI.Label, 34, UI.White, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -30), new Vector2(440, 50));
-                UI.Txt(it.rt, "<color=#5affb0>+</color> " + d.boon, UI.Text_, 26, UI.Green, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -110), new Vector2(420, 70));
-                UI.Txt(it.rt, "<color=#ff5a5a>−</color> " + d.cost, UI.Text_, 26, UI.Hex("ff7a7a"), TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -190), new Vector2(420, 70));
-            }
-            Button(m, s, new Vector2(.5f, 0), new Vector2(0, 90), new Vector2(420, 64), "WALK AWAY", next);
-            m.back = next;
-        }
-
-        public void Pit(Run r, List<City.Theme> opts)
-        {
-            var s = Screen(); Header(s, "ピット", "MOSS'S PIT", $"Hull patched: {new string('■', r.hull)}{new string('□', Mathf.Max(0, r.hullMax - r.hull))}   ·   Credit ¢{r.cred}");
-            var moss = Crew.Get("moss"); Talker(s, "moss", new Rng(r.seed + r.district).Pick(moss.pit), new Vector2(.5f, 1), new Vector2(0, -230));
-            UI.Txt(s, opts.Count > 1 ? "WHERE TO NEXT?" : "THE SPIRE IS WAITING", UI.Label, 26, UI.Gold, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(0, 30), new Vector2(1200, 40));
-            var m = NewMenu(s, true);
-            for (int i = 0; i < opts.Count; i++)
-            {
-                var t = opts[i]; float x = opts.Count == 1 ? 0 : -300 + i * 600;
-                var it = Button(m, s, new Vector2(.5f, .5f), new Vector2(x, -160), new Vector2(560, 260), "", () => { Flash(); r.StartDistrict(t); }, null, t.key == "spire" ? UI.Pink : UI.Cyan);
-                UI.Txt(it.rt, t.jp, UI.Jp, 30, UI.Pink, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -26), new Vector2(520, 40));
-                UI.Txt(it.rt, t.name, UI.Label, 44, UI.White, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -70), new Vector2(540, 60));
-                UI.Txt(it.rt, t.tag, UI.Text_, 26, UI.Dim, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -140), new Vector2(500, 90));
-            }
-        }
-
-        public void Results(Run r, bool won)
-        {
-            Hud.I.Show(false); var s = Screen();
-            UI.Txt(s, won ? "夜明け" : "廃車", UI.Jp, 40, UI.Pink, TextAnchor.MiddleCenter, new Vector2(.5f, 1), new Vector2(0, -120), new Vector2(1200, 50));
-            UI.Txt(s, won ? "DAWN" : "WRECKED", UI.Label, 120, won ? UI.Gold : UI.Red, TextAnchor.MiddleCenter, new Vector2(.5f, 1), new Vector2(0, -210), new Vector2(1600, 140));
-            UI.Txt(s, won ? "The Warden fell. The lower city wakes up loud." : $"Ended in {(r.theme != null ? r.theme.name : "the city")}, district {r.district + 1} of {Run.Districts}.", UI.Text_, 30, UI.White, TextAnchor.MiddleCenter, new Vector2(.5f, 1), new Vector2(0, -300), new Vector2(1400, 40));
-            var p = UI.Panel(s, new Vector2(.5f, .5f), new Vector2(0, -60), new Vector2(900, 360), UI.Amber);
-            UI.Txt(p, $"CREDIT EARNED   <color=#ff5a5a>¢{r.cred}</color>\nJOBS DONE   <color=#ffd36a>{r.jobsDone}</color>\nDRONES DOWNED   <color=#ff4fa0>{r.takedowns}</color>\nSTYLE   <color=#3ad6ff>{Mathf.RoundToInt(Style.total):N0}</color>\n\nSCRAP  <color=#ffd36a>+{r.scrapEarned}</color>      REP  <color=#3ad6ff>+{r.repEarned}</color>",
-                UI.Label, 30, UI.White, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -40), new Vector2(860, 320));
-            var m = NewMenu(s);
-            Button(m, s, new Vector2(.5f, 0), new Vector2(0, 90), new Vector2(460, 64), "BACK TO THE GARAGE", () => { Flash(); Game.I.EndNight(); });
-        }
-
-        // ------------------------------------------------------------------ pause
         public void Pause(bool on)
         {
             if (!on) { Clear(); Hud.I.Show(true); return; }
-            var s = Screen(); Header(s, "一時停止", "PAUSED", Run.I != null && Run.I.theme != null ? Run.I.theme.name : null);
+            var s = Screen();
+            var p = UI.Panel(s, new Vector2(.5f, .5f), Vector2.zero, new Vector2(400, 330)).rectTransform;
+            UI.Txt(p, "休憩", UI.Jp, 40, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(34, -30), new Vector2(120, 50));
+            UI.Txt(p, "PAUSED", UI.Disp, 52, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(124, -26), new Vector2(260, 60));
             var m = NewMenu(s); m.back = () => Game.I.TogglePause();
-            Button(m, s, new Vector2(0, 1), new Vector2(70, -240), new Vector2(560, 64), "RESUME", () => Game.I.TogglePause());
-            Button(m, s, new Vector2(0, 1), new Vector2(70, -316), new Vector2(560, 64), "SETTINGS", () => Settings(() => Pause(true)));
-            Button(m, s, new Vector2(0, 1), new Vector2(70, -392), new Vector2(560, 64), "ABANDON THE NIGHT", () => { Time.timeScale = 1; Game.I.Abandon(); });
-            Button(m, s, new Vector2(0, 1), new Vector2(70, -468), new Vector2(560, 64), "QUIT", Application.Quit);
-            UI.Txt(s, "DRIVE  WASD     DRIFT  SPACE     BOOST  SHIFT     LIFT OFF / LAND  E     CLIMB / DIVE  SPACE / C     CAMERA  V\nStop beside amber hails to pick up fares. Drive through blue, pink and red beacons. Fill the quota, reach the gate.",
-                UI.Label, 18, UI.Dim, TextAnchor.LowerLeft, new Vector2(0, 0), new Vector2(70, 60), new Vector2(1700, 60), new Vector2(0, 0));
+            m.Add(UI.Button(p, "Resume", new Vector2(.5f, 1), new Vector2(0, -110), new Vector2(330, 50), () => Game.I.TogglePause(), true, new Vector2(.5f, 1)));
+            m.Add(UI.Button(p, "Settings", new Vector2(.5f, 1), new Vector2(0, -170), new Vector2(330, 50), () => Settings(() => Pause(true)), false, new Vector2(.5f, 1)));
+            m.Add(UI.Button(p, "End the shift", new Vector2(.5f, 1), new Vector2(0, -230), new Vector2(330, 50), () => { Time.timeScale = 1; Game.I.Abandon(); }, false, new Vector2(.5f, 1)));
+        }
+        public void Loading(string name, string kana, string blurb)
+        {
+            Hud.I.Show(false); var s = Screen("none"); s.GetComponent<RawImage>().color = Color.black; s.GetComponent<RawImage>().texture = Texture2D.whiteTexture;
+            UI.Lbl(s, kana, new Vector2(.5f, .5f), new Vector2(0, 92), new Vector2(1200, 20), UI.Amber, TextAnchor.MiddleCenter, 14, null, .4f);
+            UI.Txt(s, name, UI.Disp, 110, UI.Paper, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(0, 10), new Vector2(1800, 130));
+            UI.Txt(s, blurb, UI.Body, 24, UI.Dim, TextAnchor.UpperCenter, new Vector2(.5f, .5f), new Vector2(0, -64), new Vector2(1100, 80));
+            UI.Lbl(s, "Painting the rain...", new Vector2(.5f, 0), new Vector2(0, 60), new Vector2(800, 18), null, TextAnchor.MiddleCenter, 12);
+        }
+        public void Loaded() { Flash(.5f); }
+
+        // ------------------------------------------------------------------ chapter scenes
+        public void Scene((string who, string text)[] lines, string title, Action done)
+        {
+            Hud.I.Show(false); var s = Screen("scene"); Game.I.state = Game.State.Menu;
+            var bigFrame = UI.Img(s, UI.Hex("05040a"), new Vector2(0, 0), new Vector2(115, 96), new Vector2(408, 508), new Vector2(0, 0));
+            bigFrame.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(10, -10);
+            var big = UI.Raw(bigFrame.transform, null, new Vector2(.5f, .5f), Vector2.zero, new Vector2(400, 500));
+            var capName = UI.Txt(s, "", UI.PxB, 38, UI.Paper, TextAnchor.LowerLeft, new Vector2(0, 0), new Vector2(113, 46), new Vector2(600, 44), new Vector2(0, 0), .06f);
+            var capRole = UI.Lbl(s, "", new Vector2(0, 0), new Vector2(117, 26), new Vector2(700, 16), null, TextAnchor.LowerLeft, 12, new Vector2(0, 0), .2f);
+            var col = UI.Node(s, "col", new Vector2(1, 0), Vector2.zero, new Vector2(720, 1080), new Vector2(1, 0));
+            var cg = col.gameObject.AddComponent<RawImage>(); cg.texture = ColGrad(); cg.raycastTarget = false;
+            var log = UI.Node(col, "log", new Vector2(0, 0), new Vector2(96, 132), new Vector2(580, 900), new Vector2(0, 0));
+            UI.Lbl(col, title ?? "", new Vector2(0, 0), new Vector2(96, 62), new Vector2(360, 32), null, TextAnchor.MiddleLeft, 11, new Vector2(0, 0), .16f);
+            int i = -1; Text typing = null; string full = ""; float k = 0;
+            void Layout()
+            {
+                float y = 0;
+                for (int c = log.childCount - 1; c >= 0; c--) { var ln = (RectTransform)log.GetChild(c); ln.anchoredPosition = new Vector2(0, y); y += ln.sizeDelta.y + 20; ln.GetComponent<CanvasGroup>().alpha = c == log.childCount - 1 ? 1 : Mathf.Max(.12f, .45f - (log.childCount - 2 - c) * .1f); }
+                while (log.childCount > 5) DestroyImmediate(log.GetChild(0).gameObject);
+            }
+            void Next()
+            {
+                if (typing != null && k < full.Length) { k = full.Length; typing.text = full; return; }
+                i++; Sfx.Play("tick", .35f, 1.2f);
+                if (i >= lines.Length) { Clear(); done?.Invoke(); return; }
+                var (who, text) = lines[i]; bool narr = who == "narr";
+                var name = narr ? "" : D.CastName(who); var role = D.CastRole(who); var c = UI.Hex(D.CastCol(who));
+                var ln = UI.Node(log, "ln", new Vector2(0, 0), Vector2.zero, new Vector2(580, 120), new Vector2(0, 0)); ln.gameObject.AddComponent<CanvasGroup>();
+                float tx = 0; var face = narr ? null : Portraits.Get(who);
+                if (face != null)
+                {
+                    var fb = UI.Img(ln, UI.Hex("05040a"), new Vector2(0, 1), Vector2.zero, new Vector2(76, 95)); UI.Raw(fb.transform, face, new Vector2(.5f, .5f), Vector2.zero, new Vector2(72, 91)); tx = 94;
+                    big.texture = face; capName.text = name; capName.color = c; capRole.text = role.ToUpperInvariant();
+                }
+                if (!narr) UI.Txt(ln, $"{name}  <color=#efe6d88c>{role.ToUpperInvariant()}</color>", UI.Px, 11, c, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(tx, 0), new Vector2(580 - tx, 18), null, .1f);
+                var t = UI.Txt(ln, text, UI.Body, narr ? 24 : 26, narr ? UI.Dim : UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(tx, narr ? 0 : -24), new Vector2(580 - tx, 220), null, 0, 1.08f);
+                Canvas.ForceUpdateCanvases(); float h = Mathf.Max(face != null ? 95 : 0, t.preferredHeight + (narr ? 4 : 28)); t.text = "";
+                ln.sizeDelta = new Vector2(580, h); bigFrame.gameObject.SetActive(big.texture != null);
+                typing = t; full = text; k = 0; Layout();
+            }
+            UI.Button(col, "Continue >", new Vector2(1, 0), new Vector2(-44, 50), new Vector2(210, 54), Next, true, new Vector2(1, 0), 16);
+            var click = s.gameObject.AddComponent<Button>(); click.transition = Selectable.Transition.None; click.onClick.AddListener(Next);
+            var ka = s.gameObject.AddComponent<SceneKeys>(); ka.next = Next; ka.skip = () => { typing = null; k = 0; i = lines.Length - 1; Next(); };
+            ka.tick = dt => { if (typing != null && k < full.Length) { k += dt * 70; typing.text = full.Substring(0, Mathf.Min(full.Length, (int)k)); } };
+            bigFrame.gameObject.SetActive(false);
+            Next();
+            Game.I.Orbit("scene");
+        }
+        class SceneKeys : MonoBehaviour
+        {
+            public Action next, skip; public Action<float> tick;
+            void Update()
+            {
+                tick?.Invoke(Time.unscaledDeltaTime);
+                if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.KeypadEnter)) next();
+                else if (Input.GetKeyDown(KeyCode.Escape)) skip();
+            }
+        }
+        static Texture2D colGrad;
+        static Texture2D ColGrad()
+        {
+            if (colGrad) return colGrad; colGrad = new Texture2D(64, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < 64; x++) colGrad.SetPixel(x, 0, new Color(5 / 255f, 4 / 255f, 8 / 255f, Mathf.Clamp01(x / 7.7f) * .93f)); colGrad.Apply(); return colGrad;
+        }
+        public void SkipScene() { foreach (var k in layer.GetComponentsInChildren<SceneKeys>()) { k.skip(); return; } }
+        public void PressFirst() { var m = layer.GetComponentInChildren<Menu>(); if (m != null && m.items.Count > 0) m.items[0].Press(); }
+        public void PressLast() { var m = layer.GetComponentInChildren<Menu>(); if (m != null && m.items.Count > 0) m.items[^1].Press(); }
+
+        // ------------------------------------------------------------------ district card
+        public void DistrictCard(string th, int idx, int quota, Mod mod, Action done)
+        {
+            var s = Screen("left"); float x = 134;
+            UI.Lbl(s, $"Chapter {idx + 1} · {D.ThemeKana(th)}", new Vector2(0, .5f), new Vector2(x, 210), new Vector2(900, 18), UI.Amber, TextAnchor.UpperLeft, 14, null, .4f);
+            UI.Txt(s, D.ThemeName(th), UI.Disp, 112, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x - 4, 186), new Vector2(1400, 130), null, 0, .85f);
+            UI.Txt(s, D.ThemeBlurb(th), UI.Body, 27, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x, 60), new Vector2(760, 110), null, 0, 1.1f);
+            float fx = x;
+            Stat(s, "QUOTA", "¢" + quota, UI.Amber, new Vector2(0, .5f), new Vector2(fx, -60)); fx += 150;
+            Stat(s, "SHIFT", $"{Mathf.RoundToInt(Run.I.shiftNow / 60)} MIN", UI.Paper, new Vector2(0, .5f), new Vector2(fx, -60)); fx += 150;
+            Stat(s, "ROOF PADS", Run.I.fares.pads.Count.ToString(), UI.Cyan, new Vector2(0, .5f), new Vector2(fx, -60)); fx += 170;
+            if (mod != null) { Stat(s, "TONIGHT", $"{mod.tag} {mod.name}", UI.Pink, new Vector2(0, .5f), new Vector2(fx, -60)); UI.Txt(s, mod.desc, UI.Body, 18, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(fx, -110), new Vector2(520, 50)); }
+            var m = NewMenu(s);
+            m.Add(UI.Button(s, "Drive >", new Vector2(0, .5f), new Vector2(x, -176), new Vector2(190, 54), () => { Sfx.Play("chime", .6f); Clear(); done(); }, true, new Vector2(0, 1), 18));
+            Game.I.Orbit("district");
+        }
+
+        // ------------------------------------------------------------------ Moss's mobile pit + the Owl
+        public void Pit(RunState run, List<Mod> offers, List<Deal> deals, Action<Mod, Deal> onDone)
+        {
+            var s = Screen(); Mod picked = null; Deal deal = null; int repairCost = 40;
+            var box = UI.Node(s, "pit", new Vector2(.5f, .5f), new Vector2(0, 10), new Vector2(1200, 860));
+            Head(box, "整備", "Moss's mobile pit", "“Pick one. I only brought one of everything. Times three.”", Vector2.zero);
+            void Wallet()
+            {
+                foreach (Transform c in box) if (c.name == "wallet") Destroy(c.gameObject);
+                var w = UI.Node(box, "wallet", new Vector2(1, 1), new Vector2(0, -6), new Vector2(330, 60), new Vector2(1, 1));
+                Stat(w, "CASH", "¢" + run.cash, UI.Amber, new Vector2(0, 1), new Vector2(0, 0)); Stat(w, "HULL", $"{run.hull}/{run.hullMax}", UI.Paper, new Vector2(0, 1), new Vector2(130, 0)); Stat(w, "MASKS", run.masks.ToString(), UI.Vio, new Vector2(0, 1), new Vector2(240, 0));
+            }
+            Wallet();
+            var tags = run.Tags; var cards = new List<Btn>(); var m = NewMenu(s, true);
+            for (int i = 0; i < offers.Count; i++)
+            {
+                var md = offers[i]; var tc = UI.Hex(Catalog.TagCol.TryGetValue(md.tag, out var h) ? h : "#ffb000");
+                int n = (tags.TryGetValue(md.tag, out var nn) ? nn : 0) + 1; bool hasSet = Catalog.Set(md.tag) != null;
+                Btn b = UI.Button(box, "", new Vector2(0, 1), new Vector2(i * 405, -110), new Vector2(390, 360), null, false, null, 14);
+                b.accent = tc; b.label.text = "";
+                var art = UI.Img(b.transform, new Color(tc.r * .22f, tc.g * .22f, tc.b * .22f, .7f), new Vector2(.5f, 1), new Vector2(0, -14), new Vector2(358, 148), new Vector2(.5f, 1));
+                UI.Txt(art.transform, md.tag, UI.PxB, 40, new Color(tc.r, tc.g, tc.b, .9f), TextAnchor.MiddleCenter, new Vector2(.5f, .5f), Vector2.zero, new Vector2(340, 148), null, .2f);
+                UI.Lbl(b.transform, md.tag, new Vector2(0, 1), new Vector2(20, -178), new Vector2(350, 14), tc, TextAnchor.UpperLeft, 11);
+                UI.Txt(b.transform, md.name, UI.PxB, 20, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(20, -198), new Vector2(350, 26), null, .1f);
+                UI.Txt(b.transform, md.desc, UI.Body, 19, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(20, -230), new Vector2(350, 90));
+                if (hasSet) UI.Lbl(b.transform, (n >= 3 ? "SET: " : "") + Catalog.SetName(md.tag) + (n >= 3 ? "" : $" {n}/3"), new Vector2(0, 0), new Vector2(20, 18), new Vector2(350, 14), n >= 3 ? UI.Amber : UI.Dim, TextAnchor.LowerLeft, 10, new Vector2(0, 0), .08f);
+                b.onClick = () => { picked = md; foreach (var c in cards) c.img.color = c == b ? Color.white : new Color(1, 1, 1, .5f); Sfx.Play("chime", .4f, 1.4f); };
+                cards.Add(b); m.Add(b);
+            }
+            var owl = UI.Panel(box, new Vector2(0, 1), new Vector2(0, -490), new Vector2(1200, 210), UI.Vio).rectTransform;
+            var of = UI.Img(owl, UI.Hex("120c1a"), new Vector2(0, 1), new Vector2(18, -18), new Vector2(64, 80)); UI.Raw(of.transform, Portraits.Get("salesman"), new Vector2(.5f, .5f), Vector2.zero, new Vector2(64, 80));
+            UI.Lbl(owl, "The Owl · seller of second chances", new Vector2(0, 1), new Vector2(100, -22), new Vector2(800, 14), UI.Vio, TextAnchor.UpperLeft, 11);
+            UI.Txt(owl, "“Everything's for sale, sugar. Especially the things that aren't yours.”", UI.Body, 20, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(100, -42), new Vector2(1060, 30));
+            var dbs = new List<Btn>();
+            for (int i = 0; i < deals.Count; i++)
+            {
+                var d = deals[i];
+                Btn b = UI.Button(owl, "", new Vector2(0, 1), new Vector2(100 + i * 540, -88), new Vector2(520, 100), null, false, null, 14); b.accent = UI.Vio; b.label.text = "";
+                UI.Txt(b.transform, d.name, UI.PxB, 16, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(18, -14), new Vector2(480, 20), null, .1f);
+                UI.Txt(b.transform, "+ " + d.boon, UI.Body, 17, UI.Green, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(18, -40), new Vector2(480, 22));
+                UI.Txt(b.transform, "- " + d.cost.TrimStart('−', '-'), UI.Body, 17, UI.Mag, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(18, -64), new Vector2(480, 22));
+                b.onClick = () => { deal = deal == d ? null : d; foreach (var c in dbs) c.img.color = deal == null || c == b ? Color.white : new Color(1, 1, 1, .5f); Sfx.Play("tick", .5f, .9f); };
+                dbs.Add(b); m.Add(b);
+            }
+            float sx = 0; foreach (var kv in tags) { UI.Lbl(box, $"{kv.Key} {new string('/', Mathf.Min(3, kv.Value))}", new Vector2(0, 1), new Vector2(sx, -716), new Vector2(200, 14), UI.Hex(Catalog.TagCol.TryGetValue(kv.Key, out var hc) ? hc : "#efe6d8"), TextAnchor.UpperLeft, 11); sx += 170; }
+            m.Add(UI.Button(box, $"Repair 1 hull · ¢{repairCost}", new Vector2(1, 1), new Vector2(-230, -760), new Vector2(320, 52), () => { if (run.cash >= repairCost && run.hull < run.hullMax) { run.cash -= repairCost; run.hull++; Sfx.Play("coin"); Wallet(); } else Sfx.Play("hit", .3f, 1.6f); }, false, new Vector2(1, 1), 14));
+            m.Add(UI.Button(box, "Continue >", new Vector2(1, 1), new Vector2(0, -760), new Vector2(210, 52), () => { Clear(); onDone(picked ?? (offers.Count > 0 && cards.Count == 0 ? null : picked), deal); }, true, new Vector2(1, 1), 16));
+            Game.I.Orbit("garage");
+        }
+
+        // ------------------------------------------------------------------ the night's route
+        public void RouteMap(RunState run, List<(string th, Mod mod)> choices, Action<(string th, Mod mod)> onPick)
+        {
+            var s = Screen(); var box = UI.Node(s, "route", new Vector2(.5f, .5f), new Vector2(0, 20), new Vector2(1200, 760));
+            Head(box, "経路", "The night's route", choices.Count > 1 ? "Vell has two districts calling. Pick where the cab goes next." : "The board has one way forward.", Vector2.zero);
+            int next = run.di + 1;
+            for (int i = 0; i < 5; i++)
+            {
+                float x = i * 290; bool done = i < next, isNext = i == next;
+                var nm = run.order[i] != null ? D.ThemeName(run.order[i]) : (i == 1 || i == 2 ? "?" : "");
+                var dot = UI.Img(box, done ? UI.Amber : isNext ? UI.Cyan : UI.Faint, new Vector2(0, 1), new Vector2(x, -150), new Vector2(18, 18)); dot.gameObject.AddComponent<Outline>().effectColor = UI.Hex("05040a");
+                if (i < 4) UI.Img(box, done ? UI.Amber : UI.Faint, new Vector2(0, 1), new Vector2(x + 26, -158), new Vector2(256, 2));
+                UI.Lbl(box, nm, new Vector2(0, 1), new Vector2(x, -180), new Vector2(270, 16), done ? UI.Amber : isNext ? UI.Cyan : UI.Dim, TextAnchor.UpperLeft, 11);
+            }
+            var m = NewMenu(s, true);
+            for (int i = 0; i < choices.Count; i++)
+            {
+                var c = choices[i]; float x = choices.Count == 1 ? 300 : i * 610;
+                var b = UI.Button(box, "", new Vector2(0, 1), new Vector2(x, -240), new Vector2(590, 380), () => { Flash(); Clear(); onPick(c); }, false, null); b.label.text = "";
+                UI.Lbl(b.transform, D.ThemeKana(c.th), new Vector2(0, 1), new Vector2(26, -26), new Vector2(540, 14), UI.Amber, TextAnchor.UpperLeft, 11, null, .3f);
+                UI.Txt(b.transform, D.ThemeName(c.th), UI.Disp, 64, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(24, -46), new Vector2(560, 74));
+                UI.Txt(b.transform, D.ThemeBlurb(c.th), UI.Body, 20, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, -128), new Vector2(540, 120));
+                if (c.mod != null)
+                {
+                    UI.Lbl(b.transform, "Tonight", new Vector2(0, 0), new Vector2(26, 100), new Vector2(540, 14), null, TextAnchor.LowerLeft, 10, new Vector2(0, 0));
+                    UI.Txt(b.transform, c.mod.name, UI.PxB, 16, UI.Pink, TextAnchor.LowerLeft, new Vector2(0, 0), new Vector2(26, 72), new Vector2(540, 22), new Vector2(0, 0), .1f);
+                    UI.Txt(b.transform, c.mod.desc, UI.Body, 18, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, 0), new Vector2(26, 66), new Vector2(540, 50), new Vector2(0, 1));
+                }
+                m.Add(b);
+            }
+            Game.I.Orbit("district");
+        }
+
+        // ------------------------------------------------------------------ the receipt
+        public void Results(string kind, RunState run, int scrap, int rep, Action onDone)
+        {
+            Hud.I.Show(false); var s = Screen();
+            var (t, sub) = kind switch
+            {
+                "dawn" => ("DAWN", "The Bloom is asleep and the city is waking up. You could get some sleep yourself."),
+                "wreck" => ("TOTALLED", "Moss is on his way with the tow truck, and he drives it even worse than you."),
+                "bloom" => ("BLOOMED", "The district went green before you made quota."),
+                _ => ("CLOCKED OFF", "You clocked off early, but the rain is still working."),
+            };
+            var paper = UI.Hex("efe6d8"); var ink = UI.Hex("241c18");
+            var rc = UI.Img(s, paper, new Vector2(.5f, .5f), Vector2.zero, new Vector2(420, 780)).rectTransform; rc.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(10, -10);
+            UI.Txt(rc, "夜勤タクシー", UI.Jp, 30, ink, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -26), new Vector2(380, 36));
+            UI.Txt(rc, "NIGHT CAB · LOW VESPER\nLICENCE #0001 · LAST OF ITS KIND", UI.Px, 11, ink, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -66), new Vector2(380, 34), null, .1f, 1.3f);
+            UI.Txt(rc, t, UI.PxB, 34, ink, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -112), new Vector2(380, 40), null, .14f);
+            UI.Txt(rc, sub, UI.Body, 18, ink, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -156), new Vector2(340, 80));
+            float y = -246;
+            void L(string a, string b) { UI.Txt(rc, a, UI.Px, 11, ink, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(30, y), new Vector2(240, 16), null, .1f); UI.Txt(rc, b, UI.Px, 11, ink, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(-30, y), new Vector2(160, 16), new Vector2(1, 1), .06f); y -= 22; }
+            void Rule() { UI.Img(rc, new Color(ink.r, ink.g, ink.b, .5f), new Vector2(.5f, 1), new Vector2(0, y - 4), new Vector2(360, 1)); y -= 14; }
+            L("DISTRICTS", $"{run.di + (kind == "dawn" ? 1 : 0)} / 4"); L("FARES", run.fares.ToString()); L("STARS", run.stars.ToString()); L("NEAR MISSES", run.near.ToString()); L("DRONES DOWNED", run.drones.ToString()); L("PARTS FITTED", run.mods.Count.ToString());
+            Rule(); L("TOTAL EARNED", "¢" + run.total); L("SCRAP", "+" + scrap); L("REP", "+" + rep); Rule();
+            UI.Txt(rc, "ありがとうございました", UI.Jp, 18, ink, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, y - 6), new Vector2(380, 24));
+            UI.Lbl(rc, "Thank you for riding", new Vector2(.5f, 1), new Vector2(0, y - 32), new Vector2(380, 14), ink, TextAnchor.UpperCenter, 10);
+            var bc = UI.Node(rc, "barcode", new Vector2(.5f, 1), new Vector2(0, y - 58), new Vector2(340, 46)); var rr = new System.Random(run.total + run.fares * 31);
+            for (float bx = 0; bx < 340;) { float w = rr.Next(1, 4); UI.Img(bc, ink, new Vector2(0, .5f), new Vector2(bx, 0), new Vector2(w, 46), new Vector2(0, .5f)); bx += w + rr.Next(1, 4); }
+            var m = NewMenu(s);
+            m.Add(UI.Button(rc, "Back to the garage", new Vector2(.5f, 0), new Vector2(0, 22), new Vector2(360, 56), () => { Flash(); onDone(); }, true, new Vector2(.5f, 0), 16));
+        }
+
+        // ------------------------------------------------------------------ Moss's garage
+        static readonly (string name, string mat, string desc)[] Liveries = { ("T-42 Classic", "T3_Body", "White, gunmetal and taxi yellow."), ("Canal Teal", "T3_Body_v1", "Moss found a tin of it in the canal."), ("Oxblood", "T3_Body_v2", "For drivers who'd rather not show the stains.") };
+        public static string LiveryMat(int i) => Liveries[Mathf.Clamp(i, 0, Liveries.Length - 1)].mat;
+        static readonly Dictionary<string, string> MossTab = new()
+        {
+            ["paint"] = "Pick a colour. I've got eight tins and one of them is mostly rust.",
+            ["up"] = "The real work happens under the panels. Engine, tyres, cells, that sort of thing.",
+            ["crew"] = "Somebody should ride along with you. You talk to the dashboard otherwise.",
+        };
+        static readonly Dictionary<string, string> MossUp = new() { ["engine"] = "Engine's louder now. That's mostly the same thing as faster.", ["grip"] = "New rubber. Try to keep at least two of them on the road.", ["armor"] = "More plating. It won't make you a better driver, but it helps you survive being this one.", ["cells"] = "Fresh lift cells. You'll stay up longer, so please don't take that as a challenge.", ["boost"] = "Bigger nitro bottle. I've labelled it \"do not\" in three languages.", ["meter"] = "I adjusted the meter. Legally speaking, I adjusted nothing.", ["masks"] = "More holo-plates. Don't tell me whose faces they are." };
+        static readonly Dictionary<string, string> MossCrew = new() { ["moss"] = "Me? Fine. Somebody has to fix it while you're still driving it.", ["kiki"] = "Kiki can talk to drones. Mostly she insults them, but it works.", ["vell"] = "Vell rides along. Best ears in the city for a fare.", ["nana"] = "Nana brings soup. You do NOT complain about the soup.", ["soo"] = "Soo. Fast, rude, very good. Don't let her drive." };
+
+        public void Garage(string tab = "paint", string say = null)
+        {
+            Hud.I.Show(false); var s = Screen("left"); var S = Save.D;
+            UI.Txt(s, "モス&娘  整備工場", UI.Jp, 16, UI.Hex("ff3ec4"), TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, -26), new Vector2(400, 22));
+            UI.Txt(s, "MOSS & DAUGHTERS", UI.PxB, 32, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, -50), new Vector2(600, 40), null, .14f);
+            UI.Lbl(s, "Scrap", new Vector2(0, 1), new Vector2(26, -98), new Vector2(80, 14), null, TextAnchor.UpperLeft, 10); UI.Txt(s, "¢" + S.scrap, UI.Jp, 22, UI.Amber, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(100, -93), new Vector2(200, 26));
+            UI.Lbl(s, "Rep", new Vector2(0, 1), new Vector2(26, -122), new Vector2(80, 14), null, TextAnchor.UpperLeft, 10); UI.Txt(s, S.rep.ToString(), UI.Jp, 22, UI.Cyan, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(100, -117), new Vector2(200, 26));
+            var tabs = new[] { ("paint", "塗装", "Paint"), ("up", "調整", "Tuning"), ("crew", "仲間", "Crew") };
+            var m = NewMenu(s); m.back = Title;
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                var (id, jp, en) = tabs[i]; bool on = id == tab;
+                var b = UI.Button(s, en, new Vector2(0, 1), new Vector2(26, -170 - i * 42), new Vector2(240, 38), () => Garage(id), on, null, 13);
+                b.label.rectTransform.anchoredPosition += new Vector2(46, 0);
+                UI.Txt(b.transform, jp, UI.Jp, 15, on ? UI.Ink : UI.Hex("ff3ec4"), TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(14, 0), new Vector2(50, 30), new Vector2(0, .5f));
+                UI.Lbl(b.transform, (i + 1).ToString(), new Vector2(1, .5f), new Vector2(-12, 0), new Vector2(20, 14), on ? UI.Ink : UI.Dim, TextAnchor.MiddleRight, 10, new Vector2(1, .5f));
+                m.Add(b);
+            }
+            var p = UI.Panel(s, new Vector2(1, 1), new Vector2(-26, -26), new Vector2(560, 860), null, new Vector2(1, 1)).rectTransform;
+            var (_, tj, tn) = Array.Find(tabs, x => x.Item1 == tab);
+            UI.Txt(p, tj, UI.Jp, 20, UI.Hex("ff3ec4"), TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, -28), new Vector2(80, 26));
+            UI.Txt(p, tn.ToUpperInvariant(), UI.PxB, 22, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(86, -30), new Vector2(400, 26), null, .16f);
+            float y = -80;
+            if (tab == "paint")
+            {
+                for (int i = 0; i < Liveries.Length; i++)
+                {
+                    int k = i; bool on = S.livery == i;
+                    var b = UI.Button(p, Liveries[i].name, new Vector2(0, 1), new Vector2(22, y), new Vector2(516, 72), () => { S.livery = k; Save.Write(); Game.I.ApplyLivery(); Garage("paint", "Mind the wet paint."); }, on, null, 14, Liveries[i].desc);
+                    m.Add(b); y -= 82;
+                }
+                m.onMove = i => { int li = i - tabs.Length; if (li >= 0 && li < Liveries.Length) Game.I.ApplyLivery(li); };
+            }
+            else if (tab == "up")
+            {
+                foreach (var u in D.Arr("UPGRADES"))
+                {
+                    string id = D.S(u, "id"); int lv = S.Up(id); var costs = D.L(D.G(u, "cost")); int max = (int)D.F(u, "max"); bool full = lv >= max; int cost = full ? 0 : (int)(double)costs[lv];
+                    var b = UI.Button(p, D.S(u, "name"), new Vector2(0, 1), new Vector2(22, y), new Vector2(516, 48), () =>
+                    {
+                        if (full || S.scrap < cost) { Sfx.Play("hit", .3f, 1.6f); return; }
+                        S.scrap -= cost; S.SetUp(id, lv + 1); Save.Write(); Sfx.Play("coin"); Garage("up", MossUp.TryGetValue(id, out var ml) ? ml : null);
+                    }, false, null, 13);
+                    b.label.rectTransform.anchoredPosition += new Vector2(60, 0);
+                    UI.Txt(b.transform, new string('/', lv) + "<color=#efe6d830>" + new string('/', Mathf.Max(0, max - lv)) + "</color>", UI.PxB, 16, UI.Amber, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(16, 0), new Vector2(70, 30), new Vector2(0, .5f));
+                    UI.Lbl(b.transform, full ? "MAX" : "¢" + cost, new Vector2(1, .5f), new Vector2(-16, 0), new Vector2(100, 14), full ? UI.Green : S.scrap >= cost ? UI.Amber : UI.Mag, TextAnchor.MiddleRight, 11, new Vector2(1, .5f));
+                    m.Add(b); y -= 56;
+                }
+                UI.Txt(p, "Upgrades are permanent. Scrap comes from every night you drive, finished or not.", UI.Body, 18, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, y - 10), new Vector2(510, 60));
+            }
+            else
+            {
+                foreach (var c in D.Arr("CREW"))
+                {
+                    string id = D.S(c, "id"); bool open = S.CrewUnlocked(id), on = S.crew == id;
+                    var b = UI.Button(p, open ? D.S(c, "name") : "Locked", new Vector2(0, 1), new Vector2(22, y), new Vector2(516, 124), () => { if (!open) { Sfx.Play("hit", .3f, 1.6f); return; } S.crew = id; Save.Write(); Garage("crew", MossCrew.TryGetValue(id, out var ml) ? ml : null); }, false, null, 16);
+                    b.label.alignment = TextAnchor.UpperLeft; b.label.rectTransform.anchoredPosition = new Vector2(112, 40);
+                    var fb = UI.Img(b.transform, UI.Hex("120c1a"), new Vector2(0, .5f), new Vector2(16, 0), new Vector2(80, 100), new Vector2(0, .5f)); var pr = UI.Raw(fb.transform, Portraits.Get(id), new Vector2(.5f, .5f), Vector2.zero, new Vector2(80, 100)); pr.color = open ? Color.white : new Color(.2f, .2f, .25f);
+                    UI.Lbl(b.transform, D.S(c, "role") + (on ? "  ·  ON SHIFT" : ""), new Vector2(0, 1), new Vector2(112, -46), new Vector2(390, 14), on ? UI.Green : UI.Dim, TextAnchor.UpperLeft, 10);
+                    UI.Txt(b.transform, open ? D.S(c, "perk") : $"Needs {(int)D.F(c, "rep")} rep.", UI.Body, 17, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(112, -66), new Vector2(390, 50));
+                    if (on) b.accent = UI.Green;
+                    m.Add(b); y -= 132;
+                }
+            }
+            float sy = 150;
+            foreach (var (l, k) in new[] { ("TOP SPEED", 1 + S.Up("engine") * .04f), ("ACCELERATION", 1 + S.Up("engine") * .06f), ("GRIP", 1 + S.Up("grip") * .07f), ("LIFT TIME", 1 / (1 - S.Up("cells") * .12f)), ("HULL", (6 + S.Up("armor")) / 6f) })
+            {
+                UI.Lbl(p, l, new Vector2(0, 0), new Vector2(26, sy), new Vector2(200, 12), null, TextAnchor.LowerLeft, 10, new Vector2(0, 0));
+                var bb = UI.Img(p, UI.Hex("05040a"), new Vector2(0, 0), new Vector2(250, sy + 2), new Vector2(280, 8), new Vector2(0, 0));
+                UI.Img(bb.transform, UI.Paper, new Vector2(0, .5f), Vector2.zero, new Vector2(280 * Mathf.Clamp01(k / 1.6f * .8f), 8), new Vector2(0, .5f));
+                sy -= 22;
+            }
+            var cr = Catalog.Crew(S.crew); var sk = D.O(D.G(cr, "skills")); string skl = "";
+            foreach (var n in new[] { "CHARM", "TECH", "NERVE", "STREET" }) skl += $"<color={D.SkillCol(n)}>{n} {(sk != null && sk.TryGetValue(n, out var v) ? (int)(double)v : 0)}</color>   ";
+            UI.Txt(p, skl, UI.Px, 11, UI.Paper, TextAnchor.LowerLeft, new Vector2(0, 0), new Vector2(26, 26), new Vector2(520, 14), new Vector2(0, 0), .08f);
+            m.Add(UI.Button(s, "< Back", new Vector2(1, 0), new Vector2(-612, 26), new Vector2(170, 56), Title, false, new Vector2(1, 0), 18));
+            m.Add(UI.Button(s, "Start the night >", new Vector2(1, 0), new Vector2(-26, 26), new Vector2(400, 56), () => { Flash(); Game.I.NewNight(0); }, true, new Vector2(1, 0), 18));
+            UI.Lbl(s, "Moss", new Vector2(.4f, 0), new Vector2(0, 90), new Vector2(600, 14), UI.Amber, TextAnchor.LowerCenter, 11, new Vector2(.5f, 0));
+            var ml2 = UI.Txt(s, say ?? MossTab[tab], UI.Body, 24, UI.Paper, TextAnchor.UpperCenter, new Vector2(.4f, 0), new Vector2(0, 82), new Vector2(760, 64), new Vector2(.5f, 1));
+            ml2.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, .8f);
+            m.Select(m.items[Array.FindIndex(tabs, x => x.Item1 == tab)]);
+            Game.I.state = Game.State.Menu; Game.I.Orbit("garage");
+        }
+
+        // ------------------------------------------------------------------ street encounters: letterbox, subtitles, checks
+        RectTransform enc; Text encName, encText; RectTransform encOpts, encRoll; Action encAdvance; Coroutine encCo;
+        public void EncounterOpen(object ev, RunState run)
+        {
+            EncounterClose(); enc = UI.Fill(encLayer, "enc");
+            var click = UI.Fill(enc, "click"); var ci = click.gameObject.AddComponent<Image>(); ci.color = Color.clear; var bt = click.gameObject.AddComponent<Button>(); bt.transition = Selectable.Transition.None; bt.onClick.AddListener(() => encAdvance?.Invoke());
+            var top = UI.Img(enc, Color.black, new Vector2(.5f, 1), Vector2.zero, new Vector2(4000, 110), new Vector2(.5f, 1)).rectTransform;
+            var bot = UI.Img(enc, Color.black, new Vector2(.5f, 0), Vector2.zero, new Vector2(4000, 110), new Vector2(.5f, 0)).rectTransform;
+            var jt = UI.Txt(top, D.S(ev, "jp") ?? "", UI.Jp, 22, UI.Hex("ff3ec4"), TextAnchor.MiddleLeft, new Vector2(.5f, 0), new Vector2(-900, 40), new Vector2(120, 30), new Vector2(0, .5f));
+            UI.Lbl(top, D.S(ev, "title") ?? "", new Vector2(.5f, 0), new Vector2(-900 + jt.preferredWidth + 16, 40), new Vector2(600, 18), UI.Paper, TextAnchor.MiddleLeft, 16, new Vector2(0, .5f), .3f);
+            string tr = ""; foreach (var w in run.wares) tr += Catalog.WareName(w).ToUpperInvariant() + "   "; UI.Lbl(bot, tr, new Vector2(.5f, .5f), new Vector2(-900, 0), new Vector2(1800, 16), UI.Amber, TextAnchor.MiddleLeft, 10, new Vector2(0, .5f));
+            var box = UI.Node(enc, "box", new Vector2(.5f, 0), new Vector2(0, 140), new Vector2(1180, 440), new Vector2(.5f, 0));
+            encRoll = UI.Node(box, "roll", new Vector2(.5f, 1), Vector2.zero, new Vector2(700, 70), new Vector2(.5f, 1));
+            encName = UI.Txt(box, "", UI.Px, 13, UI.Paper, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -84), new Vector2(1100, 18), null, .16f);
+            encText = UI.Txt(box, "", UI.Body, 30, UI.Paper, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -108), new Vector2(1100, 110));
+            var eo = encText.gameObject.AddComponent<Outline>(); eo.effectColor = new Color(0, 0, 0, .85f); eo.effectDistance = new Vector2(2, -2);
+            encOpts = UI.Node(box, "opts", new Vector2(.5f, 1), new Vector2(0, -220), new Vector2(1100, 220), new Vector2(.5f, 1));
+        }
+        public void EncounterClose() { if (encCo != null) StopCoroutine(encCo); encCo = null; encAdvance = null; if (enc != null) Destroy(enc.gameObject); enc = null; }
+        public void EncounterLines((string who, string text)[] lines, object ev, Action done) { if (enc == null) return; foreach (Transform c in encOpts) Destroy(c.gameObject); encCo = StartCoroutine(EncLines(lines, ev, done)); }
+        IEnumerator EncLines((string who, string text)[] lines, object ev, Action done)
+        {
+            var cast = D.O(D.G(ev, "cast"));
+            foreach (var (who, text) in lines)
+            {
+                var c = cast != null && cast.TryGetValue(who, out var cc) ? cc : null;
+                bool narr = who == "narr", inner = D.IsVoice(who) || D.Has(D.Obj("SKILLS"), who);
+                string name = c != null ? D.S(c, "name") : narr ? "" : D.CastName(who); var col = UI.Hex(c != null ? D.S(c, "col") : D.CastCol(who));
+                encName.text = name; encName.color = col; encText.color = narr ? UI.Dim : inner ? Color.Lerp(col, UI.Paper, .5f) : UI.Paper;
+                float k = 0; bool skip = false; encAdvance = () => skip = true;
+                while (k < text.Length) { if (skip) break; k += Time.deltaTime * 70; encText.text = text.Substring(0, Mathf.Min(text.Length, (int)k)); yield return null; }
+                encText.text = text; skip = false;
+                float hold = .7f + Mathf.Min(1.4f, text.Length * .014f), t = 0;
+                while (t < hold && !skip) { t += Time.deltaTime; if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.Space)) skip = true; yield return null; }
+            }
+            encAdvance = null; encCo = null; done();
+        }
+        public void EncounterOpts(List<Encounters.Opt> opts, Action<Encounters.Opt> onPick)
+        {
+            if (enc == null) return; foreach (Transform c in encOpts) Destroy(c.gameObject);
+            var mo = encOpts.gameObject.GetComponent<Menu>(); if (mo) Destroy(mo);
+            var m = encOpts.gameObject.AddComponent<Menu>();
+            for (int i = 0; i < opts.Count; i++)
+            {
+                var o = opts[i]; string tag = o.skill != null ? $"<color={D.SkillCol(o.skill)}>[{o.skill} {o.diff}]</color>  " : o.item != null ? $"<color=#ffb000>[{Catalog.WareName(o.item).ToUpperInvariant()}]</color>  " : "";
+                var b = UI.Button(encOpts, "", new Vector2(.5f, 1), new Vector2(0, -i * 52), new Vector2(1000, 46), null, false, new Vector2(.5f, 1), 13);
+                b.onClick = () =>
+                {
+                    foreach (Transform c in encOpts) Destroy(c.gameObject); Destroy(m);
+                    encName.text = "YOU"; encName.color = UI.Amber; encText.text = o.text; encText.color = UI.Paper;
+                    StartCoroutine(After(.65f, () => onPick(o)));
+                };
+                b.label.text = "";
+                UI.Txt(b.transform, $"<color=#ffb000>{i + 1}</color>   {tag}{o.text}", UI.Body, 20, UI.Paper, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(20, 0), new Vector2(880, 44), new Vector2(0, .5f));
+                if (o.skill != null) UI.Lbl(b.transform, $"{Mathf.RoundToInt(o.p * 100)}%", new Vector2(1, .5f), new Vector2(-18, 0), new Vector2(80, 14), UI.Dim, TextAnchor.MiddleRight, 12, new Vector2(1, .5f));
+                m.Add(b);
+            }
+        }
+        IEnumerator After(float t, Action a) { yield return new WaitForSeconds(t); a(); }
+        public void EncounterRoll(Roll res, bool canReroll, Action<bool> cb) { if (enc != null) StartCoroutine(EncRollCo(res, canReroll, cb)); }
+        IEnumerator EncRollCo(Roll res, bool canReroll, Action<bool> cb)
+        {
+            foreach (Transform c in encRoll) Destroy(c.gameObject);
+            var p = UI.Panel(encRoll, new Vector2(.5f, 1), Vector2.zero, new Vector2(720, 72), UI.Hex(D.SkillCol(res.skill)), new Vector2(.5f, 1)).rectTransform;
+            var dice = Dice.Make(p, new Vector2(16, -16)); var sum = UI.Txt(p, $"<color={D.SkillCol(res.skill)}>{res.skill}</color> vs {res.diff}", UI.Px, 14, UI.Paper, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(126, 0), new Vector2(580, 30), new Vector2(0, .5f), .06f);
+            for (int n = 0; n < 15; n++) { dice.Show(UnityEngine.Random.Range(1, 7), UnityEngine.Random.Range(1, 7), true); Sfx.Play("tick", .3f, 1.3f); yield return new WaitForSeconds(.065f); }
+            dice.Show(res.d1, res.d2, false); int tot = res.d1 + res.d2 + res.sk;
+            sum.text = $"<color={D.SkillCol(res.skill)}>{res.skill}</color> {res.d1}+{res.d2}{(res.sk != 0 ? $" {(res.sk >= 0 ? "+" : "-")}{Mathf.Abs(res.sk)}" : "")}{(res.broth ? " +2 BROTH" : "")} = {tot} vs {res.diff}   {(res.win ? "<color=#7affb0>SUCCESS</color>" : "<color=#ff2a6d>FAILURE</color>")}";
+            Sfx.Play(res.win ? "chime" : "hit", .6f);
+            if (canReroll)
+            {
+                bool? answer = null; var m = encOpts.gameObject.AddComponent<Menu>();
+                m.Add(UI.Button(encOpts, "Reroll · fuzzy dice", new Vector2(.5f, 1), new Vector2(-170, 0), new Vector2(320, 46), () => answer = true, true, new Vector2(.5f, 1), 13));
+                m.Add(UI.Button(encOpts, "Accept", new Vector2(.5f, 1), new Vector2(170, 0), new Vector2(320, 46), () => answer = false, false, new Vector2(.5f, 1), 13));
+                while (answer == null) yield return null;
+                foreach (Transform c in encOpts) Destroy(c.gameObject); Destroy(m);
+                if (p) Destroy(p.gameObject); cb(answer.Value);
+            }
+            else { yield return new WaitForSeconds(1.3f); if (p) Destroy(p.gameObject); cb(false); }
+        }
+        public void EncounterShop(List<Encounters.ShopItem> items, bool clean, Func<Encounters.ShopItem, bool> onBuy, Action onDone)
+        {
+            if (enc == null) return; foreach (Transform c in encOpts) Destroy(c.gameObject);
+            var m = encOpts.gameObject.AddComponent<Menu>(); m.horizontal = true;
+            for (int i = 0; i < items.Count; i++)
+            {
+                var it = items[i]; var col = it.kind == "mod" ? UI.Hex(Catalog.TagCol.TryGetValue(it.mod.tag, out var h) ? h : "#ffb000") : UI.Amber;
+                var b = UI.Button(encOpts, "", new Vector2(.5f, 1), new Vector2(-405 + i * 270, 40), new Vector2(256, 176), null, false, new Vector2(.5f, 1)); b.label.text = ""; b.accent = col;
+                UI.Lbl(b.transform, it.kind == "mod" ? it.mod.tag + (clean ? "" : " · HOT") : "TRUNK", new Vector2(0, 1), new Vector2(16, -16), new Vector2(230, 12), col, TextAnchor.UpperLeft, 10);
+                UI.Txt(b.transform, it.kind == "mod" ? it.mod.name : Catalog.WareName(it.ware), UI.PxB, 14, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(16, -34), new Vector2(228, 40), null, .08f);
+                UI.Txt(b.transform, it.kind == "mod" ? it.mod.desc : Catalog.WareDesc(it.ware), UI.Body, 15, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(16, -76), new Vector2(228, 64));
+                var price = UI.Txt(b.transform, "¢" + it.price, UI.Jp, 20, UI.Amber, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(-14, 10), new Vector2(120, 24), new Vector2(1, 0));
+                b.onClick = () => { if (it.sold) return; if (onBuy(it)) { it.sold = true; price.text = "SOLD"; b.img.color = new Color(1, 1, 1, .4f); } };
+                m.Add(b);
+            }
+            m.Add(UI.Button(encOpts, "\"That's everything, thanks.\"", new Vector2(.5f, 1), new Vector2(0, -150), new Vector2(520, 46), () => { foreach (Transform c in encOpts) Destroy(c.gameObject); Destroy(m); onDone(); }, false, new Vector2(.5f, 1), 13));
+        }
+        public void EncounterEnd(Action cb)
+        {
+            if (enc == null) return; foreach (Transform c in encOpts) Destroy(c.gameObject);
+            var m = encOpts.gameObject.AddComponent<Menu>();
+            m.Add(UI.Button(encOpts, "Continue", new Vector2(.5f, 1), Vector2.zero, new Vector2(260, 46), () => { Destroy(m); foreach (Transform c in encOpts) Destroy(c.gameObject); cb(); }, true, new Vector2(.5f, 1), 14));
         }
     }
-
-    /// <summary>Calls an action when a key is pressed while this object is alive (screen shortcuts).</summary>
-    public class KeyAction : MonoBehaviour { public KeyCode key; public Action act; void Update() { if (Input.GetKeyDown(key)) act?.Invoke(); } }
 }

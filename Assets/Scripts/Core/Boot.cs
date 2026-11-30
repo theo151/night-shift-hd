@@ -18,13 +18,13 @@ namespace NightShift
             Sfx.Create();
             var look = Look.Create();
             var game = Game.Create();
-            game.BuildWorld(20261130, City.Themes[0]);
+            game.BuildWorld(20261130, City.ThemeOf("lantern"));
             var cab = Cab.Create(); var car = CabController.Attach(cab); game.car = car;
             var chase = ChaseCam.Create(look.cam); chase.target = cab.transform; chase.car = car;
             Rain.Create(look.cam.transform);
-            Jobs.Create(); Drones.Create(); Gate.Create();
+            Fares.Create(); Heat.Create(); Encounters.Create(); Gate.Create();
             Screens.Create();
-            Look.I.SetQuality(Save.D.quality); Look.I.Mood("market");
+            Look.I.SetQuality(Save.D.quality); Look.I.Mood("lantern");
             game.ApplyLivery();
             Screens.I.Title();
             Debug.Log("[NightShift] boot complete");

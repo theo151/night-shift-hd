@@ -38,12 +38,11 @@ namespace NightShift
         }
         public static readonly Theme[] Themes =
         {
-            new() { key = "market", name = "LANTERN MARKET", jp = "提灯市場", tag = "Lanterns, stalls, blossom. Lots of fares.", w = new[] { 4f, 3f, .5f, 3f }, floors = .75f, signs = 1.25f, lanterns = 1.6f, vines = 1.2f, fares = 1.3f },
-            new() { key = "strip", name = "NEON STRIP", jp = "ネオン街", tag = "Towers, billboards, big money, more heat.", w = new[] { 1.5f, .8f, 3.5f, 3f }, floors = 1.45f, signs = 1.9f, lanterns = .6f, vines = .6f, heat = 1.25f, lamp = new Color(1f, .5f, .42f) },
-            new() { key = "old", name = "OLD TOWN", jp = "旧市街", tag = "Overgrown brick and crooked alleys.", w = new[] { 2f, 6f, .2f, 1.5f }, floors = .7f, signs = .75f, lanterns = 1.2f, vines = 2f, heat = .8f, lamp = new Color(1f, .6f, .3f) },
-            new() { key = "docks", name = "THE DOCKS", jp = "港湾", tag = "Warehouses and sodium light. Long hauls.", w = new[] { 1f, 3f, .6f, 3.5f }, floors = .6f, signs = .55f, lanterns = .4f, vines = .7f, fares = .9f, lamp = new Color(1f, .46f, .14f) },
-            new() { key = "corp", name = "CORP HEIGHTS", jp = "企業区", tag = "Glass towers. Drones everywhere.", w = new[] { .8f, .3f, 6f, 1f }, floors = 1.8f, signs = .8f, lanterns = .2f, vines = .5f, heat = 1.5f, lamp = new Color(1f, .8f, .62f) },
-            new() { key = "spire", name = "THE SPIRE", jp = "尖塔", tag = "Bring down the Warden before dawn.", w = new[] { .8f, .3f, 6f, 1f }, floors = 1.9f, signs = .9f, lanterns = .2f, vines = .4f, heat = 1.5f, lamp = new Color(1f, .7f, .5f) },
+            new() { key = "lantern", name = "LANTERN ROW", jp = "提灯横丁", tag = "Lanterns, stalls, noodle steam.", w = new[] { 4f, 3f, .5f, 3f }, floors = .8f, signs = 1.4f, lanterns = 1.8f, vines = 1.2f, fares = 1.3f },
+            new() { key = "drowned", name = "THE DROWNED MILE", jp = "水没区", tag = "Neon on black water.", w = new[] { 1f, 3f, .6f, 3.5f }, floors = .7f, signs = 1.1f, lanterns = .6f, vines = 1f, lamp = new Color(1f, .5f, .2f) },
+            new() { key = "stacks", name = "CATHEDRAL STACKS", jp = "大聖堂", tag = "Arcologies and red light.", w = new[] { 1.2f, .6f, 4f, 2.5f }, floors = 1.6f, signs = 1.5f, lanterns = .4f, vines = .7f, heat = 1.25f, lamp = new Color(1f, .45f, .35f) },
+            new() { key = "orchard", name = "THE ORCHARD", jp = "果樹園", tag = "The Bloom took it first.", w = new[] { 2f, 6f, .2f, 1.5f }, floors = .7f, signs = .6f, lanterns = 1f, vines = 2.8f, heat = .9f, lamp = new Color(1f, .62f, .32f) },
+            new() { key = "spire", name = "HALCYON SPIRE", jp = "尖塔", tag = "The foot of the tower.", w = new[] { .8f, .3f, 6f, 1f }, floors = 1.7f, signs = 1f, lanterns = .3f, vines = .6f, heat = 1.5f, lamp = new Color(1f, .7f, .5f) },
         };
         public static Theme Th = Themes[0];
         public static Theme ThemeOf(string key) { foreach (var t in Themes) if (t.key == key) return t; return Themes[0]; }

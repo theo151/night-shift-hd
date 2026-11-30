@@ -6,9 +6,10 @@ using UnityEngine;
 namespace NightShift
 {
     /// <summary>
-    /// Verification mode: NightShift.exe -nscapture &lt;folder&gt; walks the whole game (title, garage, crew, upgrades,
-    /// a story scene, the brief, driving with the HUD, world views, flight, mod pick, the Salesman, the pit, results),
-    /// saving screenshots with frame-time stats, then quits.
+    /// Verification mode: NightShift.exe -nscapture &lt;folder&gt; walks the game like a player (title, garage tabs, the
+    /// intro scene, the district card, driving with the HUD and a passenger, a Halcyon hail, a street encounter with a
+    /// dice check, world views, flight, the chapter end, Moss's pit, the route, the receipt), saving screenshots with
+    /// frame-time stats, then quits.
     /// </summary>
     public class Capture : MonoBehaviour
     {
@@ -21,56 +22,92 @@ namespace NightShift
         }
         public static void Begin(string dir) { var go = new GameObject("Capture"); DontDestroyOnLoad(go); var c = go.AddComponent<Capture>(); c.dir = dir; Directory.CreateDirectory(dir); c.StartCoroutine(c.Tour()); }
 
-        IEnumerator Shot(string name, float settle = 2.5f)
+        IEnumerator Shot(string name, float settle = 2f)
         {
             float t = 0; int n = 0; float worst = 0;
             while (t < settle) { yield return null; t += Time.unscaledDeltaTime; n++; worst = Mathf.Max(worst, Time.unscaledDeltaTime); }
             ScreenCapture.CaptureScreenshot(Path.Combine(dir, name + ".png"), 1);
-            log.AppendLine($"{name}: {n / settle:0.0} fps avg, worst frame {worst * 1000:0} ms, cam {Look.I.cam.transform.position}");
+            log.AppendLine($"{name}: {n / settle:0.0} fps avg, worst frame {worst * 1000:0} ms, state {Game.I.state}");
             yield return null; yield return null;
         }
         void Cam(Vector3 p, Vector3 at, float fov = 60) { ChaseCam.I.enabled = false; var c = Look.I.cam; c.transform.position = p; c.transform.LookAt(at); c.fieldOfView = fov; }
-        void Note(string s) => log.AppendLine("  " + s);
+        IEnumerator Until(System.Func<bool> f, float max) { float t = 0; while (!f() && t < max) { t += Time.unscaledDeltaTime; yield return null; } }
 
         IEnumerator Tour()
         {
             yield return new WaitForSecondsRealtime(3);
             log.AppendLine($"{SystemInfo.graphicsDeviceName} · {SystemInfo.graphicsDeviceType} · {Screen.width}x{Screen.height}");
             yield return Shot("00_title", 3);
-            Screens.I.Garage(); yield return Shot("10_garage", 2);
-            Screens.I.PressFirst();   // START THE NIGHT
-            float wait = 0; while (Run.I == null || City.I == null || wait < 6) { wait += Time.unscaledDeltaTime; yield return null; }
-            yield return Shot("13_story", 2);
-            Screens.I.SkipScene(); yield return Shot("14_brief", 1.5f);
-            Screens.I.PressFirst();   // DRIVE
+            Screens.I.Garage("paint"); yield return Shot("10_garage_paint", 2);
+            Screens.I.Garage("up"); yield return Shot("11_garage_tuning", 1);
+            Screens.I.Garage("crew"); yield return Shot("12_garage_crew", 1);
+            Screens.I.Settings(() => Screens.I.Title()); yield return Shot("12b_settings", 1);
+            Game.I.NewNight(0);
+            yield return Shot("13_intro", 2.5f);
+            for (int i = 0; i < 4; i++) { Screens.I.SendMessage("Update", SendMessageOptions.DontRequireReceiver); yield return null; }
+            Screens.I.SkipScene();
+            yield return Until(() => Run.I != null && Run.I.S != null && City.I != null && Game.I.state == Game.State.Menu, 20);
+            yield return new WaitForSecondsRealtime(3);
+            yield return Shot("14_scene_lantern", 2);
+            Screens.I.SkipScene(); yield return Shot("15_district_card", 2);
+            Screens.I.PressFirst();
+            yield return Until(() => Run.I.driving, 10);
             var R = Run.I; var car = R.car; var P = City.P;
             car.control = false; ChaseCam.I.enabled = true; ChaseCam.I.Snap();
-            car.throttleIn = 1; yield return new WaitForSecondsRealtime(2.5f); car.throttleIn = .35f;
-            Hud.I.Talk(Crew.OnShift.name + " // RADIO", Crew.OnShift.face.accent, Crew.OnShift.radio[0], Crew.OnShift.Portrait, 8);
-            yield return Shot("01_chase", 1.2f);
-            Note($"run: district {R.district} {R.theme.name} quota {R.quota} jobs {Jobs.I.board.Count} hull {R.hull}/{R.hullMax}");
-            car.throttleIn = 0; car.brakeIn = 1; yield return new WaitForSecondsRealtime(1.5f); car.brakeIn = 0;
+            car.throttleIn = 1; yield return new WaitForSecondsRealtime(2.2f); car.throttleIn = .35f;
+            Hud.I.Voice("INSOMNIA", "If you watch long enough, you can see the vines grow. Not much, but enough.", true);
+            Hud.I.Pop("NEAR MISS", "+25", "#ffb000");
+            yield return Shot("01_drive_hud", 1.6f);
+            log.AppendLine($"  run: chapter {R.S.di} {R.ThemeId} quota {R.Quota} offers {R.fares.offers.Count} pads {R.fares.pads.Count} hull {R.S.hull}/{R.S.hullMax}");
+            car.throttleIn = 0; car.brakeIn = 1; yield return new WaitForSecondsRealtime(1.2f); car.brakeIn = 0;
+            // a passenger: board the nearest kerb hail directly
+            if (R.fares.offers.Count > 0)
+            {
+                var o = R.fares.offers.Find(x => x.spot.pad == null) ?? R.fares.offers[0];
+                car.Place(o.spot.pos, Vector3.forward); yield return new WaitForSecondsRealtime(.3f); car.rb.linearVelocity = Vector3.zero;
+                yield return Until(() => R.fares.active != null, 4);
+                ChaseCam.I.Snap(); car.throttleIn = .5f; yield return new WaitForSecondsRealtime(1.5f); car.throttleIn = 0;
+                yield return Shot("02_fare", 1.2f);
+            }
+            // a Halcyon hail
+            R.heat.heat = 2.2f; var hs = D.Arr("HAILS"); R.heat.hail = new Heat.Hail { def = hs[0], t = 11, diffs = new[] { 10, 11, 9 } }; Hud.I.Hail(R.heat.hail, R.S, i => { });
+            yield return Shot("03_hail", 1.2f);
+            R.heat.Answer(0, R.S); yield return Shot("03b_hail_roll", 2.2f);
+            R.heat.Reset(); Hud.I.CloseHail();
+            // a street encounter (the fence: talk, a check and a shop)
+            car.rb.linearVelocity = Vector3.zero; car.throttleIn = 0; car.brakeIn = 1;
+            object ev = null; foreach (var e in D.Arr("ENCOUNTERS")) if (D.S(e, "npc") != null) { ev = e; break; }
+            if (ev != null)
+            {
+                R.enc.BeginScene(ev, how => { });
+                yield return Shot("04_encounter_walkin", 2.2f);
+                yield return Until(() => R.enc.active != null && R.enc.active.phase == "talk", 6);
+                yield return Shot("04b_encounter_talk", 2.5f);
+                yield return new WaitForSecondsRealtime(6);
+                yield return Shot("04c_encounter_opts", .5f);
+                R.enc.Abort(); Hud.I.Show(true);
+            }
+            car.brakeIn = 0; car.frozen = false;
             Hud.I.Show(false);
-            Cam(new Vector3(3 * P + 7.6f, 1.7f, 2 * P + 30), new Vector3(3 * P - 2, 4, 2 * P + 75)); yield return Shot("02_street");
-            Cam(new Vector3(2 * P + 2, 16, 2 * P + 2), new Vector3(2 * P + 60, 4, 2 * P + 30), 62); yield return Shot("04_junction");
-            Cam(new Vector3(1 * P, 70, 1 * P), new Vector3(3.5f * P, 10, 3.5f * P), 62); yield return Shot("05_rooftops");
+            Cam(new Vector3(3 * P + 7.6f, 1.7f, 2 * P + 30), new Vector3(3 * P - 2, 4, 2 * P + 75)); yield return Shot("05_street");
+            Cam(new Vector3(2 * P + 2, 16, 2 * P + 2), new Vector3(2 * P + 60, 4, 2 * P + 30), 62); yield return Shot("06_junction");
+            Cam(new Vector3(1 * P, 70, 1 * P), new Vector3(3.5f * P, 10, 3.5f * P), 62); yield return Shot("07_rooftops");
             var cp = car.transform.position; var cf = car.transform.forward; var cr = car.transform.right;
-            Cam(cp + cf * 5.5f + cr * 3.2f + Vector3.up * 1.2f, cp + Vector3.up * .8f, 40); yield return Shot("06_cab");
-            Cam(cp - cf * 6.5f - cr * 2.5f + Vector3.up * 1.6f, cp + Vector3.up * .7f, 42); yield return Shot("06b_cab_rear");
+            Cam(cp + cf * 5.5f + cr * 3.2f + Vector3.up * 1.2f, cp + Vector3.up * .8f, 40); yield return Shot("08_cab");
+            Cam(cp - cf * 6.5f - cr * 2.5f + Vector3.up * 1.6f, cp + Vector3.up * .7f, 42); yield return Shot("08b_cab_rear");
+            Cam(cp - cf * 7.5f + Vector3.up * 2.2f, cp + Vector3.up * .8f, 40); yield return Shot("08c_cab_behind");
             Hud.I.Show(true); ChaseCam.I.enabled = true; ChaseCam.I.Snap();
-            car.ToggleFlight(); car.SetAltitude(36); yield return new WaitForSecondsRealtime(4f);
+            car.lift = 1; car.ToggleFlight(); car.SetAltitude(36); yield return new WaitForSecondsRealtime(4f);
             car.throttleIn = .6f; car.steerIn = .3f; yield return new WaitForSecondsRealtime(2.5f); car.steerIn = 0;
-            yield return Shot("07_flight", 1.0f);
+            yield return Shot("09_flight", 1.0f);
             car.throttleIn = 0;
-            // between districts
-            R.EndDistrict(); yield return Shot("16_modpick", 1.5f);
-            Screens.I.PressFirst(); yield return Shot("17_salesman", 1.5f);
-            Screens.I.PressFirst(); yield return Shot("18_pit", 1.5f);
-            Screens.I.Results(R, false); yield return Shot("19_results", 1.5f);
-            Screens.I.Garage(); yield return null;
-            Screens.I.GetType(); // crew + upgrades screens via the garage menu
-            var m = FindFirstObjectByType<Menu>(); if (m != null && m.items.Count > 2) { m.items[1].act(); yield return Shot("11_crew", 1.2f); }
-            Screens.I.Garage(); yield return null; m = FindFirstObjectByType<Menu>(); if (m != null && m.items.Count > 2) { m.items[2].act(); yield return Shot("12_upgrades", 1.2f); }
+            Game.I.TogglePause(); yield return Shot("09b_pause", 1); Game.I.TogglePause();
+            // the end of the chapter
+            R.EndDistrict();
+            yield return Shot("16_chapter_end", 2.5f);
+            Screens.I.SkipScene(); yield return Shot("17_pit", 2);
+            Screens.I.PressFirst(); Screens.I.PressLast(); yield return Shot("18_route", 2);
+            Screens.I.Results("wreck", R.S, 40, 12, () => { }); yield return Shot("19_receipt", 1.5f);
             File.WriteAllText(Path.Combine(dir, "capture_log.txt"), log.ToString());
             yield return new WaitForSecondsRealtime(1);
             Application.Quit();

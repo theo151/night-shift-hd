@@ -288,22 +288,17 @@ for side in (1, -1):
     boolean(hull, prism_z("_hvent", [(.50 * side, 2.26), (.76 * side, 2.15), (.76 * side, 1.98), (.50 * side, 2.05)], .672, 1.2, MT['vent']))
     boolean(hull, prism_u("_lip", [(.10 * side, .27), (.62 * side, .29), (.66 * side, .36), (.12 * side, .36)], 2.40, 3.2, MT['vent']))
 # rear: recessed tail panel + engine-cover louvres on the deck
-boolean(hull, prism_u("_rearpanel", [(-.78, .46), (.78, .46), (.74, .86), (-.74, .86)], -2.95, -2.745, MT['trim']))
-for k in range(7):
-    u0 = -1.70 - k * .12
-    boolean(hull, prism_z("_louvre", [(-.40, u0), (.40, u0), (.40, u0 - .055), (-.40, u0 - .055)], .965, 1.2, MT['vent']))
+# rear: recessed engine deck inside the wing hoop
+boolean(hull, prism_z("_deck", [(-.62, -1.95), (.62, -1.95), (.62, -2.86), (-.62, -2.86)], .935, 1.3, MT['under']))
 log("cuts", len(hull.data.polygons))
 for ob in [hull] + covers: finish(ob, .009, 2, 28)
 
 # rear fins + wing (dark livery)
 fins = []
 for side in (1, -1):
-    f = prism_x("Fin%s" % ("L" if side > 0 else "R"), [(-1.36, .90), (-2.74, .88), (-2.88, 1.45), (-2.42, 1.48), (-1.92, 1.21)], .855 * side, .935 * side, BODYD, root)
-    for k in range(3):
-        u0 = -2.06 - k * .2
-        boolean(f, prism_x("_slot", [(u0, 1.07 + k * .03), (u0 - .1, 1.07 + k * .03), (u0 - .03, 1.33), (u0 + .07, 1.33)], .80 * side, 1.0 * side, MT['vent']))
+    f = prism_x("Fin%s" % ("L" if side > 0 else "R"), [(-1.36, .90), (-2.84, .88), (-2.95, 1.47), (-2.40, 1.49), (-1.92, 1.21)], .80 * side, .93 * side, BODYD, root)
     fins.append(finish(f, .006, 2, 30))
-wing = prism_x("Wing", [(-1.90, 1.43), (-2.02, 1.468), (-2.90, 1.485), (-2.90, 1.405), (-2.02, 1.40)], -1.0, 1.0, BODYD, root)
+wing = prism_x("Wing", [(-1.90, 1.43), (-2.02, 1.468), (-2.97, 1.49), (-2.97, 1.40), (-2.02, 1.40)], -.93, .93, BODYD, root)
 fins.append(finish(wing, .006, 2, 30))
 body_objs = [hull] + covers + fins
 
@@ -379,15 +374,25 @@ for sx in (1, -1):
         inter.append(box("ScoopFin", P(.86 * sx, 1.04 - k * .11, .37), (.05, .018, .2), MT['metal'], root, bev=.003))
     for k in range(5):   # hood vent slats
         inter.append(box("HVentFin", P(.63 * sx, 2.18 - k * .04, .684), (.22, .01, .02), MT['metal'], root, bev=0))
-glows.append(strip("Rear", (.5, -2.75, .50), (-.5, -2.75, .50), .012, MT['glow'], root))
-for sx in (1, -1):   # twin round tail clusters, thruster nozzles, wing trailing LED
-    glows.append(cyl_obj("TailRing", P(.50 * sx, -2.742, .66), .15, .15, .03, MT['tail'], root, seg=32, rot=(math.radians(90), 0, 0), bev=0))
-    inter.append(cyl_obj("TailLens", P(.50 * sx, -2.758, .66), .115, .115, .03, MT['lens'], root, seg=32, rot=(math.radians(90), 0, 0), bev=0))
-    glows.append(cyl_obj("TailCore", P(.50 * sx, -2.774, .66), .045, .045, .01, MT['tail'], root, seg=20, rot=(math.radians(90), 0, 0), bev=0))
-    inter.append(cyl_obj("Nozzle", P(.26 * sx, -2.80, .36), .10, .085, .16, MT['metal'], root, seg=28, rot=(math.radians(90), 0, 0), bev=.004))
-    glows.append(cyl_obj("NozzleGlow", P(.26 * sx, -2.875, .36), .07, .07, .01, MT['glow'], root, seg=24, rot=(math.radians(90), 0, 0), bev=0))
-    glows.append(strip("WingTail", (.86 * sx, -2.905, 1.44), (.10 * sx, -2.905, 1.44), .018, MT['tail'], root))
-glows.append(quad_uv("Plate", [P(.24, -2.752, .47), P(-.24, -2.752, .47), P(-.24, -2.752, .545), P(.24, -2.752, .545)], MT['plate'], root))
+# tail (matched to the reference): a gunmetal fascia with four louvred grille blocks, a centre plate panel,
+# amber corner markers and a slim red lamp strip under the wing; ribs inside the wing hoop; spine on the deck
+TU = -2.806
+inter.append(box("Fascia", P(0, TU - .012, .645), (1.62, .03, .50), MT['trim'], root, bev=.02))
+for gx in (-.62, -.33, .33, .62):
+    inter.append(box("Grille", P(gx, TU - .03, .60), (.25, .02, .30), MT['vent'], root, bev=.006))
+    for k in range(6): inter.append(box("GrilleSlat", P(gx - .1 + k * .04, TU - .045, .60), (.014, .03, .28), MT['metal'], root, bev=0))
+inter.append(box("PlatePanel", P(0, TU - .035, .62), (.30, .025, .36), MT['trim'], root, bev=.008))
+glows.append(quad_uv("Plate", [P(.12, TU - .049, .50), P(-.12, TU - .049, .50), P(-.12, TU - .049, .58), P(.12, TU - .049, .58)], MT['plate'], root))
+glows.append(box("TailStrip", P(0, TU - .03, .865), (1.5, .012, .022), MT['tail'], root, bev=0))
+for sx in (1, -1):
+    glows.append(box("TailMarker", P(sx * .74, TU - .032, .80), (.08, .012, .03), MT['glow'], root, bev=0))
+    glows.append(box("TailLamp", P(sx * .47, TU - .032, .80), (.22, .012, .03), MT['tail'], root, bev=0))
+    glows.append(strip("WingTail", (.84 * sx, -2.975, 1.445), (.10 * sx, -2.975, 1.445), .018, MT['tail'], root))
+    for k in range(5): inter.append(box("HoopRib", P(.79 * sx, -2.62, 1.0 + k * .085), (.03, .26, .022), MT['metal'], root, bev=0))
+inter.append(box("DeckSpine", P(0, -2.38, .96), (.16, .85, .07), MT['trim'], root, bev=.012))
+for k in range(4): inter.append(box("DeckVent", P(0, -2.05 - k * .2, .997), (.10, .06, .012), MT['vent'], root, bev=0))
+inter.append(box("Diffuser", P(0, -2.70, .30), (1.3, .25, .06), MT['vent'], root, bev=.004))
+for k in range(5): inter.append(box("DiffFin", P(-.5 + k * .25, -2.74, .27), (.02, .3, .1), MT['vent'], root, bev=0))
 # roof sign
 SU, SZ = .02, 1.30
 inter.append(box("SignBox", P(0, SU, SZ + .095), (.86, .30, .17), MT['trim'], root, bev=.012))

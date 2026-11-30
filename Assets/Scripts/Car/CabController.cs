@@ -15,7 +15,9 @@ namespace NightShift
         public bool control = true, flying; public float fold;
         public float Speed => rb.linearVelocity.magnitude; public float SpeedKmh => Speed * 3.6f;
         public float boost = 1f, lift = 1f; public bool boosting; public float driftCharge;
-        public float nitroGain = 1, nitroBurn = 1; public bool drifting; public bool Airborne => !flying && fold < .1f && veh.Grounded == 0;
+        public float nitroGain = 1, nitroBurn = 1, engineMul = 1, topMul = 1, gripMul = 1, driftChargeMul = 1, liftDrain = 1; public bool frozen;
+        /// <summary>Feel events for the game layer: driftTier(k), driftBoost(k), land(impact; air seconds in .air), liftOn, liftOff, noCharge, boost.</summary>
+        public System.Action<string, float> OnEvent; public float airTime, lastAir; int driftTier; bool wasBoosting; public bool drifting; public bool Airborne => !flying && fold < .1f && veh.Grounded == 0;
         public float throttleIn, steerIn, brakeIn; public bool driftIn, boostIn, climbIn, diveIn;
         float altTarget, driftTime; bool wasDrifting;
         static readonly Vector3[] Thrusters = { new(-.85f, .45f, 1.7f), new(.85f, .45f, 1.7f), new(-.85f, .45f, -1.65f), new(.85f, .45f, -1.65f) };
@@ -51,8 +53,9 @@ namespace NightShift
 
         public void ToggleFlight()
         {
-            if (!flying && lift > .15f) { flying = true; altTarget = transform.position.y + 6; Sfx.Play("lift"); }
-            else if (flying) { flying = false; Sfx.Play("land"); }
+            if (!flying && lift > .15f) { flying = true; altTarget = transform.position.y + 6; Sfx.Play("lift"); OnEvent?.Invoke("liftOn", 0); }
+            else if (!flying) { OnEvent?.Invoke("noCharge", 0); }
+            else { flying = false; Sfx.Play("land"); OnEvent?.Invoke("liftOff", 0); }
         }
         public void SetAltitude(float y) { altTarget = y; }
 
@@ -62,11 +65,14 @@ namespace NightShift
         {
             float dt = Time.fixedDeltaTime;
             fold = Mathf.MoveTowards(fold, flying ? 1 : 0, dt * 1.4f);
+            if (frozen) { rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, Vector3.zero, dt * 8); rb.angularVelocity = Vector3.Lerp(rb.angularVelocity, Vector3.zero, dt * 8); throttleIn = 0; steerIn = 0; brakeIn = 1; boostIn = false; driftIn = false; }
             boosting = boostIn && boost > .02f;
+            if (boosting && !wasBoosting) OnEvent?.Invoke("boost", 0); wasBoosting = boosting;
+            veh.engine = 9800 * engineMul; veh.topSpeed = 48 * topMul; veh.gripScale = gripMul;
             boost = Mathf.Clamp01(boost + (boosting ? -dt * .25f / nitroBurn : dt * .05f * nitroGain));
             veh.enabled = fold < .35f;
             if (flying || fold > .35f) Fly(dt); else Drive(dt);
-            if (flying) { lift = Mathf.Max(0, lift - dt * .01f); if (lift <= 0) flying = false; }
+            if (flying) { lift = Mathf.Max(0, lift - dt * .011f * liftDrain); if (lift <= 0) { flying = false; OnEvent?.Invoke("chargeOut", 0); } }
             else lift = Mathf.Min(1, lift + dt * .05f);
         }
 
@@ -79,12 +85,20 @@ namespace NightShift
             veh.Step(dt);
             float slipAngle = Vector3.SignedAngle(transform.forward, Vector3.ProjectOnPlane(rb.linearVelocity, transform.up), transform.up);
             drifting = veh.Grounded >= 2 && rb.linearVelocity.magnitude > 10 && Mathf.Abs(slipAngle) > 12;
-            if (drifting) { driftTime += dt; driftCharge = Mathf.Clamp01(driftTime / 1.8f); }
+            if (drifting)
+            {
+                driftTime += dt * driftChargeMul; driftCharge = Mathf.Clamp01(driftTime / 2.4f);
+                int tier = driftTime > 2.4f ? 3 : driftTime > 1.4f ? 2 : driftTime > .6f ? 1 : 0;
+                if (tier > driftTier) { driftTier = tier; OnEvent?.Invoke("driftTier", tier); }
+            }
             else if (wasDrifting)
             {
-                if (driftCharge > .4f) { rb.AddForce(transform.forward * (5 + 7 * driftCharge), ForceMode.VelocityChange); Sfx.Play("turbo"); }
-                driftTime = 0; driftCharge = 0;
+                if (driftTier > 0) { rb.AddForce(transform.forward * (3 + 3.5f * driftTier), ForceMode.VelocityChange); Sfx.Play("turbo"); OnEvent?.Invoke("driftBoost", driftTier); }
+                driftTime = 0; driftCharge = 0; driftTier = 0;
             }
+            // airtime and landings
+            if (veh.Grounded == 0) airTime += dt;
+            else { if (airTime > .25f) { lastAir = airTime; OnEvent?.Invoke("land", Mathf.Abs(Mathf.Min(0, rb.linearVelocity.y)) + airTime * 4); } airTime = 0; }
             wasDrifting = drifting;
             if (Vector3.Dot(transform.up, Vector3.up) < .1f && rb.linearVelocity.magnitude < 2) rb.AddTorque(transform.forward * 9000 * Mathf.Sign(Vector3.Dot(transform.right, Vector3.up)));
         }

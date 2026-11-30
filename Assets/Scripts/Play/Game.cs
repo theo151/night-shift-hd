@@ -3,9 +3,8 @@ using UnityEngine;
 namespace NightShift
 {
     /// <summary>
-    /// The top-level flow: title → Moss's garage → a night of five districts and the Spire → results → garage.
-    /// Owns the world (city, people, traffic are rebuilt per district with that district's theme), pause, livery,
-    /// the title/garage camera orbit and the narrator's stray thoughts while you drive.
+    /// The top-level flow: title → Moss's garage → a night of chapters → receipt → title. Owns the world (city, people
+    /// and traffic are rebuilt per district with that district's look), pause, livery, and the menu cameras.
     /// </summary>
     public class Game : MonoBehaviour
     {
@@ -13,7 +12,7 @@ namespace NightShift
         public enum State { Title, Menu, Drive, Paused }
         public State state = State.Title;
         public bool Driving => state == State.Drive;
-        public CabController car; float thoughtT = 60, chatterT = 40; int thoughtI;
+        public CabController car;
 
         public static Game Create() { var go = new GameObject("Game"); I = go.AddComponent<Game>(); return I; }
 
@@ -24,38 +23,41 @@ namespace NightShift
             if (Peds.I != null) Destroy(Peds.I.gameObject);
             if (Traffic.I != null) Destroy(Traffic.I.gameObject);
             var city = City.Create(seed, theme);
-            Peds.Create(city, theme.key == "corp" || theme.key == "spire" ? 160 : 230, 110);
-            Traffic.Create(city, theme.key == "docks" ? 44 : 60, theme.key == "corp" || theme.key == "spire" ? 70 : 40);
+            Peds.Create(city, theme.key == "spire" ? 140 : 220, 110);
+            Traffic.Create(city, theme.key == "drowned" ? 40 : 56, theme.key is "stacks" or "spire" ? 70 : 40);
         }
 
-        public void Orbit(bool on)
+        /// <summary>Menu cameras: a high slow drift over the city for the title, a close orbit of the cab for the garage and pit.</summary>
+        public void Orbit(string mode)
         {
-            if (City.I == null) return;
-            ChaseCam.I.orbit = on; ChaseCam.I.enabled = true;
-            if (on)
+            if (City.I == null || car == null) return;
+            var cc = ChaseCam.I; cc.enabled = true; cc.cine = false;
+            if (Run.I == null || !Run.I.driving)
             {
-                // park the cab on the corner outside the garage and circle it slowly
                 var p = new Vector3(1 * City.P - City.Road * .35f, 0, 1 * City.P + 16);
                 car.Place(p, Vector3.forward); car.control = false;
-                ChaseCam.I.orbitCenter = p + Vector3.up * .6f;
+                cc.orbit = true; cc.orbitMode = mode; cc.orbitCenter = mode == "title" ? City.I.SpireCenter : p;
             }
         }
 
-        public void NewNight()
+        public void NewNight(int from)
         {
             Run.Begin(car);
-            Run.I.StartDistrict(City.Themes[0]);
+            ChaseCam.I.orbit = false;
+            Run.I.StartRun(from);
         }
         public void EndNight()
         {
             if (Run.I != null) Destroy(Run.I.gameObject);
-            Look.I.Mood("market"); Screens.I.Garage();
+            Spire.I?.Cleanup();
+            BuildWorld(20261130, City.ThemeOf("lantern")); Look.I.Mood("lantern");
+            Screens.I.Title();
         }
         public void Abandon()
         {
-            state = State.Menu; Time.timeScale = 1;
-            if (Run.I != null) { Run.I.driving = false; Run.I.over = true; car.Release(); Jobs.I.Clear(); Drones.I.Clear(); Spire.I?.Cleanup(); Destroy(Run.I.gameObject); }
-            Screens.I.Garage();
+            Time.timeScale = 1;
+            if (Run.I != null && Run.I.S != null) { Screens.I.ClearAll(); Run.I.EndRun("quit"); }
+            else Screens.I.Title();
         }
 
         public void TogglePause()
@@ -79,15 +81,8 @@ namespace NightShift
 
         void Update()
         {
-            if (state == State.Drive || state == State.Paused)
-                if (Input.GetKeyDown(KeyCode.Escape)) { TogglePause(); return; }
-            if (state != State.Drive) return;
-            if (Input.GetKeyDown(KeyCode.V)) ChaseCam.I.view = (ChaseCam.I.view + 1) % 3;
-            // the crew on the radio now and then, and the narrator's thoughts
-            var R = Run.I; if (R == null || !R.driving) return;
-            chatterT -= Time.deltaTime; thoughtT -= Time.deltaTime;
-            if (chatterT <= 0 && !Hud.I.Talking) { chatterT = Random.Range(50f, 85f); var c = Random.value < .6f ? Crew.OnShift : Crew.All[Random.Range(0, Crew.All.Length)]; if (Save.D.CrewUnlocked(c.id)) Hud.I.Talk(c.name + " // RADIO", c.face.accent, c.radio[Random.Range(0, c.radio.Length)], c.Portrait, 6); }
-            if (thoughtT <= 0 && !Hud.I.Talking) { thoughtT = Random.Range(70f, 120f); Hud.I.Talk("INSOMNIA", "c84cff", Screens.Thought(thoughtI++), null, 7); }
+            if ((state == State.Drive || state == State.Paused) && Input.GetKeyDown(KeyCode.Escape) && (Encounters.I == null || Encounters.I.active == null)) { TogglePause(); return; }
+            if (state == State.Drive && Input.GetKeyDown(KeyCode.V)) ChaseCam.I.view = (ChaseCam.I.view + 1) % 3;
         }
     }
 }

@@ -9,7 +9,9 @@ namespace NightShift
         public static ChaseCam I;
         public Transform target; public CabController car; Camera cam;
         Vector3 pos, vel; Vector3 look; float fov = 62, rollZ; public int view; // 0 chase, 1 far, 2 bumper
-        public bool orbit; float orbitT; public Vector3 orbitCenter;
+        public bool orbit; float orbitT; public Vector3 orbitCenter; public string orbitMode = "garage";
+        /// <summary>Encounter shots: a camera inside the cab looking out of the window at whoever's knocking.</summary>
+        public bool cine; public Vector3 cinePos, cineLook;
 
         public static ChaseCam Create(Camera c) { var cc = c.gameObject.AddComponent<ChaseCam>(); cc.cam = c; I = cc; return cc; }
         public void Snap() { if (target == null) return; Compute(out var p, out var l); pos = p; look = l; vel = Vector3.zero; transform.position = p; transform.LookAt(l); }
@@ -31,11 +33,19 @@ namespace NightShift
             float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
             if (orbit)
             {
-                orbitT += dt * .035f;
-                var p = orbitCenter + new Vector3(Mathf.Cos(orbitT) * 34, 9 + Mathf.Sin(orbitT * .7f) * 3, Mathf.Sin(orbitT) * 34);
-                transform.position = p; transform.LookAt(orbitCenter + Vector3.up * 7); cam.fieldOfView = 55; return;
+                orbitT += dt;
+                Vector3 p, at; float f;
+                if (orbitMode == "title") { float a = orbitT * .02f; p = orbitCenter + new Vector3(Mathf.Cos(a) * 210, 150, Mathf.Sin(a) * 210); at = orbitCenter + Vector3.up * 10; f = 42; }
+                else if (orbitMode == "scene" || orbitMode == "district") { float a = orbitT * .03f + 1.2f; p = orbitCenter + new Vector3(Mathf.Cos(a) * 60, 34, Mathf.Sin(a) * 60); at = orbitCenter + new Vector3(0, 14, 0); f = 50; }
+                else { float a = orbitT * .12f + 2.2f; p = orbitCenter + new Vector3(Mathf.Cos(a) * 7.4f, 2.1f, Mathf.Sin(a) * 7.4f); at = orbitCenter + new Vector3(0, .55f, 0); f = 38; }
+                transform.position = p; transform.LookAt(at); cam.fieldOfView = f; return;
             }
             if (target == null) return;
+            if (cine)
+            {
+                pos = Vector3.Lerp(pos, cinePos, 1 - Mathf.Exp(-dt * 5)); look = Vector3.Lerp(look, cineLook, 1 - Mathf.Exp(-dt * 5));
+                transform.SetPositionAndRotation(pos, Quaternion.LookRotation(look - pos, Vector3.up)); cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, 48, 1 - Mathf.Exp(-dt * 4)); return;
+            }
             Compute(out var want, out var wantLook);
             // keep the camera out of walls
             var from = target.position + Vector3.up * 1.6f; var dir = want - from; float d = dir.magnitude;
