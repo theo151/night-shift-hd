@@ -125,12 +125,12 @@ namespace NightShift.EditorTools
         static void CityMats()
         {
             // walls (tinted per building through a property block; base tint here is neutral)
-            Pbr("Wall_tile", "tile", 1, new Color(.9f, .9f, .88f), .6f);
-            Pbr("Wall_render", "render", 2, new Color(.85f, .83f, .8f));
-            Pbr("Wall_concrete", "concrete", 2, new Color(.8f, .8f, .8f), 1.2f);
-            Pbr("Wall_brick", "brick", 1, new Color(1, 1, 1), 1.0f);
+            Pbr("Wall_tile", "tile", 4, new Color(.9f, .9f, .88f), .6f);
+            Pbr("Wall_render", "render", 4, new Color(.85f, .83f, .8f));
+            Pbr("Wall_concrete", "concrete", 4, new Color(.8f, .8f, .8f), 1.2f);
+            Pbr("Wall_brick", "brick", 4, new Color(1, 1, 1), 1.0f);
             Pbr("Wall_metal", "metal", 2, new Color(.75f, .78f, .8f), .8f);
-            Pbr("Trim", "concrete", 2, new Color(.62f, .6f, .57f), .8f);
+            Pbr("Trim", "concrete", 4, new Color(.62f, .6f, .57f), .8f);
             Pbr("Shutter", "shutter", 1, new Color(.8f, .8f, .82f), 1.2f);
             Pbr("Wood", "wood", 1, new Color(1, .95f, .9f));
             Pbr("Asphalt", "asphalt", 4, new Color(1, 1, 1), 1.0f);

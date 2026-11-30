@@ -59,7 +59,7 @@ class Writer:
                 key = (round(p.x, 5), round(p.y, 5), round(p.z, 5), round(n.x, 3), round(n.y, 3), round(n.z, 3), round(uv[0], 5), round(uv[1], 5))
                 k = verts.get(key)
                 if k is None:
-                    k = len(P); verts[key] = k; P += cv(p); N += cv(n); UV += [uv[0], uv[1]]
+                    k = len(P) // 3; verts[key] = k; P += cv(p); N += cv(n); UV += [uv[0], uv[1]]
                 idx.append(k)
             subs.setdefault(mi, []).extend([idx[0], idx[2], idx[1]])
         mats = [s.material for s in ob.material_slots] if ob.material_slots else [None]

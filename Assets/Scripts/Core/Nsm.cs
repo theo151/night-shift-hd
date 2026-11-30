@@ -98,7 +98,17 @@ namespace NightShift
             var m = new Mesh { name = file + "/" + mi.name };
             if (mi.vc > 65000) m.indexFormat = IndexFormat.UInt32;
             m.SetVertices(pv); m.SetNormals(nv); m.SetUVs(0, uv); m.subMeshCount = mi.sub.Count;
-            for (int k = 0; k < mi.sub.Count; k++) m.SetTriangles(Ints(mi.sub[k].off, mi.sub[k].ic), k, false);
+            // files from exporter v1 stored float offsets (3 × index); detect and repair
+            var subs = new int[mi.sub.Count][]; int maxI = 0; bool allMul3 = true;
+            for (int k = 0; k < subs.Length; k++) { subs[k] = Ints(mi.sub[k].off, mi.sub[k].ic); foreach (var x in subs[k]) { if (x > maxI) maxI = x; if (x % 3 != 0) allMul3 = false; } }
+            bool fix = maxI >= mi.vc && allMul3;
+            for (int k = 0; k < subs.Length; k++)
+            {
+                var ii = subs[k];
+                if (fix) for (int q = 0; q < ii.Length; q++) ii[q] /= 3;
+                for (int q = 0; q < ii.Length; q++) if (ii[q] >= mi.vc) ii[q] = 0;   // never hand Unity a bad index
+                m.SetTriangles(ii, k, false);
+            }
             m.RecalculateBounds(); m.RecalculateTangents(); m.UploadMeshData(false);
             return meshes[i] = m;
         }
