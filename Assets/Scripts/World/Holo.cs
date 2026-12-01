@@ -32,11 +32,11 @@ namespace NightShift
             int n = 0;
             foreach (var b in c.buildings)
             {
-                if (b.size.y < 60 || n >= 7 || !r.Chance(.5f)) continue; n++;
+                if (b.size.y < 45 || n >= 14 || !r.Chance(.6f)) continue; n++;
                 var go = new GameObject("Searchlight"); go.transform.SetParent(root, false); go.transform.position = new Vector3(b.center.x, b.max.y + 1.5f, b.center.z);
                 var l = go.AddComponent<Light>(); go.AddHDLight(LightType.Spot);
                 l.type = LightType.Spot; l.spotAngle = 5.5f; l.innerSpotAngle = 3; l.color = new Color(.85f, .92f, 1f); l.lightUnit = LightUnit.Lumen; l.intensity = 900000; l.range = 1200; l.shadows = LightShadows.None;
-                var hd = go.GetComponent<HDAdditionalLightData>(); hd.volumetricDimmer = 4f; hd.fadeDistance = 3000; hd.volumetricFadeDistance = 2000;
+                var hd = go.GetComponent<HDAdditionalLightData>(); hd.volumetricDimmer = 8f; hd.fadeDistance = 3000; hd.volumetricFadeDistance = 2000;
                 go.AddComponent<Sweep>().Init(r.Range(0f, 10f));
             }
         }
@@ -56,7 +56,7 @@ namespace NightShift
         void Update()
         {
             t += Time.deltaTime;
-            float flick = Mathf.PerlinNoise(seed, t * 2.3f) > .93f ? .6f : 1f; flick *= .96f + .04f * Mathf.Sin(t * 9 + seed);
+            float flick = .985f + .015f * Mathf.Sin(t * 1.7f + seed);   // a slow breathe, no random dropouts (they read as flicker bugs)
             int f = s.frames > 1 ? (int)(t * 3) % s.frames : 0;
             rend.GetPropertyBlock(mpb);
             mpb.SetVector(ST, new Vector4(1, 1, f * s.fw, 0));

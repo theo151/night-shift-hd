@@ -24,7 +24,7 @@ namespace NightShift
         void Build()
         {
             var rnd = new System.Random(3); float lp = 0, lp2 = 0, br = 0;
-            clips["rain"] = Make("rain", 4, t => { float w = (float)rnd.NextDouble() * 2 - 1; lp += (w - lp) * .35f; lp2 += (lp - lp2) * .2f; float drop = rnd.NextDouble() < .002 ? (float)rnd.NextDouble() : 0; br = br * .93f + drop; return (lp - lp2) * .6f + br * .25f * w; }, true);
+            clips["rain"] = Make("rain", 4, t => { float w = (float)rnd.NextDouble() * 2 - 1; lp += (w - lp) * .35f; lp2 += (lp - lp2) * .2f; return (lp - lp2) * .6f; }, true);   // no random impulses: they read as pops
             float h1 = 0;
             clips["hum"] = Make("hum", 6, t => { float w = (float)rnd.NextDouble() * 2 - 1; h1 += (w - h1) * .01f; return h1 * 2.5f + Mathf.Sin(t * 2 * Mathf.PI * 55) * .02f; }, true);
             clips["engine"] = Make("engine", 2, t => Mathf.Sin(t * 2 * Mathf.PI * 110) * .35f + Mathf.Sin(t * 2 * Mathf.PI * 220.5f) * .18f + Mathf.Sin(t * 2 * Mathf.PI * 331) * .08f, true);
@@ -48,8 +48,18 @@ namespace NightShift
             music = Loop(clips["music"], .22f);
         }
 
+        /// <summary>World sound: fades out with distance from the camera (traffic knocks, pedestrians), never heard across the city.</summary>
+        public static void PlayAt(string n, Vector3 pos, float vol = 1, float pitch = 1, float range = 35)
+        {
+            var cam = Camera.main; if (cam == null) return;
+            float k = 1 - Vector3.Distance(cam.transform.position, pos) / range; if (k <= .03f) return;
+            Play(n, vol * k * k, pitch);
+        }
+        static float lastAt; static string lastN;
         public static void Play(string n, float vol = 1, float pitch = 1)
         {
+            if (n == lastN && Time.unscaledTime - lastAt < .06f) return;   // stacked copies of one clip pop
+            lastN = n; lastAt = Time.unscaledTime;
             if (I == null || !I.clips.TryGetValue(n, out var c)) return;
             float v = vol * Save.D.volume;
             if (Mathf.Approximately(pitch, 1)) { I.one.PlayOneShot(c, v); return; }

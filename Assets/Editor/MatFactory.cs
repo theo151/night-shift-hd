@@ -224,6 +224,8 @@ namespace NightShift.EditorTools
             Plain("Cable", new Color(.01f, .01f, .01f), .2f, .5f);
             Plain("PaintWhite", new Color(.55f, .55f, .52f), 0, .55f);
             Plain("PaintYellow", new Color(.6f, .42f, .08f), 0, .55f);
+            Plain("PaintGreen", new Color(.06f, .2f, .12f), .1f, .45f); Plain("PaintBlue", new Color(.05f, .1f, .24f), .1f, .45f); Plain("PaintRed", new Color(.35f, .04f, .03f), .1f, .5f);
+            Plain("SigOff", new Color(.02f, .02f, .02f), 0, .8f);
             Plain("Roof", new Color(.12f, .12f, .12f), 0, .35f);
             Plain("Curtain", new Color(.025f, .035f, .05f), .85f, .92f);     // office curtain-wall glass: dark, mirror-like
             Plain("TrainBody", new Color(.42f, .44f, .46f), .6f, .55f);
@@ -283,10 +285,14 @@ namespace NightShift.EditorTools
             Glow("UmbrellaRim", new Color(.4f, .9f, 1f), 260);
             Glow("UmbrellaRimPink", new Color(1f, .3f, .7f), 260);
             Glow("Searchlight", new Color(.9f, .95f, 1f), 1200);
+            Glow("SigRed", new Color(1f, .06f, .04f), 260); Glow("SigAmber", new Color(1f, .5f, .04f), 240); Glow("SigGreen", new Color(.1f, 1f, .55f), 240);
+            Glow("SigWalk", new Color(.9f, .95f, 1f), 140);
             // fx
             Fx("Rain", "fx_rain", new Color(.6f, .65f, .75f), 1.6f, true);
             Fx("Splash", "fx_soft", new Color(.7f, .75f, .85f), 3f, true);
             Fx("Steam", "fx_soft", new Color(.55f, .55f, .6f), 1.5f, false);
+            { var mm = Fx("Moon", "fx_moon", new Color(1f, .95f, .88f), 3.0f, false); mm.SetFloat("_EnableFogOnTransparent", 0); Done(mm); }
+            Fx("Puff", "fx_puff", new Color(.62f, .62f, .68f), 1.3f, false);     // 8-frame fading puff atlas: alpha fades by frame (HDRP Unlit has no vertex colour)
             Fx("BeaconFx", "fx_beam", new Color(.15f, .8f, 1f), 30, true);
             Fx("RingFx", "fx_ring", new Color(1f, .75f, .15f), 40, true);
             var ho = Fx("Holo", "signs", new Color(1, 1, 1), 14, true); ho.SetFloat("_DoubleSidedEnable", 0); Done(ho);

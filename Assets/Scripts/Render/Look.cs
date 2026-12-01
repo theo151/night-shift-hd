@@ -147,6 +147,7 @@ namespace NightShift
             rayTraced = q >= 3 && SystemInfo.supportsRayTracing;   // opt-in: "Ray traced" in Settings
             var mode = rayTraced ? RayCastingMode.RayTracing : RayCastingMode.RayMarching;
             ssr.tracing.Override(mode); if (ao != null) ao.rayTracing.Override(rayTraced);
+            hdCam.allowDeepLearningSuperSampling = rayTraced; hdCam.allowDynamicResolution = rayTraced;   // DLSS only to pay for RT; native + TAA is steadier on thin neon
             Debug.Log($"[NightShift] quality {q}, ray tracing {(rayTraced ? "on" : "off")} (supported {SystemInfo.supportsRayTracing})");
         }
 
@@ -179,8 +180,21 @@ namespace NightShift
             sky.middle.Override(mid); sky.top.Override(top); fog.albedo.Override(fogA); moon.intensity = moonLux; moon.color = moonC;
         }
 
+        Transform moonDisc;
         void LateUpdate()
         {
+            // the moon: a disc far out along the moonlight's direction, always facing the camera, riding with it like the sky
+            if (moonDisc == null && cam != null && moon != null)
+            {
+                var mb = new MeshBuilder(); mb.Quad(Mats.City("Moon"), new Vector3(-1, -1, 0), new Vector3(1, -1, 0), new Vector3(1, 1, 0), new Vector3(-1, 1, 0), Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+                mb.Quad(Mats.City("Moon"), new Vector3(1, -1, 0), new Vector3(-1, -1, 0), new Vector3(-1, 1, 0), new Vector3(1, 1, 0), Vector2.right, Vector2.zero, Vector2.up, Vector2.one);
+                moonDisc = mb.Bake("Moon", transform, false).transform;
+            }
+            if (moonDisc != null && cam != null)
+            {
+                var dir = -moon.transform.forward; dir.y = Mathf.Max(dir.y, .32f); dir.Normalize();
+                moonDisc.position = cam.transform.position + dir * 1400; moonDisc.rotation = Quaternion.LookRotation(-dir, Vector3.up) * Quaternion.Euler(0, 180, 0); moonDisc.localScale = Vector3.one * 34;
+            }
             if (cam == null || planar == null) return;
             // keep the mirror plane on the street under the camera (planar probes reflect about their own transform)
             var p = cam.transform.position; p.y = 0.02f;

@@ -58,7 +58,7 @@ namespace NightShift
             for (int k = 0; k < walkers; k++)
             {
                 int bi = r.Range(0, c.nx), bj = r.Range(0, c.nz);
-                float o = City.Road + City.Walk * .55f;
+                float o = City.Road + City.Walk * r.Range(.28f, .82f);   // each walker keeps its own line on the pavement
                 float x0 = bi * City.P + o, x1 = (bi + 1) * City.P - o, z0 = bj * City.P + o, z1 = (bj + 1) * City.P - o;
                 var path = new[] { new Vector3(x0, City.Kerb, z0), new Vector3(x1, City.Kerb, z0), new Vector3(x1, City.Kerb, z1), new Vector3(x0, City.Kerb, z1) };
                 if (r.Chance(.5f)) System.Array.Reverse(path);
@@ -109,7 +109,7 @@ namespace NightShift
             p.down = true; p.downT = 7f; p.rb.isKinematic = false;
             p.rb.AddForce(impulse + Vector3.up * impulse.magnitude * .35f, ForceMode.Impulse);
             p.rb.AddTorque(Random.onUnitSphere * impulse.magnitude * 1.5f, ForceMode.Impulse);
-            Sfx.Play("bump", .5f);
+            Sfx.PlayAt("bump", p.t.position, .5f);
         }
 
         public Vector3 NearestFacadeDir(Vector3 p)
@@ -136,6 +136,7 @@ namespace NightShift
                     continue;
                 }
                 // keep the crowd where the player is: walkers far from the camera re-enter the pavements of nearby blocks
+                var old = p.path;
                 if (p.walker && p.rb.isKinematic && (frame + i) % 20 == 0 && cam != null && cp.y < 120 && (p.t.position - cp).sqrMagnitude > 170 * 170)
                 {
                     int bi = Mathf.Clamp(Mathf.FloorToInt(cp.x / City.P) + r.Range(-1, 2), 0, city.nx - 1), bj = Mathf.Clamp(Mathf.FloorToInt(cp.z / City.P) + r.Range(-1, 2), 0, city.nz - 1);
@@ -143,10 +144,12 @@ namespace NightShift
                     float x0 = bi * City.P + o, x1 = (bi + 1) * City.P - o, z0 = bj * City.P + o, z1 = (bj + 1) * City.P - o;
                     var np = new[] { new Vector3(x0, City.Kerb, z0), new Vector3(x1, City.Kerb, z0), new Vector3(x1, City.Kerb, z1), new Vector3(x0, City.Kerb, z1) };
                     if (r.Chance(.5f)) System.Array.Reverse(np);
-                    p.path = np; p.seg = r.Range(0, 4); p.s = r.Range(0f, 50f);
-                    var na = np[p.seg]; var nb = np[(p.seg + 1) % 4];
-                    if (((na + nb) / 2 - cp).sqrMagnitude < 25 * 25) p.s = 0;   // don't pop in right in front of the camera
-                    p.t.position = Vector3.Lerp(na, nb, Mathf.Clamp01(p.s / Vector3.Distance(na, nb)));
+                    p.path = np; p.seg = r.Range(0, 4);
+                    var na = np[p.seg]; var nb = np[(p.seg + 1) % 4]; float sl = Vector3.Distance(na, nb);
+                    p.s = r.Range(0f, sl); var spot = Vector3.Lerp(na, nb, p.s / sl);
+                    if ((spot - cp).sqrMagnitude < 45 * 45) { p.path = old; continue; }   // never appear in view nearby
+                    p.speed = r.Range(1.0f, 1.7f); p.rate = p.speed / 1.35f;
+                    p.t.position = spot;
                 }
                 if (p.walker)
                 {

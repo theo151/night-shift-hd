@@ -73,6 +73,20 @@ namespace NightShift
                 float lane = line * City.P + off;
                 var p = alongX ? new Vector3(r.Range(-200, c.SizeX + 200), alt, lane) : new Vector3(lane, alt, r.Range(-200, c.SizeZ + 200));
                 go.transform.SetPositionAndRotation(p, Quaternion.LookRotation(dir));
+                // headlights: volumetric beams cutting forward through the rain (the nearest-to-centre two dozen), tail glow on all
+                {
+                    var tl = new MeshBuilder(); float hz2 = kei ? 1.75f : 2.36f;
+                    tl.Box(Mats.City("SigRed"), new Vector3(-.6f, .55f, -hz2 - .02f), new Vector3(.6f, .62f, -hz2 + .01f));
+                    tl.Box(Mats.City("LampCool"), new Vector3(-.7f, .45f, hz2 - .02f), new Vector3(-.4f, .52f, hz2 + .01f)); tl.Box(Mats.City("LampCool"), new Vector3(.4f, .45f, hz2 - .02f), new Vector3(.7f, .52f, hz2 + .01f));
+                    tl.Bake("Lamps", go.transform, false);
+                }
+                if (k < 26)
+                {
+                    var hg = new GameObject("Beam"); hg.transform.SetParent(go.transform, false); hg.transform.localPosition = new Vector3(0, .5f, kei ? 1.8f : 2.4f); hg.transform.localRotation = Quaternion.Euler(9, 0, 0);
+                    var hl = hg.AddComponent<Light>(); hg.AddHDLight(LightType.Spot); hl.type = LightType.Spot; hl.spotAngle = 28; hl.innerSpotAngle = 10; hl.color = new Color(.85f, .92f, 1f);
+                    hl.lightUnit = LightUnit.Lumen; hl.intensity = 9000; hl.range = 60; hl.shadows = LightShadows.None;
+                    var hhd = hg.GetComponent<HDAdditionalLightData>(); hhd.volumetricDimmer = 1.6f; hhd.fadeDistance = 400; hhd.volumetricFadeDistance = 260;
+                }
                 if (k < 14)
                 {
                     var lg = new GameObject("Glow"); lg.transform.SetParent(go.transform, false); lg.transform.localPosition = new Vector3(0, -.4f, 0);
@@ -137,7 +151,25 @@ namespace NightShift
             Vehicle.SetupBody(rb, mass, new Vector3(0, .5f, 0), new Vector3(mass * (4 * h.y * h.y + 4 * h.z * h.z) / 12, mass * (4 * h.x * h.x + 4 * h.z * h.z) / 12, mass * (4 * h.x * h.x + 4 * h.y * h.y) / 12 * 1.4f));
             var bc = root.AddComponent<BoxCollider>(); bc.center = new Vector3(0, h.y + .32f, 0); bc.size = new Vector3(h.x * 2, h.y * 2 - .3f, h.z * 2);
             bc.sharedMaterial = new PhysicsMaterial("Car") { dynamicFriction = .3f, staticFriction = .35f, bounciness = .1f };
-            var veh = new Vehicle(rb, centres, k.radius + .32f) { radius = k.radius, rest = .38f, spring = mass * 30, damperBump = mass * 2.6f, damperRebound = mass * 3.6f, antiRoll = mass * 5, engine = mass * 5.5f, topSpeed = 22, brake = mass * 11, grip = 1.0f, downforce = .5f };
+            // the player's models carry their own separated wheels: hub positions straight from the mesh
+            var hubs = new List<Transform>(); foreach (var t in model.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("Wheel_")) hubs.Add(t);
+            float rad = k.radius;
+            if (hubs.Count == 4)
+            {
+                foreach (var t in hubs) { var lp = root.transform.InverseTransformPoint(t.position); int i = (lp.z > 0 ? 0 : 2) + (lp.x < 0 ? 0 : 1); centres[i] = lp; }
+                rad = (centres[0].y + centres[1].y + centres[2].y + centres[3].y) / 4;
+            }
+            var veh = new Vehicle(rb, centres, rad + .32f) { radius = rad, rest = .38f, spring = mass * 30, damperBump = mass * 2.6f, damperRebound = mass * 3.6f, antiRoll = mass * 5, engine = mass * 5.5f, topSpeed = 22, brake = mass * 11, grip = 1.0f, downforce = .5f };
+            if (hubs.Count == 4)
+            {
+                foreach (var t in hubs)
+                {
+                    var lp = root.transform.InverseTransformPoint(t.position); int i = (lp.z > 0 ? 0 : 2) + (lp.x < 0 ? 0 : 1);
+                    var pv = new GameObject("W" + i).transform; pv.SetParent(root.transform, false); pv.localPosition = lp;
+                    t.SetParent(pv, true); veh.wheels[i].visual = pv;
+                }
+                if (root.GetComponent<WheelVisuals>() == null) root.AddComponent<WheelVisuals>().veh = veh;
+            }
             if (k.wheel != null)
             {
                 for (int i = 0; i < 4; i++)
@@ -148,6 +180,8 @@ namespace NightShift
                 }
             }
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 9;
+            var exd = root.AddComponent<ExhaustDriver>(); var vv = veh;
+            exd.systems = new[] { Steam.Exhaust(root.transform, new Vector3(-.35f, .28f, -h.z + .05f)) }; exd.throttle = () => Mathf.Max(.1f, vv.throttle);
             var tc = root.AddComponent<TrafficCar>(); tc.Init(this, veh); tc.cruise = r.Range(9f, 14f); tc.halfExtents = h;
             cars.Add(tc); Respawn(tc, true);
             root.AddComponent<WheelVisuals>().veh = veh;
@@ -222,10 +256,12 @@ namespace NightShift
 
     public class WheelVisuals : MonoBehaviour
     {
-        public Vehicle veh;
+        public Vehicle veh; GameObject brake; bool looked;
         void LateUpdate()
         {
             if (veh == null) return; veh.UpdateVisuals();
+            if (!looked) { looked = true; foreach (var t in GetComponentsInChildren<Transform>(true)) if (t.name == "Brake") brake = t.gameObject; }
+            if (brake != null) { bool on = veh.brakeIn > .1f || veh.handbrake; if (brake.activeSelf != on) brake.SetActive(on); }
             for (int i = 0; i < veh.wheels.Length; i++) { var w = veh.wheels[i]; if (w.visual == null) continue; w.visual.localRotation = Quaternion.Euler(w.spin, w.front ? veh.SteerAngle : 0, 0); }
         }
     }

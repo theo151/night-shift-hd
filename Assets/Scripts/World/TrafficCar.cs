@@ -51,7 +51,7 @@ namespace NightShift
             if (Physics.BoxCast(origin, new Vector3(.8f, .5f, .3f), fwd, out var hit, transform.rotation, 16, 1 << 8 | 1 << 9 | 1 << 11, QueryTriggerInteraction.Ignore))
             {
                 want = Mathf.Min(want, Mathf.Max(0, (hit.distance - 2.5f) * 1.3f));
-                if (hit.distance < 6 && hit.collider.gameObject.layer == 8 && (honkT -= dt) < 0) { honkT = 4; Sfx.Play("horn", .25f); }
+                if (hit.distance < 6 && hit.collider.gameObject.layer == 8 && (honkT -= dt) < 0) { honkT = 4; Sfx.PlayAt("horn", transform.position, .25f); }
             }
             float err = want - v;
             veh.throttle = Mathf.Clamp(err * .35f, 0, 1); veh.brakeIn = err < -1.5f ? Mathf.Clamp01(-err * .25f) : 0; veh.handbrake = want < .5f && Mathf.Abs(v) < .6f;
@@ -71,7 +71,7 @@ namespace NightShift
         void OnCollisionEnter(Collision c)
         {
             float imp = c.impulse.magnitude / rb.mass;
-            if (imp > 2f) { Hit(2.5f + imp * .5f); if (imp > 4) Sfx.Play("bump", Mathf.Clamp01(imp / 20f) * .6f); }
+            if (imp > 2f) { Hit(2.5f + imp * .5f); if (imp > 4) Sfx.PlayAt("bump", transform.position, Mathf.Clamp01(imp / 20f) * .6f); }
         }
     }
 }

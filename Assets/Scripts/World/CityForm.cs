@@ -91,10 +91,10 @@ namespace NightShift
                 bool gal = form == Form.Gallery && vi == 0;
                 float faceIn = v.inset + (gal ? 1.6f : 0);
                 // core box
-                Vector3 c0 = W(v.lo, gal ? 4.4f : y0, -faceIn - .3f), c1 = W(v.hi, y1, -v.depth);
+                Vector3 c0 = W(v.lo, gal ? 4.4f : y0, -faceIn - .34f), c1 = W(v.hi, y1, -v.depth);
                 var bmin = Vector3.Min(c0, c1); var bmax = Vector3.Max(c0, c1);
                 mb.Box(wallMat, bmin, bmax, (vi == 0 && !gal ? 4 : 0) | 8);
-                if (gal) { var g0 = W(v.lo, 0, -.3f); var g1 = W(v.hi, 4.4f, -v.depth); mb.Box(wallMat, Vector3.Min(g0, g1), Vector3.Max(g0, g1), 4 | 8); bmin = Vector3.Min(bmin, Vector3.Min(g0, g1)); bmax = Vector3.Max(bmax, Vector3.Max(g0, g1)); }
+                if (gal) { var g0 = W(v.lo, 0, -.34f); var g1 = W(v.hi, 4.4f, -v.depth); mb.Box(wallMat, Vector3.Min(g0, g1), Vector3.Max(g0, g1), 4 | 8); bmin = Vector3.Min(bmin, Vector3.Min(g0, g1)); bmax = Vector3.Max(bmax, Vector3.Max(g0, g1)); }
                 buildings.Add(new Bounds((bmin + bmax) / 2, bmax - bmin + new Vector3(.6f, 0, .6f)));
                 mb.QuadW(M("Roof"), new Vector3(bmin.x, y1 + .01f, bmin.z), new Vector3(bmax.x, y1 + .01f, bmin.z), new Vector3(bmax.x, y1 + .01f, bmax.z), new Vector3(bmin.x, y1 + .01f, bmax.z), bmin.x, bmin.z);
                 AddBoxTo(mb, bmin, bmax);
@@ -155,7 +155,8 @@ namespace NightShift
             }
             if (Htop > 46) { AircraftLight(new Vector3(tmin.x + .5f, Htop + 1.5f, tmin.z + .5f)); AircraftLight(new Vector3(tmax.x - .5f, Htop + 1.5f, tmax.z - .5f)); }
             if (Htop > 60 && r.Chance(.6f)) WallScreen(W(Mathf.Lerp(a, b, .5f), 0, .35f), rot, Mathf.Min(Htop, 40), Mathf.Min(width, 16));
-            if (r.Chance(.5f * Th.vines)) { float uc = a + r.Range(1f, width - 1); vines.Ivy(W(uc, Kerb, 0), outward, rot * Vector3.right, r.Range(3f, 9f), r.Range(4f, Mathf.Min(Htop, 22f))); }
+            for (int iv = 0; iv < (r.Chance(Mathf.Min(1, .8f * Th.vines)) ? r.Range(1, 3) : 0); iv++) { float uc = a + r.Range(1f, width - 1); vines.Ivy(W(uc, Kerb, 0), outward, rot * Vector3.right, r.Range(4f, 12f), r.Range(6f, Mathf.Min(Htop, 34f))); }
+            if (r.Chance(Mathf.Min(.9f, .5f * Th.vines))) vines.Curtain(W(a + .5f, vols[0].f1 > 0 ? HOf(vols[0].f1) + .9f : 5, .25f), W(b - .5f, vols[0].f1 > 0 ? HOf(vols[0].f1) + .9f : 5, .25f), r.Range(4f, 14f), outward, 1.2f);
             var go = mb.Bake(form + "_" + buildings.Count, root); go.layer = 10;
             var rend = go.GetComponent<MeshRenderer>();
             if (rend != null) { int ws = Mats.Slot(rend, wallMat.name); if (ws >= 0) Mats.Tint(rend, ws, tint.linear); }
@@ -369,6 +370,19 @@ namespace NightShift
                 case 6: Mast(mb, P(.5f, .5f), r.Range(10f, 24f)); break;
             }
             for (int k = 0; k < r.Range(1, 4); k++) PutKit(mb, r.Pick("Kit_hvac", "Kit_hvac", "Kit_tank", "Kit_antenna"), P(r.Value, r.Value), Quaternion.Euler(0, r.Pick(0f, 90f, 180f, 270f), 0));
+            // the Bloom on the roofs: trees that seeded in the gravel, with growth spilling over the parapet
+            if (r.Chance(Mathf.Min(.85f, .35f * Th.vines)))
+            {
+                int nt = Mathf.Clamp((int)(sx * sz / 90), 1, 4);
+                for (int k = 0; k < nt; k++)
+                {
+                    var tp = P(r.Range(.15f, .85f), r.Range(.15f, .85f)); float th = r.Range(2.5f, 6f);
+                    mb.Tube(M("Wood"), new[] { tp, tp + new Vector3(r.Range(-.4f, .4f), th * .6f, r.Range(-.4f, .4f)), tp + new Vector3(r.Range(-.8f, .8f), th, r.Range(-.8f, .8f)) }, .12f, 5);
+                    vines.Clump(tp + Vector3.up * th, r.Range(2f, 3.6f), r.Range(40, 70)); vines.Clump(tp + Vector3.up * th * .7f + new Vector3(r.Range(-1f, 1f), 0, r.Range(-1f, 1f)), r.Range(1.2f, 2.2f), 24);
+                }
+                vines.Curtain(new Vector3(bmin.x + .3f, H + 1f, bmin.z - .05f), new Vector3(bmax.x - .3f, H + 1f, bmin.z - .05f), r.Range(3f, 9f), Vector3.back, 1.1f);
+                vines.Curtain(new Vector3(bmax.x + .05f, H + 1f, bmin.z + .3f), new Vector3(bmax.x + .05f, H + 1f, bmax.z - .3f), r.Range(3f, 9f), Vector3.right, 1.1f);
+            }
             if (H < 60 && r.Chance(.3f)) RoofBillboard(cen + rot * Vector3.back * Mathf.Min(sx, sz) * .25f, rot, Mathf.Min(Mathf.Max(sx, sz) - 2, 14));
         }
 

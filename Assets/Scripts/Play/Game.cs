@@ -25,6 +25,7 @@ namespace NightShift
             var city = City.Create(seed, theme);
             Peds.Create(city, theme.key == "spire" ? 220 : 400, 170);
             Traffic.Create(city, theme.key == "drowned" ? 60 : 84, theme.key is "stacks" or "spire" ? 150 : 110);
+            AmbientDrones.Create(city, 26, 8);
         }
 
         /// <summary>Menu cameras: a high slow drift over the city for the title, a close orbit of the cab for the garage and pit.</summary>

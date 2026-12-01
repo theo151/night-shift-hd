@@ -16,9 +16,12 @@ namespace NightShift
         public Transform[] wheelPivot = new Transform[4], steer = new Transform[4], spin = new Transform[4];
         public Light[] heads = new Light[2]; public Light tail, under, hoverA, hoverB;
         Renderer[] glowRenderers, tailRenderers;
-        static readonly Vector3[] WheelPos = { new(-.80f, .36f, 1.51f), new(.80f, .36f, 1.51f), new(-.84f, .36f, -1.43f), new(.84f, .36f, -1.43f) };
+        static Vector3[] WheelPos = { new(-.80f, .36f, 1.51f), new(.80f, .36f, 1.51f), new(-.84f, .36f, -1.43f), new(.84f, .36f, -1.43f) };
         readonly System.Collections.Generic.List<GameObject> covers = new();
         public static Vector3 Wheel(int i) => WheelPos[i];
+        public static float WheelR = .36f;
+        Transform shell; readonly Transform[] wheelMesh = new Transform[4]; GameObject brake;
+        Vector3 lastLv, accS; float bob;
         /// <summary>Driver's eye in cab space (right-hand drive), matching the cockpit model.</summary>
         public static readonly Vector3 Eye = new(.22f, .91f, -.06f);
         public GameObject cockpit; Renderer[] exterior = new Renderer[0]; bool inside;
@@ -37,7 +40,21 @@ namespace NightShift
             body = new GameObject("Body").transform; body.SetParent(transform, false);
             // the player's T-42, from their own model (wheels are part of the body mesh)
             var nsm = Nsm.Get("hy_taxi_hi");
-            nsm.Spawn("Body", body);
+            shell = nsm.Spawn("Body", body).transform;
+            // the model's own wheels (separated in the export): measure their hubs so the suspension mounts sit exactly on them
+            var found = new System.Collections.Generic.List<Transform>();
+            foreach (var t in shell.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("Wheel_")) found.Add(t);
+            if (found.Count == 4)
+            {
+                foreach (var t in found)
+                {
+                    var lp = body.InverseTransformPoint(t.position);
+                    int i = (lp.z > 0 ? 0 : 2) + (lp.x < 0 ? 0 : 1);
+                    WheelPos[i] = lp; wheelMesh[i] = t;
+                }
+                WheelR = Mathf.Max(.2f, (WheelPos[0].y + WheelPos[1].y + WheelPos[2].y + WheelPos[3].y) / 4);
+            }
+            foreach (var t in shell.GetComponentsInChildren<Transform>(true)) if (t.name == "Brake") { brake = t.gameObject; brake.SetActive(false); }
             exterior = body.GetComponentsInChildren<Renderer>(true);
             if (Resources.Load<TextAsset>("Models/cockpit") != null)
             {
@@ -50,6 +67,7 @@ namespace NightShift
                 wheelPivot[i] = new GameObject("Wheel" + i).transform; wheelPivot[i].SetParent(body, false); wheelPivot[i].localPosition = WheelPos[i];
                 steer[i] = new GameObject("Steer").transform; steer[i].SetParent(wheelPivot[i], false);
                 spin[i] = new GameObject("Spin").transform; spin[i].SetParent(steer[i], false);
+                if (wheelMesh[i] != null) { wheelMesh[i].SetParent(spin[i], false); wheelMesh[i].localPosition = Vector3.zero; wheelMesh[i].localRotation = Quaternion.identity; }
             }
             foreach (var t in GetComponentsInChildren<Transform>(true))
             {
@@ -103,6 +121,21 @@ namespace NightShift
                 wheelPivot[i].localScale = Vector3.one * s;
             }
             bool shut = fold > .72f; foreach (var c in covers) if (c.activeSelf != shut) c.SetActive(shut);
+            if (brake != null && brake.activeSelf != braking) brake.SetActive(braking);
+            // body on its springs: pitch under throttle and brakes, roll in corners, a little heave from the wheels
+            var rb = GetComponent<Rigidbody>(); float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            if (rb != null && shell != null)
+            {
+                var lv = transform.InverseTransformDirection(rb.linearVelocity); var acc = (lv - lastLv) / dt; lastLv = lv;
+                acc.x = Mathf.Clamp(acc.x, -25, 25); acc.z = Mathf.Clamp(acc.z, -25, 25);
+                accS = Vector3.Lerp(accS, acc, 1 - Mathf.Exp(-dt * 6));
+                float comp = 0; foreach (var w in v.wheels) comp += w.compression; comp /= 4;
+                bob = Mathf.Lerp(bob, (comp - .3f) * -.05f, 1 - Mathf.Exp(-dt * 10));
+                float k = 1 - fold;
+                var rot = Quaternion.Euler(Mathf.Clamp(-accS.z * .32f, -3.2f, 3.2f) * k, 0, Mathf.Clamp(accS.x * .38f, -4f, 4f) * k);
+                var piv = new Vector3(0, .35f, 0);
+                shell.localRotation = rot; shell.localPosition = piv - rot * piv + Vector3.up * bob * k;
+            }
             tail.intensity = braking ? 900 : 240;
             hoverA.intensity = hoverB.intensity = fold * (1500 + thrust * 3500);
             var te = new Color(1, .05f, .03f) * (braking ? 800 : 200);

@@ -18,7 +18,7 @@ namespace NightShift
         public static City I;
         public const float P = 78f, Road = 5.5f, Walk = 3.5f, Kerb = .18f;   // grid pitch, half road width, sidewalk width, kerb height
         public int nx = 7, nz = 7;
-        const int MaxSpill = 1500;
+        const int MaxSpill = 1100;
         public float SizeX => nx * P; public float SizeZ => nz * P;
         public readonly List<Bounds> buildings = new();
         public readonly List<Vector3> hailSpots = new();
@@ -84,6 +84,8 @@ namespace NightShift
             BuildGround();
             BuildStreetLife();      // lamps, kerbside props and their lights first: they get the light budget before signs
             BuildCables();
+            BuildStreetDetail();
+            BuildRamps();
             // shuffled order so the spill-light budget is spread over the whole map instead of running out on the last rows
             var order = new List<Vector2Int>(); for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++) order.Add(new Vector2Int(i, j));
             for (int k = order.Count - 1; k > 0; k--) { int q = r.Range(0, k + 1); (order[k], order[q]) = (order[q], order[k]); }
@@ -172,7 +174,7 @@ namespace NightShift
         static void Strip(MeshBuilder mb, Material m, Vector3 a, Vector3 b, float w)
         {
             var d = (b - a).normalized; var s = new Vector3(d.z, 0, -d.x) * (w / 2);
-            mb.Quad(m, a + s, a - s, b - s, b + s, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+            mb.Quad(m, a - s, a + s, b + s, b - s, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);   // wound to face up (it faced the ground and was culled)
         }
 
         // ------------------------------------------------------------------ blocks and buildings
@@ -271,7 +273,7 @@ namespace NightShift
 
             // ---- core box behind the facades (inset 0.3 on every street face)
             float inLo = cornerLo ? .3f : 0, inHi = cornerHi ? .3f : 0;
-            Vector3 c0 = W(lo + inLo, 0, -.3f), c1 = W(hi - inHi, H, -depth);
+            Vector3 c0 = W(lo + inLo, 0, -.34f), c1 = W(hi - inHi, H, -depth);   // a little behind the module backs (shared planes flickered)
             var bmin = Vector3.Min(c0, c1); var bmax = Vector3.Max(c0, c1);
             mb.Box(wallMat, bmin, bmax, 4 | 8);   // top face replaced by the roof quad (both at H z-fought into flicker)
             buildings.Add(new Bounds((bmin + bmax) / 2, bmax - bmin + new Vector3(.6f, 0, .6f)));
@@ -310,8 +312,8 @@ namespace NightShift
                 if (r.Chance(.35f)) WallScreen(W2(s0 + scols * 2, 0, .35f), rot2, H, scols * 4);
             }
             // the Bloom
-            if (r.Chance(.5f * Th.vines)) { float uc = lo + r.Range(1f, width - 1); vines.Ivy(W(uc, Kerb, 0), outward, Quaternion.LookRotation(outward) * Vector3.right, r.Range(3f, 9f), r.Range(4f, Mathf.Min(H, 22f))); }
-            if (r.Chance(.35f)) vines.Curtain(W(lo + .5f, H + .9f, .25f), W(hi - .5f, H + .9f, .25f), r.Range(3f, 11f), outward, .9f);
+            for (int iv = 0; iv < (r.Chance(Mathf.Min(1, .8f * Th.vines)) ? r.Range(1, 3) : 0); iv++) { float uc = lo + r.Range(1f, width - 1); vines.Ivy(W(uc, Kerb, 0), outward, Quaternion.LookRotation(outward) * Vector3.right, r.Range(4f, 12f), r.Range(6f, Mathf.Min(H, 34f))); }   // the Bloom climbs everything
+            if (r.Chance(Mathf.Min(.95f, .6f * Th.vines))) vines.Curtain(W(lo + .5f, H + .9f, .25f), W(hi - .5f, H + .9f, .25f), r.Range(5f, Mathf.Min(H * .7f, 18f)), outward, 1.3f);
             if (style == Style.Mansion && r.Chance(.6f))
                 for (int q = 0; q < 3; q++) { float vy = 4.4f + 3.2f * r.Range(0, floors) + 1.15f; float u0 = lo + 4 * r.Range(0, Mathf.Max(1, cols)) + .6f; vines.Curtain(W(u0, vy, 1.18f), W(u0 + 2.8f, vy, 1.18f), r.Range(1.2f, 4f), outward, 1.6f); }
             // rooftop billboard on mid-rise blocks
@@ -386,6 +388,16 @@ namespace NightShift
             {
                 float uc = start + 2 + r.Range(1, cols - 1) * 4;
                 for (int f = 0; f < floors - 1; f++) PutKit(mb, "Kit_fire", W(uc, 4.4f + f * 3.2f, 0), rot, mirror: f % 2 == 1);
+            }
+            // drainpipes and service risers down the facade, with brackets and a shoe at the bottom
+            if (r.Chance(.6f) && H > 6)
+            {
+                float u = start + (r.Chance(.5f) ? .62f : cols * 4 - .62f); float pr = r.Range(.05f, .08f); var pm = M(r.Chance(.7f) ? "Metal" : "Frame");
+                var top = W(u, H - .2f, .2f); var bot = W(u, Kerb + .25f, .2f);
+                mb.Tube(pm, new[] { top + Vector3.up * .3f - (W(u, 0, .2f) - W(u, 0, 0)) * 0, top, bot }, pr, 6);
+                mb.Tube(pm, new[] { bot, bot + (W(u, 0, .45f) - W(u, 0, .2f)) + Vector3.down * .2f }, pr, 6);
+                for (float y = 3; y < H - 1; y += 2.4f) { var bp = W(u, y, .12f); Box(mb, pm, bp - new Vector3(.09f, .04f, .09f), bp + new Vector3(.09f, .04f, .09f)); }
+                if (r.Chance(.4f)) { float u2 = u + (u < start + 2 ? .22f : -.22f); mb.Tube(M("Cable"), new[] { W(u2, Kerb + 1.2f, .14f), W(u2, H * .7f, .14f) }, .025f, 4); }
             }
             PutModule(mb, "Pilaster", W(start + .3f, 0, 0), rot, C, -1, H / 3.2f);
             PutModule(mb, "Pilaster", W(start + cols * 4 - .3f, 0, 0), rot, C, -1, H / 3.2f);
@@ -545,7 +557,7 @@ namespace NightShift
             var go = new GameObject("Wash"); go.transform.SetParent(root, false); go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(dir));
             var l = go.AddComponent<Light>(); go.AddHDLight(LightType.Spot);
             l.type = LightType.Spot; l.spotAngle = angle; l.innerSpotAngle = angle * .4f; l.color = col; l.lightUnit = LightUnit.Lumen; l.intensity = lumens; l.range = range; l.shadows = LightShadows.None;
-            var hd = go.GetComponent<HDAdditionalLightData>(); hd.fadeDistance = 220; hd.volumetricDimmer = 0;
+            var hd = go.GetComponent<HDAdditionalLightData>(); hd.fadeDistance = 170; hd.volumetricDimmer = 0;
             lightCount++; return l;
         }
 
@@ -559,7 +571,7 @@ namespace NightShift
             l.color = new Color(Mathf.Max(col.r, .05f), Mathf.Max(col.g, .05f), Mathf.Max(col.b, .05f));
             l.lightUnit = LightUnit.Lumen; l.intensity = lumens; l.range = range; l.shadows = shadows ? LightShadows.Soft : LightShadows.None;
             var hd = go.GetComponent<HDAdditionalLightData>();
-            hd.fadeDistance = rect ? 400 : 130; hd.volumetricFadeDistance = rect ? 200 : 45; hd.volumetricDimmer = rect ? .35f : (r.Chance(.15f) ? .5f : 0f);   // few volumetric: they are the expensive part
+            hd.fadeDistance = rect ? 400 : 95; hd.volumetricFadeDistance = rect ? 200 : 45; hd.volumetricDimmer = rect ? .35f : (r.Chance(.15f) ? .5f : 0f);   // few volumetric: they are the expensive part
             lightCount++;
             return l;
         }
@@ -629,7 +641,6 @@ namespace NightShift
                 }
             }
             // steam from a manhole in the road
-            if (r.Chance(.22f)) Steam.Spawn(a + dir * r.Range(Road + 12, P - Road - 12) + side * r.Range(-2.5f, 2.5f), root);
         }
 
         /// <summary>A loose street prop as its own object: mass 0 = static (vending machines, stalls), else a physics body that tumbles when hit.</summary>

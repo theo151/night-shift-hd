@@ -230,14 +230,14 @@ namespace NightShift
             var ck = UI.Lbl(s, $"Chapter {idx + 1}", new Vector2(0, .5f), new Vector2(x, 246), new Vector2(300, 18), UI.Amber, TextAnchor.UpperLeft, 14, null, .4f);
             UI.Txt(s, D.ThemeKana(th), UI.Jp, 18, UI.Mag, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x + 150, 250), new Vector2(400, 24));
             UI.Txt(s, D.ThemeName(th), UI.Disp, 112, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x - 4, 180), new Vector2(1400, 130), null, 0, .85f);
-            UI.Txt(s, D.ThemeBlurb(th), UI.Body, 27, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x, 60), new Vector2(760, 110), null, 0, 1.1f);
+            UI.Txt(s, D.ThemeBlurb(th), UI.Body, 27, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x, -20), new Vector2(760, 110), null, 0, 1.1f);
             float fx = x;
-            Stat(s, "QUOTA", "¢" + quota, UI.Amber, new Vector2(0, .5f), new Vector2(fx, -60)); fx += 150;
-            Stat(s, "SHIFT", $"{Mathf.RoundToInt(Run.I.shiftNow / 60)} MIN", UI.Paper, new Vector2(0, .5f), new Vector2(fx, -60)); fx += 150;
-            Stat(s, "ROOF PADS", Run.I.fares.pads.Count.ToString(), UI.Cyan, new Vector2(0, .5f), new Vector2(fx, -60)); fx += 170;
-            if (mod != null) { Stat(s, "TONIGHT", $"{mod.tag} {mod.name}", UI.Pink, new Vector2(0, .5f), new Vector2(fx, -60)); UI.Txt(s, mod.desc, UI.Body, 18, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(fx, -126), new Vector2(520, 50)); }
+            Stat(s, "QUOTA", "¢" + quota, UI.Amber, new Vector2(0, .5f), new Vector2(fx, -150)); fx += 150;
+            Stat(s, "SHIFT", $"{Mathf.RoundToInt(Run.I.shiftNow / 60)} MIN", UI.Paper, new Vector2(0, .5f), new Vector2(fx, -150)); fx += 150;
+            Stat(s, "ROOF PADS", Run.I.fares.pads.Count.ToString(), UI.Cyan, new Vector2(0, .5f), new Vector2(fx, -150)); fx += 170;
+            if (mod != null) { Stat(s, "TONIGHT", $"{mod.tag} {mod.name}", UI.Pink, new Vector2(0, .5f), new Vector2(fx, -150)); UI.Txt(s, mod.desc, UI.Body, 18, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(fx, -216), new Vector2(520, 50)); }
             var m = NewMenu(s);
-            m.Add(UI.Button(s, "Drive >", new Vector2(0, .5f), new Vector2(x, -176), new Vector2(190, 54), () => { Sfx.Play("chime", .6f); Clear(); done(); }, true, new Vector2(0, 1), 18));
+            m.Add(UI.Button(s, "Drive >", new Vector2(0, .5f), new Vector2(x, -280), new Vector2(190, 54), () => { Sfx.Play("chime", .6f); Clear(); done(); }, true, new Vector2(0, 1), 18));
             Game.I.Orbit("district");
         }
 

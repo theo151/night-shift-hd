@@ -29,8 +29,11 @@ namespace NightShift
             var cc = c.gameObject.AddComponent<CabController>(); cc.rb = rb; cc.cab = c;
             var centres = new Vector3[4]; for (int i = 0; i < 4; i++) centres[i] = Cab.Wheel(i);
             // short, stiff travel so the body sits on its tyres and never sinks into the road (static ride: origin on the ground)
-            cc.veh = new Vehicle(rb, centres, .48f); cc.veh.radius = .36f; cc.veh.rest = .16f; cc.veh.spring = 80000; cc.veh.damperBump = 5600; cc.veh.damperRebound = 7600;
+            float wr = Cab.WheelR; cc.veh = new Vehicle(rb, centres, .16f + wr - .041f); cc.veh.radius = wr; cc.veh.rest = .16f; cc.veh.spring = 80000; cc.veh.damperBump = 5600; cc.veh.damperRebound = 7600;
             for (int i = 0; i < 4; i++) cc.veh.wheels[i].visual = c.wheelPivot[i];
+            var ex = c.gameObject.AddComponent<ExhaustDriver>();
+            ex.systems = new[] { Steam.Exhaust(c.transform, new Vector3(-.42f, .3f, -2.28f)), Steam.Exhaust(c.transform, new Vector3(.42f, .3f, -2.28f)) };
+            ex.throttle = () => cc.flying ? 0 : Mathf.Max(.15f, Mathf.Abs(cc.throttleIn));
             return cc;
         }
 
