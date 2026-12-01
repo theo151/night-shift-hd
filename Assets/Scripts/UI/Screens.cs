@@ -116,16 +116,16 @@ namespace NightShift
             void Seg(string label, string[] opts, int cur, Action<int> set)
             {
                 UI.Lbl(s, label, new Vector2(0, 1), new Vector2(134, y - 15), new Vector2(300, 18), null, TextAnchor.UpperLeft, 13);
-                float x = 440;
+                float x = 440, bw = opts.Length > 3 ? 150 : 170;
                 for (int i = 0; i < opts.Length; i++)
                 {
-                    int k = i; var b = UI.Button(s, opts[i], new Vector2(0, 1), new Vector2(x, y), new Vector2(170, 46), () => { set(k); Save.Write(); Settings(back); }, false, null, 14);
+                    int k = i; var b = UI.Button(s, opts[i], new Vector2(0, 1), new Vector2(x, y), new Vector2(bw, 46), () => { set(k); Save.Write(); Settings(back); }, false, null, 14);
                     if (i == cur) { b.accent = UI.Paper; b.img.sprite = UI.Frame(UI.Paper, new Color(.94f, .9f, .85f, .95f)); b.label.color = UI.Ink; b.enabled = false; }
-                    m.Add(b); x += 180;
+                    m.Add(b); x += bw + 10;
                 }
                 y -= 66;
             }
-            Seg("Graphics", new[] { "Low", "High", "Ultra" }, S.quality, k => { S.quality = k; Look.I.SetQuality(k); });
+            Seg("Graphics", new[] { "Low", "High", "Ultra", "Ray traced" }, S.quality, k => { S.quality = k; Look.I.SetQuality(k); });
             Seg("Inner voices", new[] { "On", "Off" }, S.voices ? 0 : 1, k => S.voices = k == 0);
             Seg("Music", new[] { "On", "Off" }, S.music ? 0 : 1, k => S.music = k == 0);
             Seg("Volume", new[] { "20%", "40%", "60%", "80%", "100%" }, Mathf.Clamp(Mathf.RoundToInt(S.volume * 5) - 1, 0, 4), k => S.volume = (k + 1) / 5f);

@@ -143,10 +143,10 @@ namespace NightShift
             ssr.quality.Override(q >= 1 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Low);
             motion.intensity.Override(q >= 1 ? .35f : 0);
             if (gi != null) { gi.enable.Override(q >= 1); gi.quality.Override(q >= 2 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Medium); }
-            // Ultra on a DXR GPU: ray-traced reflections, GI and AO (performance mode)
-            rayTraced = q >= 2 && SystemInfo.supportsRayTracing;
+            // "Ray traced" on a DXR GPU: ray-traced reflections and AO; GI stays screen-space (RTGI cost ~3x for a darker result)
+            rayTraced = q >= 3 && SystemInfo.supportsRayTracing;   // opt-in: "Ray traced" in Settings
             var mode = rayTraced ? RayCastingMode.RayTracing : RayCastingMode.RayMarching;
-            ssr.tracing.Override(mode); if (gi != null) gi.tracing.Override(mode); if (ao != null) ao.rayTracing.Override(rayTraced);
+            ssr.tracing.Override(mode); if (ao != null) ao.rayTracing.Override(rayTraced);
             Debug.Log($"[NightShift] quality {q}, ray tracing {(rayTraced ? "on" : "off")} (supported {SystemInfo.supportsRayTracing})");
         }
 

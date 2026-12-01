@@ -162,7 +162,7 @@ namespace NightShift.EditorTools
             if (dm != null)
             {
                 m.SetTexture("_DetailMap", dm); m.SetTextureScale("_DetailMap", Vector2.one * k * 1.31f);
-                m.SetFloat("_DetailAlbedoScale", .7f); m.SetFloat("_DetailNormalScale", .5f); m.SetFloat("_DetailSmoothnessScale", .4f);
+                m.SetFloat("_DetailAlbedoScale", .35f); m.SetFloat("_DetailNormalScale", .35f); m.SetFloat("_DetailSmoothnessScale", .3f);
             }
             else m.SetTexture("_DetailMap", null);
             m.SetFloat("_NormalScale", normalScale);

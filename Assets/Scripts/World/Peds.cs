@@ -44,6 +44,7 @@ namespace NightShift
             for (int i = 0; i < bones.Length; i++) map.TryGetValue(clip.bones[i], out bones[i]);
             var p = new Ped { t = go.transform, bones = bones, kind = kind, time = r.Range(0f, 5f) };
             foreach (var tr in go.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = 11;
+            foreach (var mr in go.GetComponentsInChildren<Renderer>(true)) mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;   // hundreds of moving parts: keep them out of the RT scene
             var cap = go.AddComponent<CapsuleCollider>(); cap.center = new Vector3(0, 1.0f, 0); cap.height = 2.0f; cap.radius = .32f;
             p.rb = go.AddComponent<Rigidbody>(); p.rb.isKinematic = true; p.rb.mass = 75; p.rb.interpolation = RigidbodyInterpolation.Interpolate;
             go.AddComponent<PedBody>().ped = p;

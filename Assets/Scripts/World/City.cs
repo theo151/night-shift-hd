@@ -95,6 +95,8 @@ namespace NightShift
             Debug.Log($"[NightShift] vines: {vines.Verts} verts");
             vines.Bake(root, "Bloom");
             Holo.Build(this, r);
+            // the city never moves: static acceleration structures (no per-frame BLAS updates when ray tracing is on)
+            foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true)) if (mr.GetComponentInParent<Train>() == null) mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Static;
             Debug.Log($"[NightShift] city: {buildings.Count} buildings, {lightCount} lights");
         }
 
