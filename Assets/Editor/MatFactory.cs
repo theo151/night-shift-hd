@@ -211,7 +211,7 @@ namespace NightShift.EditorTools
             Pbr("Trim", "concrete", 4, new Color(.62f, .6f, .57f), .35f, .35f);
             Pbr("Shutter", "shutter", 1, new Color(.8f, .8f, .82f), .6f, .5f);
             Pbr("Wood", "wood", 1, new Color(1, .95f, .9f));
-            Pbr("Asphalt", "asphalt", 6, new Color(1, 1, 1), .45f);
+            Pbr("Asphalt", "asphalt", 6, new Color(1, 1, 1), .18f);   // low: the macro normal read as lumps under wet specular
             Pbr("Paving", "paving", 2, new Color(.9f, .9f, .9f), .5f, .7f);
             Pbr("Kerb", "kerb", 1, new Color(.85f, .85f, .85f));
             var gut = Pbr("Gutter", "asphalt", 6, new Color(.45f, .45f, .5f)); gut.SetFloat("_SmoothnessRemapMin", .6f); Done(gut);
