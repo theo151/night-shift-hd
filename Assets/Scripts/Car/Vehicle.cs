@@ -22,6 +22,7 @@ namespace NightShift
         public float radius = .37f, rest = .42f, spring = 46000, damperBump = 3600, damperRebound = 5200, antiRoll = 9000;
         public float engine = 9800, topSpeed = 48, brake = 15000, maxSteer = 32, grip = 1.15f, rearGripHandbrake = .42f;
         public float cdA = .62f, downforce = 1.9f, rolling = 160;
+        public float steerRate = 140, steerReturn = 140, steerAtSpeed = .32f, steerSpeedRef = 42;
         // inputs
         public float throttle, brakeIn, steer, boost; public bool handbrake;
         public bool enabled = true; public float gripScale = 1;
@@ -60,8 +61,9 @@ namespace NightShift
             var up = t.up; Grounded = 0;
             float speed = Vector3.Dot(rb.linearVelocity, t.forward);
             // speed-sensitive steering
-            float steerTarget = steer * maxSteer * Mathf.Lerp(1f, .32f, Mathf.Clamp01(Mathf.Abs(speed) / 42f));
-            SteerAngle = Mathf.MoveTowards(SteerAngle, steerTarget, dt * 140);
+            float steerTarget = steer * maxSteer * Mathf.Lerp(1f, steerAtSpeed, Mathf.Clamp01(Mathf.Abs(speed) / steerSpeedRef));
+            bool centring = Mathf.Abs(steerTarget) < Mathf.Abs(SteerAngle) || Mathf.Sign(steerTarget) != Mathf.Sign(SteerAngle);
+            SteerAngle = Mathf.MoveTowards(SteerAngle, steerTarget, dt * (centring ? steerReturn : steerRate) * Mathf.Lerp(1f, .6f, Mathf.Clamp01(Mathf.Abs(speed) / steerSpeedRef)));
             for (int i = 0; i < wheels.Length; i++)
             {
                 var w = wheels[i]; w.lastCompression = w.compression;

@@ -25,11 +25,16 @@ namespace NightShift
         public static CabController Attach(Cab c)
         {
             var rb = c.gameObject.AddComponent<Rigidbody>();
-            Vehicle.SetupBody(rb, 1350, new Vector3(0, .5f, .05f), new Vector3(3000, 3300, 900));
+            // heavy saloon feel: more mass and yaw inertia, a higher centre of mass so it leans into corners
+            Vehicle.SetupBody(rb, 1650, new Vector3(0, .56f, .05f), new Vector3(3700, 4600, 1150));
             var cc = c.gameObject.AddComponent<CabController>(); cc.rb = rb; cc.cab = c;
             var centres = new Vector3[4]; for (int i = 0; i < 4; i++) centres[i] = Cab.Wheel(i);
             // short, stiff travel so the body sits on its tyres and never sinks into the road (static ride: origin on the ground)
-            float wr = Cab.WheelR; cc.veh = new Vehicle(rb, centres, .16f + wr - .041f); cc.veh.radius = wr; cc.veh.rest = .16f; cc.veh.spring = 80000; cc.veh.damperBump = 5600; cc.veh.damperRebound = 7600;
+            // long soft travel: the body squats, dives and rolls on its springs (sag = m g / 4 / spring = .106 m at rest)
+            float wr = Cab.WheelR; cc.veh = new Vehicle(rb, centres, .26f + wr - .106f); cc.veh.radius = wr; cc.veh.rest = .26f; cc.veh.spring = 38000; cc.veh.damperBump = 3300; cc.veh.damperRebound = 5400;
+            cc.veh.antiRoll = 4200; cc.veh.maxSteer = 30; cc.veh.grip = 1.04f;
+            // the wheel is turned, not snapped: lock builds over about half a second and unwinds a little quicker; less lock at speed
+            cc.veh.steerRate = 62; cc.veh.steerReturn = 95; cc.veh.steerAtSpeed = .24f; cc.veh.steerSpeedRef = 36;
             for (int i = 0; i < 4; i++) cc.veh.wheels[i].visual = c.wheelPivot[i];
             var ex = c.gameObject.AddComponent<ExhaustDriver>();
             ex.systems = new[] { Steam.Exhaust(c.transform, new Vector3(-.42f, .3f, -2.28f)), Steam.Exhaust(c.transform, new Vector3(.42f, .3f, -2.28f)) };
@@ -72,7 +77,7 @@ namespace NightShift
             if (frozen) { rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, Vector3.zero, dt * 8); rb.angularVelocity = Vector3.Lerp(rb.angularVelocity, Vector3.zero, dt * 8); throttleIn = 0; steerIn = 0; brakeIn = 1; boostIn = false; driftIn = false; }
             boosting = boostIn && boost > .02f;
             if (boosting && !wasBoosting) OnEvent?.Invoke("boost", 0); wasBoosting = boosting;
-            veh.engine = 9800 * engineMul; veh.topSpeed = 48 * topMul; veh.gripScale = gripMul;
+            veh.engine = 11800 * engineMul; veh.topSpeed = 48 * topMul; veh.gripScale = gripMul;
             boost = Mathf.Clamp01(boost + (boosting ? -dt * .25f / nitroBurn : dt * .05f * nitroGain));
             veh.enabled = fold < .35f;
             if (flying || fold > .35f) Fly(dt); else Drive(dt);

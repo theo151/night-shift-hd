@@ -9,6 +9,11 @@ namespace NightShift.EditorTools
     {
         void OnPreprocessTexture()
         {
+            if (assetPath.StartsWith("Assets/Resources/Sky/"))
+            {   // Poly Haven lat-long HDRIs → cubemaps for the HDRI sky
+                var si = (TextureImporter)assetImporter; si.textureShape = TextureImporterShape.TextureCube; si.generateCubemap = TextureImporterGenerateCubemap.Cylindrical;
+                si.maxTextureSize = 2048; si.mipmapEnabled = true; si.textureCompression = TextureImporterCompression.CompressedHQ; si.sRGBTexture = false; return;
+            }
             if (!assetPath.StartsWith("Assets/Art/")) return;
             var ti = (TextureImporter)assetImporter; var n = System.IO.Path.GetFileNameWithoutExtension(assetPath);
             ti.maxTextureSize = 4096; ti.mipmapEnabled = true; ti.anisoLevel = 8; ti.filterMode = FilterMode.Trilinear;

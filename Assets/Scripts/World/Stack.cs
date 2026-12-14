@@ -12,7 +12,8 @@ namespace NightShift
     public partial class City
     {
         struct Tier { public float lo, hi, inset; public int f0, f1; public Style st; public string wall; public string[] upper; public bool glass, garden, mech; }
-        static readonly string[] WallNames = { "Wall_render", "Wall_concrete", "Wall_brick", "Wall_tile", "Wall_metal" };
+        static readonly string[] WallNames = { "Wall_render", "Wall_concrete", "Wall_brick", "Wall_tile", "Wall_metal", "Wall_bluePlaster", "Wall_yellowPlaster", "Wall_redPlaster", "Wall_sqTile", "Wall_rectTile", "Wall_roundTile",
+            "Wall_cladding", "Wall_bluePlate", "Wall_boxSheet", "Wall_ribbed", "Wall_panels", "Wall_patterned", "Wall_tileFacade", "Wall_paintBrick", "Wall_whiteBrick", "Wall_container", "Wall_rustCorr", "Wall_peeling", "Wall_mossPlaster" };
 
         string[] UpperFor(Style st) => st switch
         {
@@ -44,7 +45,7 @@ namespace NightShift
                 var t = new Tier { lo = lo, hi = hi, inset = inset, f0 = f, f1 = f + n, st = st };
                 // a different hand on every tier
                 string wall; int guard = 0; do { wall = WallNames[r.Range(0, WallNames.Length)]; } while (wall == lastWall && guard++ < 8);
-                if (first) wall = style == Style.Old ? r.Pick("Wall_brick", "Wall_render") : style == Style.Mansion ? "Wall_tile" : wall;
+                if (first) wall = PickWall(style);
                 t.wall = wall; lastWall = wall; t.upper = UpperFor(t.st);
                 t.glass = !first && (t.st == Style.Office) && r.Chance(.55f);
                 tiers.Add(t); f += n;

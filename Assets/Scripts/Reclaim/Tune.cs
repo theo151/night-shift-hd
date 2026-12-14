@@ -40,10 +40,10 @@ namespace Reclaim
             env = Add<VisualEnvironment>(); pb = Add<PhysicallyBasedSky>(); clouds = Add<VolumetricClouds>(); gi = Add<GlobalIllumination>();
             ssr = Add<ScreenSpaceReflection>(); ao = Add<ScreenSpaceAmbientOcclusion>(); ca = Add<ColorAdjustments>(); wb = Add<WhiteBalance>();
             split = Add<SplitToning>(); bloom = Add<Bloom>(); il = Add<IndirectLightingController>(); exposure = Add<Exposure>();
-            smh = Add<ShadowsMidtonesHighlights>(); lgg = Add<LiftGammaGain>(); tone = Add<Tonemapping>(); rts = Add<RayTracingSettings>(); lc = Add<LightCluster>();
+            smh = Add<ShadowsMidtonesHighlights>(); lgg = Add<LiftGammaGain>(); tone = Add<Tonemapping>(); rts = Add<RayTracingSettings>(); lc = Add<LightCluster>(); hdri = Add<HDRISky>();
         }
         void LateUpdate() { if (kv.Count > 0) Live(); }
-        LightCluster lc;
+        LightCluster lc; HDRISky hdri;
         float diagAt = -1;
         void Update()
         {
@@ -108,6 +108,11 @@ namespace Reclaim
                 pb.aerosolDensity.Override(F("pb.aerosol", .01192f)); pb.aerosolTint.Override(Col("pb.aerosoltint", new Color(.9f, .9f, .9f)));
                 pb.airDensityR.Override(F("pb.airr", .04534f)); pb.airDensityG.Override(F("pb.airg", .10237f)); pb.airDensityB.Override(F("pb.airb", .23264f));
                 pb.horizonZenithShift.Override(F("pb.shift", 0));
+            }
+            else if (sky == "hdri" && Resources.Load<Cubemap>("Sky/" + Get("hdri", "kloppenheim_07_puresky")) is Cubemap cm)
+            {
+                env.skyType.Override((int)SkyType.HDRI); hdri.hdriSky.Override(cm);
+                hdri.rotation.Override(F("hdri.rot", 0)); hdri.exposure.Override(F("hdri.exposure", 0)); hdri.multiplier.Override(F("hdri.mult", 1));
             }
             else { env.skyType.Override((int)SkyType.Gradient); }
             env.skyAmbientMode.Override(SkyAmbientMode.Dynamic);

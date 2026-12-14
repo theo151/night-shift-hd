@@ -29,13 +29,7 @@ namespace NightShift
 
             var W = Frame(outward, line); var rot = Quaternion.LookRotation(outward, Vector3.up);
             var along = outward.x != 0 ? Vector3.forward : Vector3.right;
-            string wallName = style switch
-            {
-                Style.Mansion => r.Chance(.7f) ? "Wall_tile" : "Wall_render",
-                Style.Old => r.Chance(.6f) ? "Wall_brick" : "Wall_render",
-                Style.Office => r.Chance(.5f) ? "Wall_metal" : "Wall_concrete",
-                _ => r.Chance(.55f) ? "Wall_render" : "Wall_concrete",
-            };
+            string wallName = PickWall(style);
             var wallMat = M(wallName);
             Color tint = WallTint(wallName);
             var C = new Dictionary<string, Material>
@@ -173,16 +167,26 @@ namespace NightShift
         }
         readonly List<Bounds> pendingBoxes = new();
         /// <summary>Wall colour: mostly weathered greys and stone, with the odd pastel or painted building so a street never reads as one material.</summary>
+        // every block was built, painted and patched by someone different: a wide spread of scanned facades and a real palette
+        static readonly string[] OldWalls = { "Wall_brick", "Wall_paintBrick", "Wall_yellowBrick", "Wall_whiteBrick", "Wall_redPlaster", "Wall_peeling", "Wall_mossPlaster", "Wall_render" };
+        static readonly string[] HiveWalls = { "Wall_render", "Wall_bluePlaster", "Wall_yellowPlaster", "Wall_redPlaster", "Wall_peeling", "Wall_sqTile", "Wall_rectTile", "Wall_roundTile", "Wall_tile", "Wall_concrete", "Wall_panels", "Wall_mossPlaster", "Wall_tileFacade" };
+        static readonly string[] OfficeWalls = { "Wall_metal", "Wall_concrete", "Wall_cladding", "Wall_bluePlate", "Wall_boxSheet", "Wall_ribbed", "Wall_panels", "Wall_patterned", "Wall_tileFacade" };
+        static readonly string[] ShackWalls = { "Wall_rustCorr", "Wall_greenRust", "Wall_container", "Wall_boxSheet", "Wall_shutter" };
+        static readonly HashSet<string> Coloured = new() { "Wall_bluePlaster", "Wall_redPlaster", "Wall_yellowPlaster", "Wall_peeling", "Wall_mossPlaster", "Wall_bluePlate", "Wall_rustCorr", "Wall_greenRust", "Wall_container", "Wall_paintBrick", "Wall_yellowBrick", "Wall_brick" };
+        static readonly Color[] Palette = {
+            new(.2f,.55f,.55f), new(.5f,.75f,.62f), new(.86f,.52f,.44f), new(.82f,.64f,.28f), new(.66f,.33f,.22f), new(.24f,.34f,.62f), new(.56f,.16f,.16f),
+            new(.62f,.52f,.72f), new(.52f,.7f,.82f), new(.92f,.87f,.74f), new(.24f,.25f,.27f), new(.46f,.5f,.32f), new(.86f,.52f,.62f), new(.95f,.95f,.93f), new(.35f,.6f,.45f) };
+        string PickWall(Style st)
+        {
+            if (r.Chance(.05f)) return ShackWalls[r.Range(0, ShackWalls.Length)];
+            var set = st switch { Style.Old => OldWalls, Style.Mansion => r.Chance(.5f) ? OldWalls : HiveWalls, Style.Office => OfficeWalls, _ => HiveWalls };
+            return set[r.Range(0, set.Length)];
+        }
         Color WallTint(string wallName)
         {
-            if (r.Chance(.16f)) return r.Pick(new Color(.62f, .72f, .66f), new Color(.74f, .6f, .52f), new Color(.72f, .64f, .44f), new Color(.5f, .6f, .72f), new Color(.66f, .5f, .56f), new Color(.82f, .8f, .74f), new Color(.36f, .44f, .5f));
-            return wallName switch
-            {
-                "Wall_tile" => r.Pick(new Color(.72f, .72f, .7f), new Color(.55f, .6f, .62f), new Color(.62f, .58f, .52f), new Color(.45f, .52f, .5f), new Color(.68f, .68f, .7f)),
-                "Wall_render" => r.Pick(new Color(.6f, .58f, .55f), new Color(.5f, .45f, .42f), new Color(.42f, .47f, .5f), new Color(.55f, .54f, .46f), new Color(.38f, .44f, .42f), new Color(.52f, .36f, .34f)),
-                "Wall_brick" => r.Pick(new Color(.78f, .72f, .7f), new Color(.6f, .55f, .55f), new Color(.5f, .48f, .5f)),
-                _ => new Color(r.Range(.45f, .7f), r.Range(.48f, .7f), r.Range(.5f, .72f)),
-            };
+            if (Coloured.Contains(wallName)) { float k = r.Range(.82f, 1f); return new Color(k, k * r.Range(.95f, 1.03f), k * r.Range(.95f, 1.03f)); }
+            if (r.Chance(.6f)) { var c = Palette[r.Range(0, Palette.Length)]; float k = r.Range(.85f, 1.05f); return new Color(c.r * k, c.g * k, c.b * k); }
+            float g = r.Range(.62f, .95f); return new Color(g, g * r.Range(.97f, 1.02f), g * r.Range(.96f, 1.04f));
         }
         void AddBoxTo(MeshBuilder mb, Vector3 bmin, Vector3 bmax) => pendingBoxes.Add(new Bounds((bmin + bmax) / 2, bmax - bmin + new Vector3(.6f, 0, .6f)));
 

@@ -224,6 +224,16 @@ namespace NightShift.EditorTools
             Ms("Wall_concrete", "ms_concrete_dirty", 1.6f, new Color(.85f, .85f, .85f), 1f, .05f, .55f);
             Pbr("Wall_brick", "brick", 4, new Color(1, 1, 1), .5f, .35f);
             Pbr("Wall_metal", "metal", 2, new Color(.75f, .78f, .8f), .4f, .6f);
+            // Poly Haven CC0 facades (Work/tools/ph_fetch.py): coloured plasters, tiles, cladding, sheet metal
+            foreach (var (n, t, mt, s0, s1) in new (string, string, float, float, float)[] {
+                ("Wall_bluePlaster","blue_plaster_weathered",2f,0f,.45f), ("Wall_redPlaster","red_plaster_weathered",2f,0f,.45f), ("Wall_yellowPlaster","yellow_plaster_02",2f,0f,.45f),
+                ("Wall_peeling","peeling_painted_wall",1.8f,0f,.5f), ("Wall_mossPlaster","worn_mossy_plasterwall",1.8f,0f,.5f), ("Wall_sqTile","square_tiled_wall",2f,.1f,.8f),
+                ("Wall_rectTile","rectangular_facade_tiles",2f,.1f,.8f), ("Wall_tileFacade","concrete_tile_facade",2.1f,0f,.6f), ("Wall_roundTile","rounded_square_tiled_wall",2f,.1f,.85f),
+                ("Wall_cladding","exterior_wall_cladding_02",2f,.05f,.7f), ("Wall_bluePlate","blue_metal_plate",2.5f,.05f,.75f), ("Wall_rustCorr","rusty_corrugated_iron",2f,0f,.6f),
+                ("Wall_boxSheet","box_profile_metal_sheet",2f,.05f,.75f), ("Wall_greenRust","green_metal_rust",1f,0f,.6f), ("Wall_container","container_side",1.94f,.05f,.7f),
+                ("Wall_ribbed","ribbed_concrete_wall",2f,0f,.5f), ("Wall_panels","concrete_panels",8f,0f,.55f), ("Wall_patterned","patterned_concrete_wall",2f,0f,.5f),
+                ("Wall_paintBrick","painted_brick",1.8f,0f,.5f), ("Wall_yellowBrick","yellow_bricks",2f,0f,.45f), ("Wall_whiteBrick","whitewashed_brick",2f,0f,.5f), ("Wall_shutter","painted_metal_shutter",2f,.05f,.65f) })
+                Ms(n, "ph_" + t, mt, Color.white, 1f, s0, s1);
             Ms("Trim", "ms_concrete_stained", 2f, new Color(.7f, .68f, .65f), 1f, .05f, .5f);
             Pbr("Shutter", "shutter", 1, new Color(.8f, .8f, .82f), .6f, .5f);
             Pbr("Wood", "wood", 1, new Color(1, .95f, .9f));
@@ -250,6 +260,8 @@ namespace NightShift.EditorTools
             Glow("Lantern", new Color(1f, .32f, .1f), 160, .3f);
             Glow("LanternW", new Color(1f, .85f, .6f), 140, .3f);
             Glow("Beacon", new Color(.2f, .9f, 1f), 300);
+            Glow("NeonPink", new Color(1f, .12f, .5f), 520); Glow("NeonCyan", new Color(.15f, .85f, 1f), 520); Glow("NeonPurple", new Color(.62f, .2f, 1f), 520);
+            Glow("NeonOrange", new Color(1f, .38f, .08f), 520); Glow("NeonGreen", new Color(.25f, 1f, .45f), 480); Glow("NeonWhite", new Color(.85f, .92f, 1f), 420);
             Glow("Aircraft", new Color(1f, .05f, .03f), 600);
             // windows: interiors atlas as emission (lit / dim) and plain reflective glass
             Glass("WinLit", "interiors", 45, new Color(1, .95f, .88f));

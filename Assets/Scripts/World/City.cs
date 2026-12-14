@@ -301,13 +301,7 @@ namespace NightShift
             float lo = a, hi = b; float width = hi - lo; int cols = Mathf.RoundToInt(width / 4);
 
             float H = 4.4f + floors * 3.2f;
-            string wallName = style switch
-            {
-                Style.Mansion => r.Chance(.7f) ? "Wall_tile" : "Wall_render",
-                Style.Old => r.Chance(.6f) ? "Wall_brick" : "Wall_render",
-                Style.Office => r.Chance(.5f) ? "Wall_metal" : "Wall_concrete",
-                _ => r.Chance(.55f) ? "Wall_render" : "Wall_concrete",
-            };
+            string wallName = PickWall(style);
             Color tint = WallTint(wallName);
             var wallMat = M(wallName);
             var mb = new MeshBuilder();
@@ -443,6 +437,7 @@ namespace NightShift
                 for (int f = Mathf.Max(0,startFloor-1); f < floors - 1; f++) PutKit(mb, "Kit_fire", W(uc, 4.4f + f * 3.2f, 0), rot, mirror: f % 2 == 1);
             }
             float baseY=ground?0:4.4f+3.2f*(startFloor-1);
+            NeonAccents(mb, W, rot, start, cols, startFloor, floors, H, style);
             // drainpipes and service risers down the facade, with brackets and a shoe at the bottom
             if (r.Chance(.6f) && H > 6)
             {
@@ -455,6 +450,47 @@ namespace NightShift
             }
             PutModule(mb, "Pilaster", W(start + .3f, baseY, 0), rot, C, -1, (H-baseY) / 3.2f);
             PutModule(mb, "Pilaster", W(start + cols * 4 - .3f, baseY, 0), rot, C, -1, (H-baseY) / 3.2f);
+        }
+
+        static readonly string[] NeonMats = { "NeonPink", "NeonCyan", "NeonPurple", "NeonOrange", "NeonGreen", "NeonWhite", "NeonPink", "NeonCyan" };
+        static readonly Color[] NeonCols = { new(1f, .12f, .5f), new(.15f, .85f, 1f), new(.62f, .2f, 1f), new(1f, .38f, .08f), new(.25f, 1f, .45f), new(.85f, .92f, 1f), new(1f, .12f, .5f), new(.15f, .85f, 1f) };
+        /// <summary>Small, scattered light on the upper floors: neon tubes along a floor line, LED edges up a corner, a little lit sign by a window.</summary>
+        void NeonAccents(MeshBuilder mb, System.Func<float, float, float, Vector3> W, Quaternion rot, float start, int cols, int startFloor, int floors, float H, Style style)
+        {
+            if (cols <= 0 || floors < 2) return;
+            float w = cols * 4;
+            void Tube(int k, Vector3 a, Vector3 b) { mb.Box(M(NeonMats[k]), Vector3.Min(a, b), Vector3.Max(a, b)); }
+            int f0 = Mathf.Max(1, startFloor);
+            // a tube along one floor line (shop-house owners outline their flat; offices run an LED band)
+            if (r.Chance(style == Style.Office ? .45f : .32f))
+            {
+                int k = r.Range(0, NeonMats.Length); int f = r.Range(f0, floors + 1); float y = 4.4f + f * 3.2f - .1f;
+                float u0 = start + (r.Chance(.5f) ? 0 : r.Range(0, cols / 2) * 4), u1 = Mathf.Min(start + w, u0 + r.Range(2, cols + 1) * 4);
+                Tube(k, W(u0, y, .06f), W(u1, y + .05f, .12f));
+                if (r.Chance(.4f)) SpillLight(W((u0 + u1) / 2, y, 1.2f), NeonCols[k], 7, 600);
+            }
+            // LED edge up a corner
+            if (r.Chance(.22f))
+            {
+                int k = r.Range(0, NeonMats.Length); float u = r.Chance(.5f) ? start + .05f : start + w - .05f;
+                float y0 = 4.4f + f0 * 3.2f, y1 = Mathf.Min(H, y0 + r.Range(2, floors - f0 + 1) * 3.2f);
+                if (y1 > y0 + 3) Tube(k, W(u - .04f, y0, .17f), W(u + .04f, y1, .25f));
+            }
+            // little lit signs next to windows: a clinic, a bar upstairs, a room to rent
+            int n = r.Chance(.55f) ? r.Range(1, 3) : 0;
+            for (int i = 0; i < n; i++)
+            {
+                int f = r.Range(f0, floors); float y = 4.4f + f * 3.2f + 1.6f; float u = start + 2 + r.Range(0, cols) * 4 + r.Range(-1.6f, 1.6f);
+                bool tall = r.Chance(.5f); float sw = tall ? .55f : 1.3f, sh = tall ? 1.6f : .6f;
+                SignQuad(signs, W(u, y, .32f), rot, sw, sh, PickSlot(tall ? "v" : "h"), true);
+                if (r.Chance(.35f)) SpillLight(W(u, y, 1f), Neon[r.Range(0, Neon.Length)], 5, 300);
+            }
+            // a few windows left with a coloured lamp or a neon tube inside
+            if (r.Chance(.5f)) for (int i = 0; i < r.Range(1, 4); i++)
+            {
+                int k = r.Range(0, NeonMats.Length); int f = r.Range(f0, floors); float y = 4.4f + f * 3.2f; float u = start + 2 + r.Range(0, cols) * 4;
+                Tube(k, W(u - .9f, y + 2.3f, -.22f), W(u + .9f, y + 2.35f, -.26f));
+            }
         }
 
         void PutModule(MeshBuilder mb, string name, Vector3 pos, Quaternion rot, Dictionary<string, Material> C, int shopTile, float yScale = 1)

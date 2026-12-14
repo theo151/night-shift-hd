@@ -21,13 +21,15 @@ namespace NightShift
         }
 
         /// <summary>A slow column from a manhole or grate.</summary>
+        public static float Density = .22f;   // most vents are cold: only about one in five still breathes
         public static void Spawn(Vector3 pos, Transform parent)
         {
+            uint h = (uint)(Mathf.RoundToInt(pos.x * 7.3f) * 73856093 ^ Mathf.RoundToInt(pos.z * 5.1f) * 19349663); if ((h % 1000) / 1000f > Density) return;
             var ps = Make(parent, parent.InverseTransformPoint(pos + Vector3.up * .45f), Quaternion.Euler(-90, 0, 0), "Steam");
             var main = ps.main; main.loop = true; main.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 5.5f); main.startSpeed = new ParticleSystem.MinMaxCurve(.5f, 1.0f);
             main.startSize = new ParticleSystem.MinMaxCurve(.5f, .9f); main.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
             main.maxParticles = 80; main.simulationSpace = ParticleSystemSimulationSpace.World; main.prewarm = true; main.gravityModifier = -.02f;
-            var em = ps.emission; em.rateOverTime = 7;
+            var em = ps.emission; em.rateOverTime = 4;
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = .25f;
             var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.EaseInOut(0, .6f, 1, 3.4f));
             var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
