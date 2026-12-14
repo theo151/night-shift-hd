@@ -43,8 +43,10 @@ namespace Reclaim
             smh = Add<ShadowsMidtonesHighlights>(); lgg = Add<LiftGammaGain>(); tone = Add<Tonemapping>(); rts = Add<RayTracingSettings>();
         }
         void LateUpdate() { if (kv.Count > 0) Live(); }
+        float diagAt = -1;
         void Update()
         {
+            if (diagAt > 0 && Time.unscaledTime > diagAt) { diagAt = Atmos.city != null ? -1 : Time.unscaledTime + 5; if (diagAt < 0) RtDiag(); }
             if (Time.unscaledTime < next) return; next = Time.unscaledTime + 1;
             if (!File.Exists(path)) return;
             var t = File.GetLastWriteTimeUtc(path); if (t == stamp) return; stamp = t;
@@ -56,7 +58,7 @@ namespace Reclaim
                 kv[line.Substring(0, e).Trim().ToLowerInvariant()] = line.Substring(e + 1).Trim();
             }
             Apply(); Debug.Log($"[Reclaim] look.txt applied ({kv.Count} keys)");
-            if (Get("rt.diag") == "1") RtDiag();
+            if (Get("rt.diag") == "1") diagAt = Time.unscaledTime + 25;
         }
         bool Has(string k) => kv.ContainsKey(k);
         // what is in the ray-tracing scene, and optional switches to take whole groups out of it
