@@ -184,3 +184,50 @@ def u_tech(M):        # late-futurist chamfered window pod with LED reveal
     M.box('Lamp', -1.55, d + .02, .58, 1.55, d + .06, .61)                                            # LED reveal
     M.box('Metal', -W / 2, -.04, 0, W / 2, 0, .12)
 module("U_tech", u_tech)
+
+# ---------------------------------------------------------------- ground floors, second wave (4.0 x 4.4, fascia band 3.4..4.2)
+def g_vend(M):        # a bay of vending machines under a canopy: drinks, cigarettes, capsule toys
+    fascia(M, sign=False); M.wall('Wall', W, 3.4, [])
+    for k, x in enumerate((-1.45, -.5, .45, 1.4)):
+        M.box('Metal', x - .45, -.85, 0, x + .45, -.02, 1.95)                              # cabinet
+        M.pane('ShopGlass', x - .38, .55, x + .38, 1.8, -.86)                              # lit display window
+        M.box('Lamp', x - .38, -.87, 1.82, x + .38, -.84, 1.9)                             # header light
+        M.box('Dark', x - .2, -.88, .2, x + .2, -.85, .42)                                 # pickup slot
+    M.box('Metal', -2.0, -1.1, 2.4, 2.0, .05, 2.5); M.box('Lamp', -1.9, -1.08, 2.36, 1.9, -1.0, 2.4)   # canopy + strip
+module("G_vend", g_vend)
+
+def g_kiosk(M):       # open-fronted stall: counter, goods hung from the lintel, a bare bulb
+    fascia(M); M.box('Wall', -W / 2, 0, 0, -W / 2 + .25, T, 3.4); M.box('Wall', W / 2 - .25, 0, 0, W / 2, T, 3.4)
+    M.box('Dark', -1.75, .2, 0, 1.75, .3, 3.4)                                              # dark interior back
+    M.pane('ShopGlass', -1.7, .9, 1.7, 3.1, .18)                                           # shelves of stock
+    M.box('Wood', -1.75, -.55, 0, 1.75, .1, 1.0); M.box('Metal', -1.8, -.6, 1.0, 1.8, .1, 1.05)   # counter
+    for k in range(9): x = -1.6 + k * .4; M.box('Cloth' if k % 3 else 'Shutter', x - .12, -.3, 2.4 - (k % 2) * .25, x + .12, -.25, 3.2)
+    M.box('Metal', -1.9, -.32, 3.2, 1.9, -.28, 3.24); M.box('Lamp', -.08, -.4, 2.85, .08, -.25, 3.0)
+    M.box('Awning', -2.0, -1.3, 3.25, 2.0, -.05, 3.32)
+module("G_kiosk", g_kiosk)
+
+def g_garage(M):      # workshop: wide roller door half up, a lit pit inside, tyres stacked
+    fascia(M); M.box('Wall', -W / 2, 0, 0, -W / 2 + .15, T, 3.4); M.box('Wall', W / 2 - .15, 0, 0, W / 2, T, 3.4)
+    M.box('Shutter', -1.85, .05, 1.5, 1.85, .1, 3.0); M.box('Metal', -1.9, -.2, 3.0, 1.9, .05, 3.4)
+    M.pane('ShopGlass', -1.85, 0, 1.85, 1.5, .28)
+    for k in range(4): M.box('Dark', 1.2, -.6 + 0, k * .22, 1.75, -.05, k * .22 + .2)      # tyre stack
+    M.box('Lamp', -1.5, .0, 1.42, 1.5, .04, 1.48)
+    for x in (-1.95, 1.95): M.box('Fascia', x - .05, -.08, 0, x + .05, .0, 1.2)           # hazard posts
+module("G_garage", g_garage)
+
+def g_cafe(M):        # corner café: full-height glass in a thin black frame, LED edge, stools at a counter inside the glass
+    fascia(M); M.box('Wall', -W / 2, 0, 0, -W / 2 + .1, T, 3.4); M.box('Wall', W / 2 - .1, 0, 0, W / 2, T, 3.4)
+    window(M, -W / 2 + .1, .05, W / 2 - .1, 3.35, kind='fixed', depth=.03, sill=False, frame='Frame')
+    M.box('Lamp', -W / 2 + .1, -.02, 3.36, W / 2 - .1, .02, 3.4)
+    M.box('Wood', -1.8, .2, 1.05, 1.8, .45, 1.1)                                           # counter behind glass
+    for x in (-1.3, -.4, .5, 1.4): M.box('Metal', x - .03, .25, 0, x + .03, .31, .75); M.box('Dark', x - .17, .12, .75, x + .17, .44, .8)
+module("G_cafe", g_cafe)
+
+def g_stair(M):       # a narrow lit stairway up to the floors above, buzzer panel, light box sign
+    fascia(M, sign=False); h = (-.6, 0, .6, 2.6); M.wall('Wall', W, 3.4, [h])
+    for k in range(8): M.box('Trim', -.6, .3 + k * .25, k * .3, .6, .55 + k * .25, k * .3 + .3)   # steps going in
+    M.box('Lamp', -.4, .1, 2.45, .4, .2, 2.55)
+    M.box('Metal', .85, -.05, 1.2, 1.2, .0, 1.9)
+    for k in range(8): M.box('Lamp' if k % 3 == 0 else 'Dark', .9, -.06, 1.25 + k * .08, 1.15, -.05, 1.3 + k * .08)
+    M.box('Metal', -1.85, -.35, 1.4, -.95, -.05, 3.2); M.pane('Glass', -1.8, 1.45, -1.0, 3.15, -.36)   # tall light-box sign
+module("G_stair", g_stair)

@@ -394,9 +394,9 @@ namespace NightShift
                 if (ground)
                 {
                     bool marquee=shops && floors>=5 && cols>=4 && c==1 && Mathf.Abs(Mathf.RoundToInt(basePos.x+basePos.z))%3!=0;
-                    string g = !shops ? "G_wall" : c==cols-1 ? "G_door" : marquee || c==0 ? "G_shop" : r.Pick("G_shop","G_halfshutter","G_noren","G_shutter");
+                    string g = !shops ? "G_wall" : c==cols-1 ? "G_door" : marquee || c==0 ? "G_shop" : r.Pick("G_shop","G_halfshutter","G_noren","G_shutter","G_vend","G_kiosk","G_garage","G_cafe","G_stair","G_shop","G_halfshutter");
                     PutModule(mb, g, basePos, rot, C, r.Range(8, 16));
-                    if (g == "G_shop" || g == "G_halfshutter" || g == "G_noren") ShopSign(basePos, rot,marquee,g=="G_shop"?mb:null);
+                    if (g == "G_shop" || g == "G_halfshutter" || g == "G_noren" || g == "G_kiosk" || g == "G_cafe" || g == "G_garage") ShopSign(basePos, rot,marquee,g=="G_shop"?mb:null);
                     if (shops && g != "G_wall" && r.Chance(.45f)) SpillLight(basePos + rot * new Vector3(0, 2.85f, 3.6f), new Color(1f, .54f + r.Range(-.06f, .06f), .22f), 8, 530);   // shop light washing up the facade
                     if ((g == "G_shutter" && r.Chance(.5f)) || ((g == "G_shop" || g == "G_halfshutter" || g == "G_noren") && r.Chance(.6f))) LitAwning(mb, basePos, rot);
                 }

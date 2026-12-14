@@ -76,3 +76,9 @@ grad.diffusion = 2.2
 rt.cluster = 10
 rt.culling = 150
 rt.maxverts = 100000
+
+# --- real photographed dusk sky (Poly Haven, CC0), clouds breaking up
+sky = hdri
+hdri = kloppenheim_07_puresky
+hdri.exposure = 4.6
+hdri.rot = 40
