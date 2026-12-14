@@ -53,9 +53,13 @@ namespace Reclaim
             var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
             var prev = cam.targetTexture; cam.targetTexture = rt;
             // settle first (streaming, shader variants, acceleration structures), then measure, with the CPU / GPU split
-            float t = 0; int frames = 0; while (t < 2.5f) { cam.transform.position = at; cam.transform.LookAt(look); t += Time.unscaledDeltaTime; yield return null; }
+            // shot.move = m/s: dolly the camera forward through the shot, the way a player sees it (temporal artefacts show up)
+            float mv = float.TryParse(Tune.Get("shot.move", "0"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mvv) ? mvv : 0;
+            var fwd = look - at; fwd.y = 0; fwd = fwd.normalized; float el = 0;
+            void Place() { var p = at + fwd * mv * el; cam.transform.position = p; cam.transform.LookAt(look + fwd * mv * el); }
+            float t = 0; int frames = 0; while (t < 2.5f) { Place(); t += Time.unscaledDeltaTime; el += Time.unscaledDeltaTime; yield return null; }
             t = 0; double cpu = 0, gpu = 0, rth = 0; int n = 0; var ft = new FrameTiming[1];
-            while (t < 4f) { cam.transform.position = at; cam.transform.LookAt(look); t += Time.unscaledDeltaTime; frames++;
+            while (t < 4f) { Place(); t += Time.unscaledDeltaTime; el += Time.unscaledDeltaTime; frames++;
                 FrameTimingManager.CaptureFrameTimings(); if (FrameTimingManager.GetLatestTimings(1, ft) > 0) { cpu += ft[0].cpuMainThreadFrameTime; rth += ft[0].cpuRenderThreadFrameTime; gpu += ft[0].gpuFrameTime; n++; }
                 yield return null; }
             Debug.Log($"[Reclaim] {name}: {frames / t:0} fps" + (n > 0 ? $"  (cpu main {cpu / n:0.0} ms, render thread {rth / n:0.0} ms, gpu {gpu / n:0.0} ms)" : ""));

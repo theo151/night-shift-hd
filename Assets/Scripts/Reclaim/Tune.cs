@@ -165,14 +165,15 @@ namespace Reclaim
             // ---- ray tracing (RTX): reflections, GI and AO traced against the real scene instead of the screen
             bool rt = B("rt", false) && SystemInfo.supportsRayTracing;
             var mode = rt ? RayCastingMode.RayTracing : RayCastingMode.RayMarching;
-            ssr.tracing.Override(mode); gi.tracing.Override(Get("rt.gi", "1") == "1" ? mode : RayCastingMode.RayMarching); ao.rayTracing.Override(rt && B("rt.ao", true));
+            ssr.tracing.Override(Get("rt.refl", "1") == "1" ? mode : RayCastingMode.RayMarching); gi.tracing.Override(Get("rt.gi", "1") == "1" ? mode : RayCastingMode.RayMarching); ao.rayTracing.Override(rt && B("rt.ao", true));
             gi.enable.Override(true);
             if (rt)
             {
                 ssr.mode.Override(RayTracingMode.Performance); ssr.rayLength = F("rt.refl.len", 220); ssr.minSmoothness = F("rt.refl.min", .3f); ssr.smoothnessFadeStart = F("rt.refl.fade", .4f);
                 ssr.clampValue = F("rt.refl.clamp", 6);
                 gi.mode.Override(RayTracingMode.Performance); gi.rayLength = F("rt.gi.len", 80); gi.clampValue = F("rt.gi.clamp", 3);
-                gi.denoise = true; gi.halfResolutionDenoiser = false; gi.denoiserRadius = F("rt.gi.denoise", .7f);
+                gi.denoise = true; gi.halfResolutionDenoiser = B("rt.gi.half", false); gi.denoiserRadius = F("rt.gi.denoise", .7f); gi.secondDenoiserPass = B("rt.gi.second", true);
+                gi.sampleCount.Override((int)F("rt.gi.samples", 2)); gi.fullResolution = B("rt.gi.full", true);
                 rts.directionalShadowRayLength.Override(F("rt.shadowlen", 1000));
                 lc.cameraClusterRange.Override(F("rt.cluster", 30));
                 if (Has("rt.culling")) rts.cullingMode.Override(RTASCullingMode.Sphere); if (Has("rt.culling")) rts.cullingDistance.Override(F("rt.culling", 200));
