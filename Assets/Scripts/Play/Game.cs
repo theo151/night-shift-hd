@@ -13,19 +13,33 @@ namespace NightShift
         public State state = State.Title;
         public bool Driving => state == State.Drive;
         public CabController car;
+        public bool prepared;
+        public static int OpeningSeed()=>Capture.Requested(out _)?20261130:UnityEngine.Random.Range(1000,10000000);
 
         public static Game Create() { var go = new GameObject("Game"); I = go.AddComponent<Game>(); return I; }
 
         /// <summary>Tear down and rebuild the city, its people and its traffic.</summary>
-        public void BuildWorld(int seed, City.Theme theme)
+        public System.Collections.IEnumerator BuildWorld(int seed, City.Theme theme)
         {
-            if (City.I != null) Destroy(City.I.gameObject);
+            prepared=false;
+            float started=Time.realtimeSinceStartup;
+            int mask=Look.I.cam.cullingMask;
+            Look.I.cam.cullingMask=0;Look.I.cam.enabled=false;
+            if (City.I != null) { City.I.gameObject.SetActive(false); Destroy(City.I.gameObject); }
             if (Peds.I != null) Destroy(Peds.I.gameObject);
             if (Traffic.I != null) Destroy(Traffic.I.gameObject);
             var city = City.Create(seed, theme);
+            yield return city.Build(seed);
+            Look.I.cam.enabled=true;
+            DispatchLoad.Step(.91f,"CALLING THE NIGHT CREW");
+            yield return null;
             Peds.Create(city, theme.key == "spire" ? 220 : 400, 170);
+            DispatchLoad.Step(.96f,"OPENING TRAFFIC LANES");
             Traffic.Create(city, theme.key == "drowned" ? 60 : 84, theme.key is "stacks" or "spire" ? 150 : 110);
             AmbientDrones.Create(city, 26, 8);
+            Look.I.cam.cullingMask=mask;
+            DispatchLoad.Step(1,"READY");
+            Debug.Log("[Build] District seconds "+(Time.realtimeSinceStartup-started));
         }
 
         /// <summary>Menu cameras: a high slow drift over the city for the title, a close orbit of the cab for the garage and pit.</summary>
@@ -51,7 +65,12 @@ namespace NightShift
         {
             if (Run.I != null) Destroy(Run.I.gameObject);
             Spire.I?.Cleanup();
-            BuildWorld(20261130, City.ThemeOf("lantern")); Look.I.Mood("lantern");
+            StartCoroutine(ReturnTitle());
+        }
+        System.Collections.IEnumerator ReturnTitle()
+        {
+            DispatchLoad.Begin("Night Shift","Returning to dispatch");
+            yield return BuildWorld(OpeningSeed(), City.ThemeOf("lantern"));prepared=true; Look.I.Mood("lantern");DispatchLoad.Finish();
             Screens.I.Title();
         }
         public void Abandon()
@@ -69,11 +88,11 @@ namespace NightShift
 
         public void ApplyLivery(int? preview = null)
         {
-            var mat = Mats.Model("hy_taxi_hi", Screens.LiveryMat(preview ?? Save.D.livery)); if (mat == null || !mat.name.StartsWith("HY_taxi")) return;
+            var mat = Mats.Model("cab3", Screens.LiveryMat(preview ?? Save.D.livery).Replace("HY_taxi","T3_Body")); if (mat == null || !mat.name.StartsWith("T3_Body")) return;
             foreach (var r in Cab.I.GetComponentsInChildren<Renderer>(true))
             {
                 var sm = r.sharedMaterials; bool ch = false;
-                for (int k = 0; k < sm.Length; k++) if (sm[k] != null && sm[k].name.StartsWith("HY_taxi")) { sm[k] = mat; ch = true; }
+                for (int k = 0; k < sm.Length; k++) if (sm[k] != null && sm[k].name.StartsWith("T3_Body")) { sm[k] = mat; ch = true; }
                 if (ch) r.sharedMaterials = sm;
             }
         }

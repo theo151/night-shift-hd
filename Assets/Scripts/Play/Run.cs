@@ -66,7 +66,12 @@ namespace NightShift
             driving = false; over = false; Game.I.state = Game.State.Menu; Hud.I.Show(false);
             Screens.I.Loading(D.ThemeName(th), D.ThemeKana(th), D.ThemeBlurb(th));
             yield return null; yield return null;
-            Game.I.BuildWorld(1000 + i * 77 + r.Range(0, 999), City.ThemeOf(th));
+            int districtSeed=1000+i*77+r.Range(0,999);
+            if(i==0 && Game.I.prepared && City.I && City.Th.key==th){
+                Game.I.prepared=false;
+                DispatchLoad.Step(1,"READY");
+                Debug.Log("[Build] Reused opening district");
+            }else yield return Game.I.BuildWorld(districtSeed,City.ThemeOf(th));
             yield return null;
             Look.I.Mood(th);
             S.ApplyStats(car); car.lift = 1; car.boost = S.crewId == "soo" ? 1 : .45f;
@@ -190,7 +195,7 @@ namespace NightShift
             float night = (S.di + clock / shiftNow) / 4f; float mins = 22 * 60 + night * (7 * 60 + 52);
             clockStr = $"{(int)(mins / 60) % 24:00}:{(int)(mins % 60):00}";
             leftStr = S.finale ? T(finale?.t ?? 0) : T(left);
-            Look.I.Night(Mathf.Clamp01(night * .22f));
+            Look.I.Night(Mathf.Clamp01(night));
             if (!S.finale)
             {
                 if (S.cash >= S.Quota() && !quotaMet)

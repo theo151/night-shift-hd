@@ -21,12 +21,13 @@ namespace NightShift
             var t = target.position; var f = target.forward; f.y = 0; f.Normalize();
             var v = car != null ? car.rb.linearVelocity : Vector3.zero; var vflat = new Vector3(v.x, 0, v.z);
             bool fly = car != null && car.flying;
-            float dist = view == 1 ? 9 : view == 2 ? 0 : (fly ? 7.6f : 5.3f), height = view == 1 ? 3.4f : view == 2 ? 1.05f : (fly ? 2.8f : 1.75f);
+            float dist = view == 1 ? 9 : view == 2 ? 0 : (fly ? 7.6f : 7.65f), height = view == 1 ? 3.4f : view == 2 ? 1.05f : (fly ? 2.8f : 1.79f);
             if (view == 2) { p = target.TransformPoint(new Vector3(0, 1.05f, 2.9f)); l = p + f * 20; return; }
             if (view == 3) { p = target.TransformPoint(Cab.Eye); l = p + target.TransformDirection(new Vector3(0, -.06f, 1)) * 20; return; }
             var back = Vector3.Lerp(f, vflat.sqrMagnitude > 4 ? vflat.normalized : f, .35f).normalized;
             p = t - back * dist + Vector3.up * height + Vector3.up * Mathf.Clamp(-v.y * .15f, -1.5f, 1.5f);
-            l = t + f * (4 + Mathf.Min(vflat.magnitude * .12f, 6)) + Vector3.up * (fly ? 1.3f : 1.0f);
+            if(view==0 && !fly) p-=Vector3.Cross(Vector3.up,f)*2.22f*(1-Mathf.SmoothStep(0,1,(vflat.magnitude-13)/24));
+            l = t + f * (4 + Mathf.Min(vflat.magnitude * .12f, 6)) + Vector3.up * (fly ? 1.3f : view==0 ? 2.63f : 1.0f);
         }
 
         void LateUpdate()
@@ -45,8 +46,10 @@ namespace NightShift
             {
                 orbitT += dt;
                 Vector3 p, at; float f;
-                if (orbitMode == "title") { float a = orbitT * .02f; p = orbitCenter + new Vector3(Mathf.Cos(a) * 210, 150, Mathf.Sin(a) * 210); at = orbitCenter + Vector3.up * 10; f = 42; }
-                else if (orbitMode == "scene" || orbitMode == "district") { float a = orbitT * .03f + 1.2f; p = orbitCenter + new Vector3(Mathf.Cos(a) * 60, 34, Mathf.Sin(a) * 60); at = orbitCenter + new Vector3(0, 14, 0); f = 50; }
+                if (orbitMode == "title") { float a=orbitT*.105f; var hero=new Vector3(City.P-City.Road*.35f,.8f,City.P+16);
+                    p=hero+new Vector3(4.25f+Mathf.Cos(a)*.28f,.54f+.25f*Mathf.Sin(a),6.2f+Mathf.Sin(a)*.32f);
+                    at=hero+new Vector3(1.69f,.42f,-.69f);f=41; }
+                else if (orbitMode == "scene" || orbitMode == "district") { float a=orbitT*.085f; p=orbitCenter+new Vector3(1.65f+Mathf.Sin(a),3.8f,-10);at=orbitCenter+new Vector3(-4,3.8f,12);f=55; }
                 else { float a = orbitT * .12f + 2.2f; p = orbitCenter + new Vector3(Mathf.Cos(a) * 3.4f, 1.7f, Mathf.Sin(a) * 6.6f); at = orbitCenter + new Vector3(0, .55f, 0); f = 46; }
                 transform.position = p; transform.LookAt(at); cam.fieldOfView = f; return;
             }
@@ -67,7 +70,7 @@ namespace NightShift
             transform.position = pos + CamShake.Offset;
             transform.rotation = Quaternion.LookRotation(look - pos, Vector3.up);
             float speed = car != null ? car.Speed : 0;
-            float wantFov = (view == 3 ? 68 : 62) + Mathf.Clamp01((speed - 10) / 40) * 12 + (car != null && car.boosting ? 8 : 0);
+            float wantFov = (view == 3 ? 68 : view==0 && car!=null && !car.flying ? 48 : 62) + Mathf.Clamp01((speed - 10) / 40) * 12 + (car != null && car.boosting ? 8 : 0);
             fov = Mathf.Lerp(fov, wantFov, 1 - Mathf.Exp(-dt * 4)); cam.fieldOfView = fov;
             float wantRoll = car != null ? -car.steerIn * Mathf.Clamp01(speed / 30) * (car.flying ? 6 : 2.5f) : 0;
             rollZ = Mathf.Lerp(rollZ, wantRoll, 1 - Mathf.Exp(-dt * 3));

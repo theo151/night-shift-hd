@@ -8,7 +8,7 @@ namespace NightShift
     /// Accumulates geometry per material and bakes it into one mesh with a submesh per material, so a whole building
     /// (modules, balconies, AC units, signs) costs one renderer. Mirrored transforms flip winding automatically.
     /// </summary>
-    public class MeshBuilder
+    public partial class MeshBuilder
     {
         class Part { public List<int> idx = new(); }
         readonly List<Vector3> P = new(); readonly List<Vector3> N = new(); readonly List<Vector2> U = new();
@@ -62,41 +62,55 @@ namespace NightShift
         /// <summary>Axis-aligned box with world-scale UVs; skip faces by flag (1 -x, 2 +x, 4 -y, 8 +y, 16 -z, 32 +z).</summary>
         /// <summary>Edge bevel width for boxes (0 = sharp). Chamfered edges catch a line of light, so nothing reads as a raw cube.</summary>
         public static float Bevel = .035f;
-        void QuadOut(Material mat, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 centre)
-        {
-            var n = Vector3.Cross(p2 - p0, p1 - p0); var fc = (p0 + p1 + p2 + p3) * .25f;
-            if (Vector3.Dot(n, fc - centre) < 0) { var t = p1; p1 = p3; p3 = t; }
-            QuadW(mat, p0, p1, p2, p3, p0.x + p0.z, p0.y);
+        // 24 shared vertices per box. Each corner has one vertex on each of its three adjoining faces.
+        static readonly int[][] boxTopology=MakeTopology();
+        static int[][] MakeTopology(){
+            var indices=new int[4][];
+            for(int mode=0;mode<4;mode++){
+                var list=new List<int>();
+                Vector3 V(int id){
+                    int c=id/3;var pt=new Vector3((c&1)==0?-1:1,(c&2)==0?-1:1,(c&4)==0?-1:1);
+                    pt[id%3]*=1.25f;return pt;
+                }
+                void Tri(int a,int b,int c){
+                    if(Vector3.Dot(Vector3.Cross(V(b)-V(a),V(c)-V(a)),V(a))<0)(b,c)=(c,b);
+                    list.Add(a);list.Add(b);list.Add(c);
+                }
+                void Quad(int a,int b,int c,int d){Tri(a,b,c);Tri(a,c,d);}
+                for(int axis=0;axis<3;axis++){
+                    int u=(axis+1)%3,v=(axis+2)%3,du=1<<u,dv=1<<v;
+                    for(int side=0;side<2;side++){
+                        if(axis==1 && (mode&(1<<side))!=0)continue;
+                        int a=side<<axis;
+                        Quad(a*3+axis,(a+du)*3+axis,(a+du+dv)*3+axis,(a+dv)*3+axis);
+                    }
+                    for(int a=0;a<8;a++)if((a&(1<<axis))==0){
+                        int b=a+(1<<axis);
+                        Quad(a*3+u,a*3+v,b*3+v,b*3+u);
+                    }
+                }
+                for(int a=0;a<24;a+=3)Tri(a,a+1,a+2);
+                indices[mode]=list.ToArray();
+            }
+            return indices;
         }
         public void Box(Material mat, Vector3 lo, Vector3 hi, int skip = 0)
         {
             Vector3 a = lo, b = hi; var sz = hi - lo; float mn = Mathf.Min(sz.x, Mathf.Min(sz.y, sz.z));
             float bv = Mathf.Min(Bevel, mn * .2f);
-            if (bv > .006f && (skip & (1 | 2 | 16 | 32)) == 0)
+            if (bv > .002f && (skip & (1 | 2 | 16 | 32)) == 0)
             {
-                Vector3 c = (a + b) * .5f, i = a + Vector3.one * bv, j = b - Vector3.one * bv;
-                // six faces, inset by the bevel
-                QuadOut(mat, new(b.x, i.y, i.z), new(b.x, i.y, j.z), new(b.x, j.y, j.z), new(b.x, j.y, i.z), c);
-                QuadOut(mat, new(a.x, i.y, i.z), new(a.x, i.y, j.z), new(a.x, j.y, j.z), new(a.x, j.y, i.z), c);
-                QuadOut(mat, new(i.x, i.y, b.z), new(j.x, i.y, b.z), new(j.x, j.y, b.z), new(i.x, j.y, b.z), c);
-                QuadOut(mat, new(i.x, i.y, a.z), new(j.x, i.y, a.z), new(j.x, j.y, a.z), new(i.x, j.y, a.z), c);
-                if ((skip & 8) == 0) QuadOut(mat, new(i.x, b.y, i.z), new(j.x, b.y, i.z), new(j.x, b.y, j.z), new(i.x, b.y, j.z), c);
-                if ((skip & 4) == 0) QuadOut(mat, new(i.x, a.y, i.z), new(j.x, a.y, i.z), new(j.x, a.y, j.z), new(i.x, a.y, j.z), c);
-                // vertical edges
-                foreach (var (x, xi) in new[] { (a.x, i.x), (b.x, j.x) })
-                    foreach (var (z, zi) in new[] { (a.z, i.z), (b.z, j.z) })
-                        QuadOut(mat, new(x, i.y, zi), new(xi, i.y, z), new(xi, j.y, z), new(x, j.y, zi), c);
-                // horizontal edges (top and bottom rings)
-                foreach (var (y, yi) in new[] { (a.y, i.y), (b.y, j.y) })
-                {
-                    if (y == a.y && (skip & 4) != 0) continue;
-                    foreach (var (x, xi) in new[] { (a.x, i.x), (b.x, j.x) }) QuadOut(mat, new(x, yi, i.z), new(x, yi, j.z), new(xi, y, j.z), new(xi, y, i.z), c);
-                    foreach (var (z, zi) in new[] { (a.z, i.z), (b.z, j.z) }) QuadOut(mat, new(i.x, yi, z), new(j.x, yi, z), new(j.x, y, zi), new(i.x, y, zi), c);
-                    // corners
-                    foreach (var (x, xi) in new[] { (a.x, i.x), (b.x, j.x) })
-                        foreach (var (z, zi) in new[] { (a.z, i.z), (b.z, j.z) })
-                        { var p0 = new Vector3(x, yi, zi); var p1 = new Vector3(xi, yi, z); var p2 = new Vector3(xi, y, zi); QuadOut(mat, p0, p1, p2, p2, c); }
+                int first=P.Count;
+                for(int k=0;k<8;k++){
+                    float x=(k&1)==0?a.x:b.x,y=(k&2)==0?a.y:b.y,z=(k&4)==0?a.z:b.z;
+                    int sx=(k&1)==0?-1:1,sy=(k&2)==0?-1:1,sz0=(k&4)==0?-1:1;
+                    float ix=x-sx*bv,iy=y-sy*bv,iz=z-sz0*bv;
+                    P.Add(new(x,iy,iz));N.Add(new(sx,0,0));U.Add(new(iz,iy));
+                    P.Add(new(ix,y,iz));N.Add(new(0,sy,0));U.Add(new(ix,iz));
+                    P.Add(new(ix,iy,z));N.Add(new(0,0,sz0));U.Add(new(ix,iy));
                 }
+                var target=Get(mat).idx;
+                foreach(int index in boxTopology[(skip>>2)&3])target.Add(first+index);
                 return;
             }
             if ((skip & 32) == 0) QuadW(mat, new Vector3(b.x, a.y, b.z), new Vector3(a.x, a.y, b.z), new Vector3(a.x, b.y, b.z), new Vector3(b.x, b.y, b.z), b.x + b.z, a.y); // +z face, seen from +z
@@ -120,7 +134,7 @@ namespace NightShift
                 for (int s = 0; s < sides; s++)
                 {
                     int a = baseI + i * sides + s, b = baseI + i * sides + (s + 1) % sides, c = a + sides, d = b + sides;
-                    part.idx.Add(a); part.idx.Add(c); part.idx.Add(b); part.idx.Add(b); part.idx.Add(c); part.idx.Add(d);
+                    part.idx.Add(a); part.idx.Add(b); part.idx.Add(c); part.idx.Add(b); part.idx.Add(d); part.idx.Add(c);
                 }
         }
 
@@ -131,7 +145,7 @@ namespace NightShift
             var mesh = new Mesh { name = name, indexFormat = P.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(P); mesh.SetNormals(N); mesh.SetUVs(0, U); mesh.subMeshCount = order.Count;
             for (int s = 0; s < order.Count; s++) mesh.SetTriangles(parts[order[s]].idx, s, false);
-            mesh.RecalculateBounds(); mesh.RecalculateTangents(); mesh.UploadMeshData(true);
+            mesh.RecalculateBounds(); if(name!="Bloom" && name!="Signs" && name!="Cables" && name!="Lanterns")mesh.RecalculateTangents(); mesh.UploadMeshData(true);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterials = order.ToArray();
             mr.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;

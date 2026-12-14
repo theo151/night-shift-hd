@@ -16,7 +16,7 @@ namespace NightShift
         class Spinner { public Transform t; public Vector3 dir; public float speed, phase, alt; }
         public readonly List<TrafficCar> cars = new(); readonly List<Spinner> spinners = new(); readonly List<Light> pool = new();
         City city; Rng r; float poolT;
-        const float Lane = 2.0f;
+        const float Lane = 2.48f;
         static readonly Color[] Paints = { new(.5f, .49f, .46f), new(.05f, .055f, .06f), new(.12f, .14f, .2f), new(.3f, .05f, .05f), new(.38f, .36f, .3f), new(.45f, .3f, .05f), new(.06f, .16f, .16f), new(.2f, .06f, .26f) };
 
         public static Traffic Create(City c, int count, int sky) { var go = new GameObject("Traffic"); I = go.AddComponent<Traffic>(); I.Build(c, count, sky); return I; }
@@ -39,18 +39,12 @@ namespace NightShift
             if (kei3 || cab3) kinds.Clear();
             if (kei3) { var k = new Kind { file = "kei3", root = "Veh_kei", wheel = "KeiWheel", half = new(.75f, .95f, 1.76f), wheelZf = 1.02f, wheelZr = -1.02f, track = .64f, radius = .30f }; kinds.Add(k); kinds.Add(k); kinds.Add(k); }
             if (cab3) { var k = new Kind { file = "cab3", root = "Cab", wheel = "Wheel", half = new(1.04f, .55f, 2.86f), wheelZf = 1.70f, wheelZr = -1.65f, track = .88f, radius = .40f }; kinds.Add(k); kinds.Add(k); }
-            if (Resources.Load<TextAsset>("Models/hy_kei_lo") != null)
-            {
-                kinds.Clear();
-                var k = new Kind { file = "hy_kei_lo", root = "Body", wheel = null, half = new(.9f, 1.0f, 1.7f), wheelZf = 1.01f, wheelZr = -1.08f, track = .64f, radius = .33f }; kinds.Add(k); kinds.Add(k); kinds.Add(k);
-                var hc = new Kind { file = "hy_taxi_lo", root = "Body", wheel = null, half = new(.95f, .6f, 2.3f), wheelZf = 1.51f, wheelZr = -1.43f, track = .80f, radius = .36f }; kinds.Add(hc); kinds.Add(hc);
-            }
             for (int n = 0; n < count; n++) Spawn(kinds[r.Range(0, kinds.Count)]);
             // sky traffic: the same cars, flying. Streams follow the street grid at three altitudes, one direction per side,
             // so from the street you look up at rivers of headlights and tail lights crossing between the towers.
-            bool hy = Resources.Load<TextAsset>("Models/hy_taxi_lo") != null;
+            bool hy = false;
             var sn = Nsm.Get(hy ? "hy_taxi_lo" : "traffic"); var kn = hy ? Nsm.Get("hy_kei_lo") : null;
-            float[] alts = { 26f, 48f, 82f };
+            float[] alts = { 36f, 62f, 108f };
             for (int k = 0; k < sky; k++)
             {
                 bool kei = hy && r.Chance(.45f);
@@ -124,10 +118,33 @@ namespace NightShift
             return v;
         }
 
+        // Preserve separate wheel pivots. Share static coachwork across the fleet and batch by paint.
+        static readonly Dictionary<string,(Mesh mesh,Material[] materials)> shells=new();
+        GameObject FleetPart(Kind k,string part,Transform parent){
+            if(k.file!="cab3"&&k.file!="kei3")return Nsm.Get(k.file).Spawn(part,parent);
+            string key=k.file+"/"+part;
+            if(!shells.TryGetValue(key,out var asset)){
+                var prototype=Nsm.Get(k.file).Spawn(part,parent);
+                var batch=new MeshBuilder();
+                foreach(var mf in prototype.GetComponentsInChildren<MeshFilter>()){
+                    var rend=mf.GetComponent<MeshRenderer>();
+                    if(!rend||!rend.enabled||mf.name.StartsWith("ArchCover")||mf.name.StartsWith("Wing")||mf.name.StartsWith("HoopRib")||mf.name=="FinL"||mf.name=="FinR"||mf.name=="Brake")continue;
+                    batch.Add(mf.sharedMesh,rend.sharedMaterials,parent.worldToLocalMatrix*mf.transform.localToWorldMatrix);
+                }
+                prototype.SetActive(false);Destroy(prototype);
+                var baked=batch.Bake(key,parent);
+                shells[key]=(baked.GetComponent<MeshFilter>().sharedMesh,baked.GetComponent<MeshRenderer>().sharedMaterials);
+                return baked;
+            }
+            var go=new GameObject(key);go.transform.SetParent(parent,false);
+            go.AddComponent<MeshFilter>().sharedMesh=asset.mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials=asset.materials;
+            return go;
+        }
         void Spawn(Kind k)
         {
             var root = new GameObject(k.root); root.transform.SetParent(transform, false); root.layer = 9;
-            var model = Nsm.Get(k.file).Spawn(k.root, root.transform);
+            var model = FleetPart(k,k.root,root.transform);
             var paint = Paints[r.Range(0, Paints.Length)].linear;
             Mats.TintNamed(model, "Paint", paint); Mats.TintNamed(model, "KeiWhite", Color.Lerp(paint, new Color(.5f, .48f, .44f), .5f));
             int pick = 0;
@@ -175,11 +192,16 @@ namespace NightShift
                 for (int i = 0; i < 4; i++)
                 {
                     var pv = new GameObject("W" + i).transform; pv.SetParent(model.transform, false); pv.localPosition = centres[i];
-                    var w = Nsm.Get(k.file).Spawn(k.wheel, pv); if (centres[i].x > 0) w.transform.localScale = new Vector3(-1, 1, 1);
+                    var w = FleetPart(k,k.wheel,pv); if (centres[i].x > 0) w.transform.localScale = new Vector3(-1, 1, 1);
                     veh.wheels[i].visual = pv;
                 }
             }
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 9;
+            if(!root.GetComponent<LODGroup>()){
+                var fleetLod=root.AddComponent<LODGroup>();
+                fleetLod.SetLODs(new[]{new LOD(.025f,root.GetComponentsInChildren<Renderer>())});
+                fleetLod.RecalculateBounds();
+            }
             var exd = root.AddComponent<ExhaustDriver>(); var vv = veh;
             exd.systems = new[] { Steam.Exhaust(root.transform, new Vector3(-.35f, .28f, -h.z + .05f)) }; exd.throttle = () => Mathf.Max(.1f, vv.throttle);
             var tc = root.AddComponent<TrafficCar>(); tc.Init(this, veh); tc.cruise = r.Range(9f, 14f); tc.halfExtents = h;
@@ -198,6 +220,7 @@ namespace NightShift
                 if (r.Chance(.5f)) { (c.ai, c.bi) = (c.bi, c.ai); (c.aj, c.bj) = (c.bj, c.aj); }
                 var A = city.Node(c.ai, c.aj); var B = city.Node(c.bi, c.bj); var d = (B - A).normalized;
                 var p = A + d * r.Range(City.Road + 8, City.P - City.Road - 12) + Left(d) * Lane;
+                if (initial && (p-new Vector3(City.P-2,0,City.P+16)).sqrMagnitude<24*24) continue;
                 if (!initial && (p - cam).magnitude < 70) continue;
                 if (Physics.CheckBox(p + Vector3.up * 1, new Vector3(1, .8f, 2.6f), Quaternion.LookRotation(d), 1 << 8 | 1 << 9)) continue;
                 c.rb.position = p + Vector3.up * .05f; c.rb.rotation = Quaternion.LookRotation(d); c.transform.SetPositionAndRotation(c.rb.position, c.rb.rotation);

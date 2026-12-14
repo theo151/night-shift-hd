@@ -151,7 +151,12 @@ namespace NightShift
             catch { d = new SaveData(); }
             d ??= new SaveData();
         }
-        public static void Write() { PlayerPrefs.SetString(Key, JsonUtility.ToJson(d)); PlayerPrefs.Save(); }
+        public static void Write()
+        {
+            if (Capture.Requested(out _)) return;
+            try { PlayerPrefs.SetString(Key, JsonUtility.ToJson(d)); PlayerPrefs.Save(); }
+            catch (PlayerPrefsException e) { Debug.LogWarning("[NightShift] Profile is read-only. "+e.Message); }
+        }
     }
 
     // ------------------------------------------------------------------ passengers

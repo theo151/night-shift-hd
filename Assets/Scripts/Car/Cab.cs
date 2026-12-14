@@ -9,7 +9,7 @@ namespace NightShift
     /// TAXI roof box and orange light strips, on four disc wheels in suspension pivots (right side mirrored). For flight
     /// the wheels retract and body-matched covers close the arches; the underside hover glow spools up. Headlights cast shadows.
     /// </summary>
-    public class Cab : MonoBehaviour
+    public partial class Cab : MonoBehaviour
     {
         public static Cab I;
         public Transform body;
@@ -38,23 +38,17 @@ namespace NightShift
         void Build()
         {
             body = new GameObject("Body").transform; body.SetParent(transform, false);
-            // the player's T-42, from their own model (wheels are part of the body mesh)
-            var nsm = Nsm.Get("hy_taxi_hi");
-            shell = nsm.Spawn("Body", body).transform;
-            // the model's own wheels (separated in the export): measure their hubs so the suspension mounts sit exactly on them
-            var found = new System.Collections.Generic.List<Transform>();
-            foreach (var t in shell.GetComponentsInChildren<Transform>(true)) if (t.name.StartsWith("Wheel_")) found.Add(t);
-            if (found.Count == 4)
+            var nsm = Nsm.Get("cab3");
+            shell = nsm.Spawn("Cab",body).transform;
+            WheelR=.4f;
+            for(int i=0;i<4;i++)
             {
-                foreach (var t in found)
-                {
-                    var lp = body.InverseTransformPoint(t.position);
-                    int i = (lp.z > 0 ? 0 : 2) + (lp.x < 0 ? 0 : 1);
-                    WheelPos[i] = lp; wheelMesh[i] = t;
-                }
-                WheelR = Mathf.Max(.2f, (WheelPos[0].y + WheelPos[1].y + WheelPos[2].y + WheelPos[3].y) / 4);
+                WheelPos[i]=new Vector3(i%2==0?-.88f:.88f,.4f,i<2?1.7f:-1.65f);
+                wheelMesh[i]=nsm.Spawn("Wheel",body).transform;
+                if(i%2==1) wheelMesh[i].localScale=new Vector3(-1,1,1);
             }
             foreach (var t in shell.GetComponentsInChildren<Transform>(true)) if (t.name == "Brake") { brake = t.gameObject; brake.SetActive(false); }
+            Coachwork();
             exterior = body.GetComponentsInChildren<Renderer>(true);
             if (Resources.Load<TextAsset>("Models/cockpit") != null)
             {
@@ -76,7 +70,7 @@ namespace NightShift
             }
             for (int k = 0; k < 2; k++)
             {
-                var hg = new GameObject("Headlight"); hg.transform.SetParent(body, false); hg.transform.localPosition = new Vector3(k == 0 ? -.55f : .55f, .5f, 2.3f);
+                var hg = new GameObject("Headlight"); hg.transform.SetParent(body, false); hg.transform.localPosition = new Vector3(k == 0 ? -.55f : .55f, .435f, 2.83f);
                 hg.transform.localRotation = Quaternion.Euler(5, k == 0 ? -3 : 3, 0);
                 var l = hg.AddComponent<Light>(); hg.AddHDLight(LightType.Spot);
                 l.type = LightType.Spot; l.spotAngle = 62; l.innerSpotAngle = 22; l.color = new Color(1f, .86f, .66f); l.lightUnit = LightUnit.Lumen; l.intensity = 3000; l.range = 75;
@@ -85,14 +79,14 @@ namespace NightShift
                 heads[k] = l;
             }
             tail = PointLight("Tail", new Vector3(0, .7f, -2.55f), new Color(1, .06f, .04f), 240, 6);
-            under = PointLight("Underglow", new Vector3(0, .12f, 0), new Color(.15f, .85f, 1f), 900, 5.5f);
+            under = PointLight("Underglow", new Vector3(0, .12f, 0), new Color(.15f, .85f, 1f), 290, 5.5f);
             hoverA = PointLight("HoverF", new Vector3(0, .1f, 1.7f), new Color(1f, .55f, .15f), 0, 9);
             // presentation rig: soft key + rim that ride with the cab so the livery always reads (racing-game style)
-            PointLight("KeyFill", new Vector3(-1.7f, 3.4f, 1.3f), new Color(1f, .82f, .62f), 520, 7f);
-            PointLight("KeyFill2", new Vector3(1.7f, 3.4f, -.4f), new Color(1f, .82f, .62f), 420, 7f);
-            PointLight("RimFill", new Vector3(1.5f, 2.6f, -3.8f), new Color(1f, .45f, .6f), 380, 6.5f);
+            PointLight("KeyFill", new Vector3(-1.7f, 3.4f, 1.3f), new Color(.42f,.71f,1f), 370, 7f);
+            PointLight("KeyFill2", new Vector3(1.7f, 3.4f, -.4f), new Color(.85f,.92f,1f), 260, 7f);
+            PointLight("RimFill", new Vector3(1.5f, 2.6f, -3.8f), new Color(.35f,.85f,1f), 285, 6.5f);
             hoverB = PointLight("HoverR", new Vector3(0, .1f, -1.65f), new Color(1f, .55f, .15f), 0, 9);
-            var col = gameObject.AddComponent<BoxCollider>(); col.center = new Vector3(0, .66f, 0f); col.size = new Vector3(1.9f, .86f, 4.6f);
+            var col = gameObject.AddComponent<BoxCollider>(); col.center = new Vector3(0, .66f, 0f); col.size = new Vector3(2f, .86f, 5.42f);
             var col2 = gameObject.AddComponent<BoxCollider>(); col2.center = new Vector3(0, 1.12f, -.2f); col2.size = new Vector3(1.7f, .42f, 2.3f);
             var pm = new PhysicsMaterial("Cab") { dynamicFriction = .25f, staticFriction = .3f, bounciness = .12f, frictionCombine = PhysicsMaterialCombine.Average };
             col.sharedMaterial = pm; col2.sharedMaterial = pm;

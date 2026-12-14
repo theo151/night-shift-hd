@@ -91,13 +91,20 @@ namespace NightShift
                 bool gal = form == Form.Gallery && vi == 0;
                 float faceIn = v.inset + (gal ? 1.6f : 0);
                 // core box
-                Vector3 c0 = W(v.lo, gal ? 4.4f : y0, -faceIn - .34f), c1 = W(v.hi, y1, -v.depth);
+                float innerLo=v.lo+((cornerLo||vi>0)?.36f:.008f),innerHi=v.hi-((cornerHi||vi>0)?.36f:.008f);
+                Vector3 c0 = W(innerLo, gal ? 4.4f : y0, -faceIn - .36f), c1 = W(innerHi, y1, -v.depth);
                 var bmin = Vector3.Min(c0, c1); var bmax = Vector3.Max(c0, c1);
                 mb.Box(wallMat, bmin, bmax, (vi == 0 && !gal ? 4 : 0) | 8);
-                if (gal) { var g0 = W(v.lo, 0, -.34f); var g1 = W(v.hi, 4.4f, -v.depth); mb.Box(wallMat, Vector3.Min(g0, g1), Vector3.Max(g0, g1), 4 | 8); bmin = Vector3.Min(bmin, Vector3.Min(g0, g1)); bmax = Vector3.Max(bmax, Vector3.Max(g0, g1)); }
+                if (gal) { var g0 = W(innerLo, 0, -.36f); var g1 = W(innerHi, 4.4f, -v.depth); mb.Box(wallMat, Vector3.Min(g0, g1), Vector3.Max(g0, g1), 4 | 8); bmin = Vector3.Min(bmin, Vector3.Min(g0, g1)); bmax = Vector3.Max(bmax, Vector3.Max(g0, g1)); }
                 buildings.Add(new Bounds((bmin + bmax) / 2, bmax - bmin + new Vector3(.6f, 0, .6f)));
                 mb.QuadW(M("Roof"), new Vector3(bmin.x, y1 + .01f, bmin.z), new Vector3(bmax.x, y1 + .01f, bmin.z), new Vector3(bmax.x, y1 + .01f, bmax.z), new Vector3(bmin.x, y1 + .01f, bmax.z), bmin.x, bmin.z);
                 AddBoxTo(mb, bmin, bmax);
+                CourtWindows(mb,bmin,bmax,outward);
+                if(vi==0)
+                {
+                    if(!cornerLo) CourtWindows(mb,bmin,bmax,along);
+                    if(!cornerHi) CourtWindows(mb,bmin,bmax,-along);
+                }
                 // facades
                 int cols = Mathf.RoundToInt((v.hi - v.lo) / 4);
                 System.Func<float, float, float, Vector3> Wi = (c, y, o) => W(c, y, o - v.inset);
@@ -146,6 +153,7 @@ namespace NightShift
                 if (y1 >= Htop) { Htop = y1; tmin = bmin; tmax = bmax; }
             }
             // the top roof
+            RecordRoof(tmin,tmax,Htop);
             RoofDress(mb, tmin, tmax, Htop, style, rot, outward);
             if (Htop > 28 && r.Chance(.55f))
             {
@@ -154,7 +162,6 @@ namespace NightShift
                 WallWash(face, rot * new Vector3(0, -1f, -.38f), wc, Mathf.Min(Htop * .8f, 40), 9000, 120);
             }
             if (Htop > 46) { AircraftLight(new Vector3(tmin.x + .5f, Htop + 1.5f, tmin.z + .5f)); AircraftLight(new Vector3(tmax.x - .5f, Htop + 1.5f, tmax.z - .5f)); }
-            if (Htop > 60 && r.Chance(.6f)) WallScreen(W(Mathf.Lerp(a, b, .5f), 0, .35f), rot, Mathf.Min(Htop, 40), Mathf.Min(width, 16));
             for (int iv = 0; iv < (r.Chance(Mathf.Min(1, .8f * Th.vines)) ? r.Range(1, 3) : 0); iv++) { float uc = a + r.Range(1f, width - 1); vines.Ivy(W(uc, Kerb, 0), outward, rot * Vector3.right, r.Range(4f, 12f), r.Range(6f, Mathf.Min(Htop, 34f))); }
             if (r.Chance(Mathf.Min(.9f, .5f * Th.vines))) vines.Curtain(W(a + .5f, vols[0].f1 > 0 ? HOf(vols[0].f1) + .9f : 5, .25f), W(b - .5f, vols[0].f1 > 0 ? HOf(vols[0].f1) + .9f : 5, .25f), r.Range(4f, 14f), outward, 1.2f);
             var go = mb.Bake(form + "_" + buildings.Count, root); go.layer = 10;
@@ -383,7 +390,6 @@ namespace NightShift
                 vines.Curtain(new Vector3(bmin.x + .3f, H + 1f, bmin.z - .05f), new Vector3(bmax.x - .3f, H + 1f, bmin.z - .05f), r.Range(3f, 9f), Vector3.back, 1.1f);
                 vines.Curtain(new Vector3(bmax.x + .05f, H + 1f, bmin.z + .3f), new Vector3(bmax.x + .05f, H + 1f, bmax.z - .3f), r.Range(3f, 9f), Vector3.right, 1.1f);
             }
-            if (H < 60 && r.Chance(.3f)) RoofBillboard(cen + rot * Vector3.back * Mathf.Min(sx, sz) * .25f, rot, Mathf.Min(Mathf.Max(sx, sz) - 2, 14));
         }
 
         void WaterTower(MeshBuilder mb, Vector3 p)
@@ -480,13 +486,18 @@ namespace NightShift
         static void Box(MeshBuilder mb, Material m, Vector3 a, Vector3 b) => mb.Box(m, Vector3.Min(a, b), Vector3.Max(a, b));
         static void Cyl(MeshBuilder mb, Material m, Vector3 baseC, float rad, float h, int n)
         {
-            for (int k = 0; k < n; k++)
-            {
-                float a0 = k * Mathf.PI * 2 / n, a1 = (k + 1) * Mathf.PI * 2 / n;
-                var d0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * rad; var d1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1)) * rad;
-                float u0 = a0 * rad, u1 = a1 * rad;
-                mb.Quad(m, baseC + d1, baseC + d0, baseC + d0 + Vector3.up * h, baseC + d1 + Vector3.up * h, new Vector2(u1, 0), new Vector2(u0, 0), new Vector2(u0, h), new Vector2(u1, h));
-                var top = baseC + Vector3.up * h; mb.Quad(m, top, top + d1, top + d0, top, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+            float edge=Mathf.Min(.024f,Mathf.Min(rad*.104f,h*.21f));
+            for(int k=0;k<n;k++){
+                float a=k*2*Mathf.PI/n,c=(k+1)*2*Mathf.PI/n;
+                var x=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
+                var z=new Vector3(Mathf.Cos(c),0,Mathf.Sin(c));
+                var top=baseC+Vector3.up*h;
+                var u=baseC+x*rad;var v=baseC+z*rad;
+                var p=top+x*rad-Vector3.up*edge;var q=top+z*rad-Vector3.up*edge;
+                var r=top+x*(rad-edge);var s=top+z*(rad-edge);
+                mb.QuadW(m,u,v,q,p,a*rad,0);
+                mb.QuadW(m,p,q,s,r,a*rad,h-edge);
+                mb.Quad(m,top,r,s,top,Vector2.zero,new(x.x*rad,x.z*rad),new(z.x*rad,z.z*rad),Vector2.zero);
             }
         }
         static void Cone(MeshBuilder mb, Material m, Vector3 baseC, float rad, float h, int n)
@@ -496,7 +507,7 @@ namespace NightShift
             {
                 float a0 = k * Mathf.PI * 2 / n, a1 = (k + 1) * Mathf.PI * 2 / n;
                 var p0 = baseC + new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * rad; var p1 = baseC + new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1)) * rad;
-                mb.Quad(m, p1, p0, tip, tip, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
+                mb.Quad(m, p0, p1, tip, tip, Vector2.zero, Vector2.right, Vector2.one, Vector2.up);
             }
         }
     }

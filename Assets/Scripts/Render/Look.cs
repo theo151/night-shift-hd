@@ -20,7 +20,7 @@ namespace NightShift
         public GradientSky sky; public VisualEnvironment env; public ShadowsMidtonesHighlights smh; public SplitToning split; public WhiteBalance wb;
         PlanarReflectionProbe planar; Light moon;
         public int quality = 2;          // 0 low, 1 high, 2 ultra
-        public float baseEV = 3.3f;      // night exposure
+        public float baseEV = 3.13f;      // night exposure
 
         public static Look Create()
         {
@@ -37,7 +37,7 @@ namespace NightShift
             hdCam = cgo.AddComponent<HDAdditionalCameraData>();
             hdCam.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
             hdCam.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
-            hdCam.taaSharpenStrength = .12f;
+            hdCam.taaSharpenStrength = .035f;
             // screen-space GI: neon, shop windows and lit flats bounce colour onto the walls around them
             hdCam.customRenderingSettings = true;
             var fs = hdCam.renderingPathCustomFrameSettings; fs.SetEnabled(FrameSettingsField.SSGI, true); fs.SetEnabled(FrameSettingsField.RayTracing, true); hdCam.renderingPathCustomFrameSettings = fs;
@@ -57,9 +57,9 @@ namespace NightShift
             env.skyType.Override((int)SkyType.Gradient);
             env.skyAmbientMode.Override(SkyAmbientMode.Dynamic);
             sky = Add<GradientSky>(profile);
-            sky.top.Override(new Color(.03f, .022f, .07f)); sky.middle.Override(new Color(.22f, .09f, .16f)); sky.bottom.Override(new Color(.3f, .14f, .08f));
+            sky.top.Override(new Color(.03f, .022f, .07f)); sky.middle.Override(new Color(.22f, .09f, .16f)); sky.bottom.Override(new Color(.05f,.14f,.21f));
             sky.gradientDiffusion.Override(1.6f);
-            sky.exposure.Override(1.0f);
+            sky.exposure.Override(3.35f);
             sky.updateMode.Override(EnvironmentUpdateMode.OnChanged);
 
             exposure = Add<Exposure>(profile);
@@ -68,34 +68,34 @@ namespace NightShift
             fog = Add<Fog>(profile);
             fog.enabled.Override(true);
             fog.meanFreePath.Override(75f);
-            fog.baseHeight.Override(14f); fog.maximumHeight.Override(160f);
+            fog.baseHeight.Override(25f); fog.maximumHeight.Override(230f);
             fog.maxFogDistance.Override(2000f);
             fog.colorMode.Override(FogColorMode.SkyColor);
             fog.mipFogMaxMip.Override(.6f);
             fog.enableVolumetricFog.Override(true);
             fog.albedo.Override(new Color(.85f, .74f, .72f));
-            fog.anisotropy.Override(.7f);
-            fog.globalLightProbeDimmer.Override(.85f);
+            fog.anisotropy.Override(.54f);
+            fog.globalLightProbeDimmer.Override(1.3f);
             fog.depthExtent.Override(180f); fog.sliceDistributionUniformity.Override(.6f);
             fog.denoisingMode.Override(FogDenoisingMode.Gaussian);
 
             bloom = Add<Bloom>(profile);
-            bloom.intensity.Override(.2f); bloom.scatter.Override(.65f); bloom.threshold.Override(1.2f);
+            bloom.intensity.Override(.235f); bloom.scatter.Override(.71f); bloom.threshold.Override(1.2f);
             bloom.anamorphic.Override(false);
 
             var tone = Add<Tonemapping>(profile); tone.mode.Override(TonemappingMode.ACES);
 
             color = Add<ColorAdjustments>(profile);
-            color.contrast.Override(6f); color.saturation.Override(-4f); color.postExposure.Override(0f);
+            color.contrast.Override(5f); color.saturation.Override(-4f); color.postExposure.Override(0f);
             wb = Add<WhiteBalance>(profile); wb.temperature.Override(9f); wb.tint.Override(2f);
             split = Add<SplitToning>(profile);
             split.shadows.Override(new Color(.36f, .26f, .62f)); split.highlights.Override(new Color(1f, .64f, .36f)); split.balance.Override(18f); split.active = false;
             smh = Add<ShadowsMidtonesHighlights>(profile);
-            smh.shadows.Override(new Vector4(.97f, .92f, 1.08f, -.03f));
+            smh.shadows.Override(new Vector4(.91f, 1.012f, 1.08f, .004f));
             smh.highlights.Override(new Vector4(1.06f, 1f, .9f, 0f));
 
-            grain = Add<FilmGrain>(profile); grain.type.Override(FilmGrainLookup.Thin2); grain.intensity.Override(0f); grain.active = false; grain.response.Override(.8f);
-            vignette = Add<Vignette>(profile); vignette.intensity.Override(.28f); vignette.smoothness.Override(.5f);
+            grain = Add<FilmGrain>(profile); grain.type.Override(FilmGrainLookup.Thin2); grain.intensity.Override(.105f); grain.active = true; grain.response.Override(.8f);
+            vignette = Add<Vignette>(profile); vignette.intensity.Override(.19f); vignette.smoothness.Override(.5f);
             ca = Add<ChromaticAberration>(profile); ca.intensity.Override(0f); ca.active = false;
             lens = Add<LensDistortion>(profile); lens.intensity.Override(0f);
             motion = Add<MotionBlur>(profile); motion.intensity.Override(.35f);
@@ -141,7 +141,7 @@ namespace NightShift
             fog.enableVolumetricFog.Override(true);
             fog.quality.Override(q >= 2 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Medium);
             ssr.quality.Override(q >= 1 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Low);
-            motion.intensity.Override(q >= 1 ? .35f : 0);
+            motion.intensity.Override(q >= 1 ? .12f : 0);
             if (gi != null) { gi.enable.Override(q >= 1); gi.quality.Override(q >= 2 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Medium); }
             // "Ray traced" on a DXR GPU: ray-traced reflections and AO; GI stays screen-space (RTGI cost ~3x for a darker result)
             rayTraced = q >= 3 && SystemInfo.supportsRayTracing;   // opt-in: "Ray traced" in Settings
@@ -153,21 +153,33 @@ namespace NightShift
 
         public void SetExposure(float ev) { exposure.fixedExposure.Override(ev); }
 
-        float baseTemp, nightK, dawnK; string moodKey = "lantern";
+        float nightK, dawnK, startLux, visibility; Color horizon, zenith, haze, keyLight;
         /// <summary>The night wears on: a touch cooler and darker toward the small hours.</summary>
-        public void Night(float k) { if (Mathf.Abs(k - nightK) < .01f) return; nightK = k; }
+        public void Night(float k)
+        {
+            if (dawnK>0 || Mathf.Abs(k-nightK)<.025f) return;
+            nightK=k;
+            float deep=Mathf.Sin(k*Mathf.PI*.85f);
+            sky.middle.Override(Color.Lerp(horizon,new Color(.03f,.09f,.158f),deep*.55f));
+            sky.top.Override(Color.Lerp(zenith,new Color(.006f,.009f,.032f),deep*.75f));
+            fog.albedo.Override(Color.Lerp(haze,new Color(.53f,.67f,.92f),deep*.3f));
+            fog.meanFreePath.Override(visibility*(1-.14f*deep));
+            moon.intensity=startLux*(1-.23f*deep);
+            moon.color=Color.Lerp(keyLight,new Color(.42f,.65f,1),deep*.42f);
+        }
         /// <summary>The finale's climb into the sunrise (0..1).</summary>
         public void Dawn(float k)
         {
             if (Mathf.Abs(k - dawnK) < .02f) return; dawnK = k;
-            sky.middle.Override(Color.Lerp(new Color(.07f, .03f, .07f), new Color(.95f, .45f, .4f), k)); sky.top.Override(Color.Lerp(new Color(.008f, .007f, .028f), new Color(.15f, .14f, .32f), k));
-            exposure.fixedExposure.Override(Mathf.Lerp(baseEV, baseEV + 2.2f, k)); moon.intensity = Mathf.Lerp(1.4f, 40, k); moon.color = Color.Lerp(new Color(.6f, .52f, .85f), new Color(1, .64f, .5f), k);
-            fog.albedo.Override(Color.Lerp(new Color(.85f, .74f, .72f), new Color(1, .82f, .78f), k));
+            sky.middle.Override(Color.Lerp(horizon, new Color(.95f, .45f, .4f), k)); sky.top.Override(Color.Lerp(zenith, new Color(.15f, .14f, .32f), k));
+            exposure.fixedExposure.Override(Mathf.Lerp(baseEV, baseEV + 2.2f, k)); moon.intensity = Mathf.Lerp(startLux, 40, k); moon.color = Color.Lerp(keyLight, new Color(1, .64f, .5f), k);
+            fog.albedo.Override(Color.Lerp(haze, new Color(1, .82f, .78f), k));
         }
         /// <summary>Per-district mood on top of the base night: a little warmer, pinker or more sodium; and dawn.</summary>
         public void Mood(string key)
         {
-            float temp = 9, tint = 2, sat = -4, ev = baseEV, moonLux = 3.2f; Color mid = new(.22f, .09f, .16f), top = new(.03f, .022f, .07f), fogA = new(.85f, .74f, .72f), moonC = new(.6f, .52f, .85f);
+            float temp = -5, tint = -3, sat = -8, ev = baseEV, moonLux = 9f;
+            Color mid=new(.044f,.138f,.178f),top=new(.01f,.025f,.062f),fogA=new(.46f,.71f,.87f),moonC=new(.38f,.65f,.94f);
             switch (key)
             {
                 case "stacks": tint = 7; sat = 0; mid = new Color(.26f, .08f, .2f); break;
@@ -176,6 +188,27 @@ namespace NightShift
                 case "spire": temp = 4; tint = 3; mid = new Color(.18f, .08f, .22f); break;
                 case "dawn": temp = 6; tint = 6; sat = 2; ev = baseEV - 1.6f; moonLux = 30; moonC = new Color(1f, .62f, .55f); top = new Color(.12f, .1f, .25f); mid = new Color(.9f, .42f, .38f); fogA = new Color(1f, .8f, .78f); break;
             }
+            sky.exposure.Override(key=="lantern"?4.15f:3.35f);
+            visibility = key switch {
+                "drowned"=>44, "orchard"=>60, "stacks"=>76, "spire"=>94, _=>88 };
+            if(key=="drowned") { temp=-5; mid=new Color(.034f,.155f,.21f); fogA=new Color(.52f,.8f,.89f); moonC=new Color(.38f,.78f,1); }
+            if(key=="orchard") { mid=new Color(.12f,.19f,.155f); fogA=new Color(.71f,.86f,.65f); moonC=new Color(.72f,.88f,.62f); }
+            if(key=="stacks") { mid=new Color(.29f,.046f,.082f); fogA=new Color(.9f,.56f,.61f); }
+            if(key=="spire") { mid=new Color(.14f,.15f,.34f); moonC=new Color(.68f,.78f,1); }
+            if(key=="lantern"){
+                mid=new Color(.24f,.335f,.37f); top=new Color(.14f,.19f,.23f);
+                fogA=new Color(.71f,.81f,.83f); moonC=new Color(.79f,.84f,1);
+                moonLux=6.1f; temp=1; sat=-16; ev+=.67f; visibility=115;
+            }
+            nightK=dawnK=0; horizon=mid; zenith=top; haze=fogA; startLux=moonLux; keyLight=moonC;
+            fog.meanFreePath.Override(visibility);
+            bloom.scatter.Override(.73f);
+            bloom.intensity.Override(.16f);
+            var road=Mats.City("Asphalt");
+            road.SetFloat("_NormalScale",.37f);
+            road.SetFloat("_DetailNormalScale",.052f);
+            road.SetFloat("_SmoothnessRemapMin",.53f);
+            road.SetFloat("_SmoothnessRemapMax",.991f);
             wb.temperature.Override(temp); wb.tint.Override(tint); color.saturation.Override(sat); exposure.fixedExposure.Override(ev);
             sky.middle.Override(mid); sky.top.Override(top); fog.albedo.Override(fogA); moon.intensity = moonLux; moon.color = moonC;
         }

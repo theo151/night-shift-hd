@@ -13,11 +13,12 @@ namespace NightShift
 
         void BuildStreetDetail()
         {
-            var mb = new MeshBuilder(); var lit = new MeshBuilder();
-            for (int i = 0; i <= nx; i++) for (int j = 0; j < nz; j++) StreetDetail(mb, new Vector3(i * P, 0, j * P), Vector3.forward, i, j);
-            for (int j = 0; j <= nz; j++) for (int i = 0; i < nx; i++) StreetDetail(mb, new Vector3(i * P, 0, j * P), Vector3.right, i, j);
+            var mb = new MeshBuilder();
+            for(int axis=0;axis<2;axis++)for(int i=0;i<=(axis==0?nx:nz);i++)for(int j=0;j<(axis==0?nz:nx);j++){
+                StreetDetail(mb,axis==0?new Vector3(i*P,0,j*P):new Vector3(j*P,0,i*P),axis==0?Vector3.forward:Vector3.right,axis==0?i:j,axis==0?j:i);
+                var go=mb.Bake("StreetDetail",root);go.layer=10;mb.Clear();
+            }
             for (int i = 0; i <= nx; i++) for (int j = 0; j <= nz; j++) Junction(new Vector3(i * P, 0, j * P), i, j);
-            var go = mb.Bake("StreetDetail", root); go.layer = 10;
         }
 
         static bool NearLamp(float s, int i, int j)
@@ -45,8 +46,9 @@ namespace NightShift
                 // kerb-line furniture, clear of the lamp posts
                 for (float s = s0 + 2; s < s1 - 2; s += r.Range(5f, 9f))
                 {
-                    if (NearLamp(s, i, j)) continue;
+                    if (NearLamp(s, i, j) || Mathf.Abs(s-28)<2 || Mathf.Abs(s-54)<2) continue;
                     var p = a + dir * s + side * k * (Road + .75f) + Vector3.up * Kerb;
+                    if(!Reserve(p,.92f)) continue;
                     var face = Quaternion.LookRotation(side * k, Vector3.up);   // faces the pavement
                     float roll = r.Value;
                     if (roll < .12f) NewsBox(mb, p, face);
@@ -60,7 +62,7 @@ namespace NightShift
                 {
                     if (!r.Chance(.55f)) continue;
                     var p = a + dir * s + side * k * (Road + Walk - .75f) + Vector3.up * Kerb;
-                    Dumpster(mb, p, dir, side * k);
+                    if(Reserve(p,1.5f) && i%3==0 && j%2==0) Dumpster(mb, p, dir, side * k);
                 }
             }
             // manhole covers in the lanes, some venting steam
@@ -80,6 +82,11 @@ namespace NightShift
             var paint = M(r.Pick("PaintBlue", "PaintRed", "PaintGreen", "PaintYellow"));
             void B(Material m, Vector3 lo, Vector3 hi) { var a = p + face * lo; var b = p + face * hi; Box(mb, m, a, b); }
             B(M("Metal"), new Vector3(-.03f, 0, -.03f), new Vector3(.03f, .42f, .03f));
+            B(M("Metal"),new(-.135f,0,-.125f),new(.135f,.061f,.125f));
+            B(M("Fascia"),new(-.252f,1.02f,-.24f),new(.252f,1.094f,.264f));
+            B(M("Fascia"),new(-.218f,.47f,-.228f),new(.218f,.974f,-.217f));
+            for(int j=0;j<5;j++)B(M("Frame"),new(-.168f,.54f+.035f*j,-.235f),new(.168f,.556f+.035f*j,-.227f));
+            B(M("Beacon"),new(-.166f,.91f,-.232f),new(-.098f,.918f,-.227f));
             B(paint, new Vector3(-.24f, .42f, -.22f), new Vector3(.24f, 1.06f, .22f));
             B(M(r.Pick("WinLit", "WinLitWarm", "WinDim")), new Vector3(-.18f, .66f, .2f), new Vector3(.18f, .96f, .225f));
             B(M("Metal"), new Vector3(-.2f, .6f, .2f), new Vector3(.2f, .63f, .24f));
@@ -184,6 +191,8 @@ namespace NightShift
             for (int k = 0; k < n; k++)
             {
                 bool alongZ = r.Chance(.5f); int i = alongZ ? r.Range(1, nx) : r.Range(0, nx), j = alongZ ? r.Range(0, nz) : r.Range(1, nz);
+                // Keep the departure avenue and rail approaches clear.
+                if(alongZ ? i==1||i==2||i==7 : j==3||j==6) continue;
                 var dir = alongZ ? Vector3.forward : Vector3.right; if (r.Chance(.5f)) dir = -dir;
                 var side = new Vector3(dir.z, 0, -dir.x);
                 var node = new Vector3(i * P, 0, j * P); float s = r.Range(Road + 16, P - Road - 22);
@@ -207,7 +216,9 @@ namespace NightShift
             }
             for (int q = -2; q <= 2; q++) { var l = (b0 + b1) / 2 + side * (q * .4f) + Vector3.up * .06f; Box(mb, M("SigAmber"), l - Vector3.one * .07f, l + Vector3.one * .07f); }
             var go = mb.Bake("Ramp", root); go.layer = 10;
-            var mc = go.AddComponent<MeshCollider>(); var cm = new Mesh(); cm.vertices = new[] { a0, a1, b0, b1, c0, c1 }; cm.triangles = new[] { 0, 2, 1, 1, 2, 3, 4, 5, 2, 5, 3, 2, 0, 1, 4, 1, 5, 4, 0, 4, 2, 1, 3, 5 };
+            var collision = new GameObject("Ramp collision"); collision.layer=go.layer;
+            collision.transform.SetParent(go.transform,false);
+            var mc = collision.AddComponent<MeshCollider>(); var cm = new Mesh(); cm.vertices = new[] { a0, a1, b0, b1, c0, c1 }; cm.triangles = new[] { 0, 2, 1, 1, 2, 3, 4, 5, 2, 5, 3, 2, 0, 1, 4, 1, 5, 4, 0, 4, 2, 1, 3, 5 };
             mc.sharedMesh = cm; mc.convex = true;
         }
     }

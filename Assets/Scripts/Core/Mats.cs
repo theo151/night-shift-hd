@@ -7,7 +7,7 @@ namespace NightShift
     /// Material library. Every material is an HDRP asset made by the editor build step (EditorTools/MatFactory) in
     /// Resources/Mats, so all shader variants are compiled into the player. Runtime code only loads, clones and tints.
     /// </summary>
-    public static class Mats
+    public static partial class Mats
     {
         static readonly Dictionary<string, Material> cache = new();
         static readonly MaterialPropertyBlock mpb = new();

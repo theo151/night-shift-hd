@@ -56,7 +56,7 @@ namespace NightShift
             for (int y = 0; y < H; y++) for (int x = 0; x < W; x++)
                 {
                     float u = x / (W - 1f), v = y / (H - 1f), a;
-                    if (kind == "left") a = u < .55f ? Mathf.Lerp(.92f, .5f, u / .55f) : Mathf.Lerp(.5f, .1f, (u - .55f) / .45f);
+                    if (kind == "left") a = .13f+.82f*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.23f,.73f,u)));
                     else if (kind == "none") a = 0;
                     else if (kind == "scene") a = Mathf.Lerp(.15f, .5f, Mathf.Clamp01(Vector2.Distance(new Vector2(u * 1.6f, v), new Vector2(.48f, .4f)) / 1.1f));
                     else a = Mathf.Lerp(.2f, .78f, Mathf.Clamp01(Vector2.Distance(new Vector2(u * 1.6f, v), new Vector2(.48f, .4f)) / 1.0f));
@@ -83,13 +83,10 @@ namespace NightShift
         {
             Hud.I.Show(false); var s = Screen("left"); var S = Save.D;
             float x = 134;
-            var k = UI.Txt(s, "夜 勤", UI.Jp, 58, UI.Mag, TextAnchor.LowerLeft, new Vector2(0, .5f), new Vector2(x, 292), new Vector2(400, 70), new Vector2(0, 0));
-            k.gameObject.AddComponent<Shadow>().effectDistance = new Vector2(3, -3);
-            UI.Txt(s, "NIGHT", UI.Disp, 150, UI.Paper, TextAnchor.LowerLeft, new Vector2(0, .5f), new Vector2(x - 6, 150), new Vector2(900, 160), new Vector2(0, 0), 0, .78f);
-            UI.Txt(s, "SHIFT", UI.Disp, 150, UI.Amber, TextAnchor.LowerLeft, new Vector2(0, .5f), new Vector2(x + 66, 44), new Vector2(900, 160), new Vector2(0, 0), 0, .78f);
-            var line = UI.Img(s, UI.Mag, new Vector2(0, .5f), new Vector2(x - 18, 160), new Vector2(380, 7), new Vector2(0, .5f));
-            var glow = line.gameObject.AddComponent<Shadow>(); glow.effectColor = new Color(1, .16f, .43f, .45f); glow.effectDistance = new Vector2(0, -4);
-            UI.Txt(s, "Tonight the Bloom flowers and the city is sold as a forest. Get everyone home before dawn.", UI.Body, 27, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x, 20), new Vector2(720, 80), new Vector2(0, 1));
+            UI.Lbl(s,"Astra    /    Municipal taxi service",new(0,.5f),new(x,328),new(750,36),UI.Cyan,TextAnchor.UpperLeft,18,null,.16f);
+            UI.Img(s,UI.Cyan,new(0,.5f),new(x,271),new(58,3));
+            UI.Txt(s,"NIGHT SHIFT",UI.Disp,148,UI.Paper,TextAnchor.MiddleLeft,new(0,.5f),new(x-4,157),new(1380,210));
+            UI.Txt(s,"The Bloom is flowering. Get everyone home before dawn.",UI.Body,26,UI.Paper,TextAnchor.UpperLeft,new(0,.5f),new(x,12),new(690,88),new(0,1));
             var m = NewMenu(s); float y = -88;
             bool cont = S.chapter > 0 && S.chapterPlan.Count > S.chapter && !string.IsNullOrEmpty(S.chapterPlan[S.chapter]);
             if (cont)
@@ -104,7 +101,7 @@ namespace NightShift
             float fx = x;
             foreach (var (l, v, c) in new[] { ("NIGHTS", S.nights.ToString(), UI.Paper), ("DAWNS", S.dawns.ToString(), UI.Paper), ("BEST", "¢" + S.bestCash, UI.Paper), ("SCRAP", S.scrap.ToString(), UI.Amber) })
             { Stat(s, l, v, c, new Vector2(0, 0), new Vector2(fx, 80), 28); fx += 120; }
-            UI.Lbl(s, "Night Shift HD 1.0", new Vector2(1, 0), new Vector2(-22, 22), new Vector2(300, 14), new Color(1, 1, 1, .25f), TextAnchor.LowerRight, 10, new Vector2(1, 0));
+            UI.Lbl(s, "ASTRA   /   32", new Vector2(1, 0), new Vector2(-22, 22), new Vector2(300, 14), new Color(1, 1, 1, .25f), TextAnchor.LowerRight, 10, new Vector2(1, 0));
             Game.I.state = Game.State.Title; Game.I.Orbit("title");
         }
 
@@ -146,13 +143,9 @@ namespace NightShift
         }
         public void Loading(string name, string kana, string blurb)
         {
-            Hud.I.Show(false); var s = Screen("none"); s.GetComponent<RawImage>().color = Color.black; s.GetComponent<RawImage>().texture = Texture2D.whiteTexture;
-            UI.Txt(s, kana, UI.Jp, 26, UI.Mag, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(0, 96), new Vector2(1200, 34));
-            UI.Txt(s, name, UI.Disp, 110, UI.Paper, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), new Vector2(0, 10), new Vector2(1800, 130));
-            UI.Txt(s, blurb, UI.Body, 24, UI.Dim, TextAnchor.UpperCenter, new Vector2(.5f, .5f), new Vector2(0, -64), new Vector2(1100, 80));
-            UI.Lbl(s, "Painting the rain...", new Vector2(.5f, 0), new Vector2(0, 60), new Vector2(800, 18), null, TextAnchor.MiddleCenter, 12);
+            Hud.I.Show(false); Clear(); DispatchLoad.Begin(name,blurb);
         }
-        public void Loaded() { Flash(.5f); }
+        public void Loaded() { DispatchLoad.Finish(); Flash(.5f); }
 
         // ------------------------------------------------------------------ chapter scenes
         public void Scene((string who, string text)[] lines, string title, Action done)
@@ -227,15 +220,17 @@ namespace NightShift
         public void DistrictCard(string th, int idx, int quota, Mod mod, Action done)
         {
             var s = Screen("left"); float x = 134;
+            var shade=UI.Img(s,new Color(.018f,.04f,.065f,.72f),new(0,.5f),new(98,-6),new(967,728),new(0,.5f));
+            UI.Img(s,UI.Amber,new(0,.5f),new(98,339),new(90,3));
             var ck = UI.Lbl(s, $"Chapter {idx + 1}", new Vector2(0, .5f), new Vector2(x, 246), new Vector2(300, 18), UI.Amber, TextAnchor.UpperLeft, 14, null, .4f);
-            UI.Txt(s, D.ThemeKana(th), UI.Jp, 18, UI.Mag, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x + 150, 250), new Vector2(400, 24));
-            UI.Txt(s, D.ThemeName(th), UI.Disp, 112, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x - 4, 180), new Vector2(1400, 130), null, 0, .85f);
-            UI.Txt(s, D.ThemeBlurb(th), UI.Body, 27, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x, -20), new Vector2(760, 110), null, 0, 1.1f);
+            UI.Txt(s, D.ThemeKana(th), UI.Jp, 18, UI.Mag, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x + 240, 250), new Vector2(400, 24));
+            UI.Txt(s, D.ThemeName(th), UI.Disp, 94, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x - 4, 184), new Vector2(1400, 130), new Vector2(0,1), 0, 1);
+            UI.Txt(s, D.ThemeBlurb(th), UI.Body, 27, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(x, 4), new Vector2(880, 125), new Vector2(0,1), 0, 1.1f);
             float fx = x;
             Stat(s, "QUOTA", "¢" + quota, UI.Amber, new Vector2(0, .5f), new Vector2(fx, -150)); fx += 150;
             Stat(s, "SHIFT", $"{Mathf.RoundToInt(Run.I.shiftNow / 60)} MIN", UI.Paper, new Vector2(0, .5f), new Vector2(fx, -150)); fx += 150;
             Stat(s, "ROOF PADS", Run.I.fares.pads.Count.ToString(), UI.Cyan, new Vector2(0, .5f), new Vector2(fx, -150)); fx += 170;
-            if (mod != null) { Stat(s, "TONIGHT", $"{mod.tag} {mod.name}", UI.Pink, new Vector2(0, .5f), new Vector2(fx, -150)); UI.Txt(s, mod.desc, UI.Body, 18, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(fx, -216), new Vector2(520, 50)); }
+            if (mod != null) { Stat(s, "TONIGHT", $"{mod.tag} {mod.name}", UI.Pink, new Vector2(0, .5f), new Vector2(fx, -150)); UI.Txt(s, mod.desc, UI.Body, 18, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, .5f), new Vector2(fx, -216), new Vector2(388, 60)); }
             var m = NewMenu(s);
             m.Add(UI.Button(s, "Drive >", new Vector2(0, .5f), new Vector2(x, -280), new Vector2(190, 54), () => { Sfx.Play("chime", .6f); Clear(); done(); }, true, new Vector2(0, 1), 18));
             Game.I.Orbit("district");
@@ -311,8 +306,9 @@ namespace NightShift
                 var c = choices[i]; float x = choices.Count == 1 ? 300 : i * 610;
                 var b = UI.Button(box, "", new Vector2(0, 1), new Vector2(x, -240), new Vector2(590, 380), () => { Flash(); Clear(); onPick(c); }, false, null); b.label.text = "";
                 UI.Txt(b.transform, D.ThemeKana(c.th), UI.Jp, 18, UI.Mag, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, -22), new Vector2(540, 24));
-                UI.Txt(b.transform, D.ThemeName(c.th), UI.Disp, 64, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(24, -46), new Vector2(560, 74));
-                UI.Txt(b.transform, D.ThemeBlurb(c.th), UI.Body, 20, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, -128), new Vector2(540, 120));
+                UI.Txt(b.transform, D.ThemeName(c.th), UI.Disp, 48, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(24, -60), new Vector2(545, 66)).resizeTextForBestFit=true;
+                UI.Img(b.transform,UI.Cyan,new(0,1),new(26,-133),new(48,2));
+                UI.Txt(b.transform, D.ThemeBlurb(c.th), UI.Body, 20, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(26, -155), new Vector2(533, 100));
                 if (c.mod != null)
                 {
                     UI.Lbl(b.transform, "Tonight", new Vector2(0, 0), new Vector2(26, 100), new Vector2(540, 14), null, TextAnchor.LowerLeft, 10, new Vector2(0, 0));

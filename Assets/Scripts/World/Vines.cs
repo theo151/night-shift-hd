@@ -91,6 +91,6 @@ namespace NightShift
         }
 
         public int Verts => mb.VertexCount;
-        public GameObject Bake(Transform parent, string name) { var g = mb.Bake(name, parent, true); mb.Clear(); return g; }
+        public GameObject Bake(Transform parent, string name) { var g = mb.Bake(name, parent, false); mb.Clear(); return g; }
     }
 }

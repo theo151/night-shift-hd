@@ -16,7 +16,7 @@ namespace NightShift
     {
         public static Font Px, PxB, Body, BodyB, Jp, Disp, Mono;
         public static readonly Color Ink = Hex("07060a"), Paper = Hex("efe6d8"), Dim = new(239 / 255f, 230 / 255f, 216 / 255f, .55f), Faint = new(239 / 255f, 230 / 255f, 216 / 255f, .16f),
-            Amber = Hex("ffb000"), Mag = Hex("ff2a6d"), Cyan = Hex("4af0ff"), Vio = Hex("9b7bff"), Green = Hex("7affb0"), Gold = Hex("ffd36a"), Pink = Hex("ff5ec4"), Hover = Hex("ffd98a"), Red = Hex("ff4a3a");
+            Amber = Hex("ffb75a"), Mag = Hex("ff6964"), Cyan = Hex("7de1d7"), Vio = Hex("9b7bff"), Green = Hex("7affb0"), Gold = Hex("ffd36a"), Pink = Hex("ff5ec4"), Hover = Hex("ffd98a"), Red = Hex("ff4a3a");
         public const float U = 16;   // the web build's --u at 1080p
         static bool init; static readonly Dictionary<string, Sprite> frames = new();
 
@@ -28,6 +28,9 @@ namespace NightShift
             if (init) return; init = true;
             Px = F("Silkscreen-Regular"); PxB = F("Silkscreen-Bold") ?? Px; Body = F("PixelifySans"); BodyB = F("pixelify-600") ?? Body;
             Jp = F("DotGothic16"); Disp = F("big-shoulders-display-latin-900-normal") ?? F("BigShoulders"); Mono = F("ibm-plex-mono-latin-500-normal") ?? F("PlexMono");
+            if(Mono)Px=PxB=Mono;
+            var human=Font.CreateDynamicFontFromOSFont(new[]{"Segoe UI","Arial"},28);
+            if(human) Body=BodyB=human;
         }
         static Font F(string n) => Resources.Load<Font>("Fonts/" + n);
         static void Crisp(Font f)
@@ -40,17 +43,13 @@ namespace NightShift
         /// <summary>The web build's frameURL(col, fill): 12×12, sliced 4 px.</summary>
         public static Sprite Frame(Color col, Color? fill = null)
         {
-            var fl = fill ?? new Color(10 / 255f, 8 / 255f, 16 / 255f, .86f);
+            var fl = fill ?? new Color(.031f,.072f,.105f,.92f);
             string key = Html(col) + Html(fl) + fl.a.ToString("0.00");
             if (frames.TryGetValue(key, out var s)) return s;
             var t = new Texture2D(12, 12, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             var px = new Color[144]; var ink = Hex("05040a");
             void R(int x, int y, int w, int h, Color c, float a = 1) { for (int i = x; i < x + w; i++) for (int j = y; j < y + h; j++) { int k = (11 - j) * 12 + i; var o = px[k]; px[k] = a >= 1 ? c : new Color(Mathf.Lerp(o.r, c.r, a), Mathf.Lerp(o.g, c.g, a), Mathf.Lerp(o.b, c.b, a), Mathf.Max(o.a, a * c.a)); } }
-            R(2, 2, 8, 8, fl);
-            R(1, 0, 10, 1, ink); R(1, 11, 10, 1, ink); R(0, 1, 1, 10, ink); R(11, 1, 1, 10, ink);
-            R(1, 1, 10, 1, col); R(1, 1, 1, 10, col); R(10, 2, 1, 9, col, .45f); R(2, 10, 9, 1, col, .45f);
-            R(0, 0, 3, 1, col); R(0, 0, 1, 3, col); R(9, 11, 3, 1, col); R(11, 9, 1, 3, col);
-            R(2, 2, 8, 8, fl);
+            R(0,0,12,12,fl);R(0,0,1,12,col,.85f);R(1,11,11,1,col,.15f);
             t.SetPixels(px); t.Apply();
             s = Sprite.Create(t, new Rect(0, 0, 12, 12), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect, new Vector4(4, 4, 4, 4));
             frames[key] = s; return s;
@@ -62,7 +61,7 @@ namespace NightShift
             var t = new Texture2D(12, 12, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             var px = new Color[144]; var dark = new Color(c.r * .75f, c.g * .48f, c.b * .4f, 1); var hi = Color.Lerp(c, Color.white, .45f);
             void R(int x, int y, int w, int h, Color cc) { for (int i = x; i < x + w; i++) for (int j = y; j < y + h; j++) px[(11 - j) * 12 + i] = cc; }
-            R(1, 0, 10, 12, c); R(0, 1, 12, 10, c); R(1, 10, 10, 1, dark); R(10, 1, 1, 10, dark); R(1, 1, 9, 1, hi); R(1, 1, 1, 9, hi);
+            R(0,0,12,12,c);
             t.SetPixels(px); t.Apply();
             s = Sprite.Create(t, new Rect(0, 0, 12, 12), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect, new Vector4(4, 4, 4, 4));
             frames[key] = s; return s;
