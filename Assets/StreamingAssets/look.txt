@@ -82,3 +82,5 @@ sky = hdri
 hdri = kloppenheim_07_puresky
 hdri.exposure = 4.6
 hdri.rot = 40
+shot.move = 7
+rt.ao = 0

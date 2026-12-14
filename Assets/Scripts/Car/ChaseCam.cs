@@ -67,10 +67,12 @@ namespace NightShift
             if (view < 2 && Physics.SphereCast(from, .35f, dir / Mathf.Max(d, .001f), out var hit, d, 1 << 10, QueryTriggerInteraction.Ignore)) want = from + dir.normalized * Mathf.Max(hit.distance - .2f, 1.2f);
             pos = view >= 2 ? want : Vector3.SmoothDamp(pos, want, ref vel, .12f, Mathf.Infinity, dt);
             look = Vector3.Lerp(look, wantLook, 1 - Mathf.Exp(-dt * 12));
-            transform.position = pos + CamShake.Offset;
+            // speed you can feel: a fine road buzz that grows past ~110 km/h
+            float buzz = Mathf.Clamp01(((car != null ? car.Speed : 0) - 30) / 40) * (car != null && car.flying ? .02f : .045f);
+            transform.position = pos + CamShake.Offset + new Vector3(Mathf.PerlinNoise(Time.time * 31, 3) - .5f, Mathf.PerlinNoise(7, Time.time * 29) - .5f, 0) * buzz;
             transform.rotation = Quaternion.LookRotation(look - pos, Vector3.up);
             float speed = car != null ? car.Speed : 0;
-            float wantFov = (view == 3 ? 68 : view==0 && car!=null && !car.flying ? 48 : 62) + Mathf.Clamp01((speed - 10) / 40) * 12 + (car != null && car.boosting ? 8 : 0);
+            float wantFov = (view == 3 ? 68 : view==0 && car!=null && !car.flying ? 56 : 64) + Mathf.Clamp01((speed - 8) / 50) * 20 + (car != null && car.boosting ? 10 : 0);
             fov = Mathf.Lerp(fov, wantFov, 1 - Mathf.Exp(-dt * 4)); cam.fieldOfView = fov;
             float wantRoll = car != null ? -car.steerIn * Mathf.Clamp01(speed / 30) * (car.flying ? 6 : 2.5f) : 0;
             rollZ = Mathf.Lerp(rollZ, wantRoll, 1 - Mathf.Exp(-dt * 3));

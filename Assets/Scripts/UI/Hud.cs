@@ -36,59 +36,59 @@ namespace NightShift
             cg = gameObject.AddComponent<CanvasGroup>(); cg.blocksRaycasts = false; cg.interactable = false;
             hurt = UI.Img(root, hurtCol, new Vector2(.5f, .5f), Vector2.zero, new Vector2(4000, 4000));
 
-            // ---- meter
-            var m = UI.Panel(root, new Vector2(0, 1), new Vector2(18, -16), new Vector2(392, 168)).rectTransform;
-            flagBg = UI.Img(m, UI.Hex("3a0a10"), new Vector2(0, 1), new Vector2(16, -14), new Vector2(196, 34)); var fo = flagBg.gameObject.AddComponent<Outline>(); fo.effectColor = UI.Hex("05040a"); fo.effectDistance = new Vector2(2, -2);
-            flagJp = UI.Txt(flagBg.transform, "空車", UI.Jp, 22, UI.Hex("ff4a4a"), TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(10, 0), new Vector2(60, 30), new Vector2(0, .5f));
-            flagEn = UI.Txt(flagBg.transform, "VACANT", UI.Px, 12, UI.Hex("ff4a4a"), TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(62, -2), new Vector2(130, 30), new Vector2(0, .5f), .1f);
-            var ledBg = UI.Img(m, UI.Hex("120406"), new Vector2(1, 1), new Vector2(-16, -12), new Vector2(116, 38), new Vector2(1, 1)); var lo = ledBg.gameObject.AddComponent<Outline>(); lo.effectColor = UI.Hex("05040a"); lo.effectDistance = new Vector2(2, -2);
-            led = UI.Txt(ledBg.transform, "¢000", UI.Jp, 30, UI.Red, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), Vector2.zero, new Vector2(116, 38), null, .08f);
-            led.gameObject.AddComponent<Shadow>().effectColor = new Color(1, .24f, .16f, .6f);
-            var fb = UI.Img(m, UI.Hex("120c1a"), new Vector2(0, 1), new Vector2(16, -58), new Vector2(72, 90)); var fbo = fb.gameObject.AddComponent<Outline>(); fbo.effectColor = UI.Hex("05040a"); fbo.effectDistance = new Vector2(2, -2);
-            paxFace = UI.Raw(fb.transform, null, new Vector2(.5f, .5f), Vector2.zero, new Vector2(72, 90)); paxFace.enabled = false;
-            paxName = UI.Txt(m, "NO FARE", UI.Px, 16, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(104, -62), new Vector2(272, 22), null, .08f);
-            paxTrait = UI.Txt(m, "Find a hail - kerb or rooftop", UI.Body, 17, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(104, -86), new Vector2(272, 40));
-            paxDest = UI.Txt(m, "", UI.Px, 11, UI.Cyan, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(104, -124), new Vector2(272, 18), null, .06f);
-            UI.Bar(m, new Vector2(0, 1), new Vector2(104, -146), new Vector2(268, 6), "a", out paxBar); UI.SetBar(paxBar, 0);
+            // ---- meter: a glass card, top-left. Flag as a tiny mono state with a signal dot, the fare as dot-matrix numerals
+            var m = UI.Panel(root, new Vector2(0, 1), new Vector2(28, -26), new Vector2(400, 172)).rectTransform;
+            flagBg = UI.Img(m, UI.Faint, new Vector2(0, 1), new Vector2(20, -20), new Vector2(8, 8)); flagBg.sprite = UI.Rounded("dot", Color.white, new Color(1, 1, 1, 0), 3, 0);
+            flagJp = UI.Txt(m, "空車", UI.Jp, 13, UI.Dim, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(36, -14), new Vector2(40, 20));
+            flagEn = UI.Txt(m, "VACANT", UI.Px, 11, UI.Dim, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(72, -14), new Vector2(130, 20), null, .18f);
+            led = UI.Txt(m, "¢000", UI.Num, 40, UI.Paper, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(-20, -8), new Vector2(200, 46), new Vector2(1, 1), .02f);
+            UI.Img(m, UI.Hair, new Vector2(.5f, 1), new Vector2(0, -56), new Vector2(360, 1));
+            var fb = UI.Img(m, new Color(1, 1, 1, .06f), new Vector2(0, 1), new Vector2(20, -70), new Vector2(64, 80)); fb.sprite = UI.Rounded("face", Color.white, new Color(1, 1, 1, 0), 6, 0); fb.type = Image.Type.Sliced; fb.pixelsPerUnitMultiplier = .5f; fb.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            paxFace = UI.Raw(fb.transform, null, new Vector2(.5f, .5f), Vector2.zero, new Vector2(64, 80)); paxFace.enabled = false;
+            paxName = UI.Txt(m, "NO FARE", UI.Px, 12, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(98, -70), new Vector2(282, 18), null, .16f);
+            paxTrait = UI.Txt(m, "Find a hail - kerb or rooftop", UI.Body, 17, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(98, -90), new Vector2(282, 40));
+            paxDest = UI.Txt(m, "", UI.Px, 11, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(98, -128), new Vector2(282, 16), null, .1f);
+            UI.Bar(m, new Vector2(0, 1), new Vector2(98, -152), new Vector2(282, 2), "m", out paxBar); UI.SetBar(paxBar, 0);
 
-            // ---- clock
-            var c = UI.Panel(root, new Vector2(.5f, 1), new Vector2(0, -16), new Vector2(272, 150), null, new Vector2(.5f, 1)).rectTransform;
-            dist = UI.Txt(c, "LANTERN ROW", UI.Px, 12, UI.Amber, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -14), new Vector2(260, 18), null, .14f);
-            clock = UI.Txt(c, "22:00", UI.Jp, 38, UI.Paper, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -32), new Vector2(260, 44), null, .06f);
-            UI.Txt(c, "夜明け", UI.Jp, 13, UI.Dim, TextAnchor.UpperRight, new Vector2(.5f, 1), new Vector2(-4, -77), new Vector2(120, 18), new Vector2(1, 1));
-            dawn = UI.Txt(c, "", UI.Px, 12, UI.Hex("ff8ab0"), TextAnchor.UpperLeft, new Vector2(.5f, 1), new Vector2(4, -79), new Vector2(120, 18), new Vector2(0, 1), .06f);
-            UI.Txt(c, "売上", UI.Jp, 13, UI.Dim, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(18, -108), new Vector2(40, 18), new Vector2(0, .5f));
-            UI.Bar(c, new Vector2(0, 1), new Vector2(54, -108), new Vector2(96, 6), "a", out quotaBar, new Vector2(0, .5f)); quotaFill = quotaBar.GetComponent<Image>();
-            quotaV = UI.Txt(c, "¢0/260", UI.Px, 12, UI.Paper, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(158, -108), new Vector2(110, 18), new Vector2(0, .5f), .04f);
-            trunk = UI.Txt(c, "", UI.Jp, 15, UI.Amber, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -122), new Vector2(260, 20));
-            compass = UI.Txt(root, "", UI.Jp, 18, UI.Amber, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -172), new Vector2(300, 22), null, .1f);
+            // ---- clock: no box, just the time floating over the city with a mono district line
+            var c = UI.Node(root, "Clock", new Vector2(.5f, 1), new Vector2(0, -22), new Vector2(360, 150), new Vector2(.5f, 1));
+            dist = UI.Txt(c, "LANTERN ROW", UI.Px, 11, UI.Dim, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, 0), new Vector2(340, 16), null, .3f);
+            clock = UI.Txt(c, "22:00", UI.Num, 54, UI.Paper, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -14), new Vector2(340, 60), null, .04f);
+            clock.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, .35f);
+            UI.Txt(c, "DAWN", UI.Px, 10, UI.Dim, TextAnchor.UpperRight, new Vector2(.5f, 1), new Vector2(-6, -78), new Vector2(120, 16), new Vector2(1, 1), .2f);
+            dawn = UI.Txt(c, "", UI.Px, 10, UI.Paper, TextAnchor.UpperLeft, new Vector2(.5f, 1), new Vector2(6, -78), new Vector2(120, 16), new Vector2(0, 1), .12f);
+            UI.Bar(c, new Vector2(.5f, 1), new Vector2(-40, -104), new Vector2(140, 2), "a", out quotaBar, new Vector2(.5f, .5f)); quotaFill = quotaBar.GetComponent<Image>();
+            quotaV = UI.Txt(c, "¢0/260", UI.Px, 10, UI.Dim, TextAnchor.MiddleLeft, new Vector2(.5f, 1), new Vector2(38, -104), new Vector2(120, 16), new Vector2(0, .5f), .1f);
+            trunk = UI.Txt(c, "", UI.Jp, 13, UI.Dim, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -116), new Vector2(340, 20));
+            compass = UI.Txt(root, "", UI.Px, 13, UI.Paper, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -168), new Vector2(300, 22), null, .14f);
 
-            // ---- minimap + heat
-            var mw = UI.Node(root, "Map", new Vector2(1, 1), new Vector2(-18, -16), new Vector2(230, 230));
-            var mask = mw.gameObject.AddComponent<Image>(); mask.sprite = Circle(); mask.color = new Color(8 / 255f, 6 / 255f, 14 / 255f, .82f); mw.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+            // ---- minimap: a glass lens over a grid-locked dot field of the blocks; you are the white chevron, the job is the signal dot
+            var mw = UI.Node(root, "Map", new Vector2(1, 1), new Vector2(-28, -26), new Vector2(250, 250));
+            var mask = mw.gameObject.AddComponent<Image>(); mask.sprite = UI.Rounded("map", new Color(.03f, .035f, .045f, .7f), new Color(1, 1, 1, 0), 22, 0); mask.type = Image.Type.Sliced; mask.pixelsPerUnitMultiplier = .5f; mw.gameObject.AddComponent<Mask>().showMaskGraphic = true;
             mapRot = UI.Node(mw, "Rot", new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
             mapImg = UI.Node(mapRot, "Tex", new Vector2(.5f, .5f), Vector2.zero, new Vector2(10, 10), new Vector2(0, 0)); mapImg.gameObject.AddComponent<RawImage>().raycastTarget = false;
             markers = UI.Node(mapImg, "Marks", new Vector2(0, 0), Vector2.zero, Vector2.zero, Vector2.zero);
-            var ring = UI.Img(mw, Color.white, new Vector2(.5f, .5f), Vector2.zero, new Vector2(230, 230)); ring.sprite = Ring();
-            carArrow = UI.Img(mw, UI.Paper, new Vector2(.5f, .5f), Vector2.zero, new Vector2(18, 20)).rectTransform; carArrow.GetComponent<Image>().sprite = Arrow(); carArrow.gameObject.AddComponent<Outline>().effectColor = UI.Hex("05040a");
-            north = UI.Txt(mw, "北", UI.Jp, 16, UI.Amber, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), Vector2.zero, new Vector2(24, 24));
-            var hr = UI.Node(root, "Heat", new Vector2(1, 1), new Vector2(-133, -254), new Vector2(200, 22), new Vector2(.5f, 1));
-            UI.Txt(hr, "警戒", UI.Jp, 13, UI.Mag, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(18, 0), new Vector2(40, 20), new Vector2(0, .5f));
-            for (int i = 0; i < 5; i++) { var p = UI.Img(hr, UI.Hex("120408"), new Vector2(0, .5f), new Vector2(58 + i * 22, 0), new Vector2(16, 16), new Vector2(0, .5f)); var o = p.gameObject.AddComponent<Outline>(); o.effectColor = UI.Hex("3a1020"); o.effectDistance = new Vector2(2, -2); heatPips[i] = p; }
-            seenTxt = UI.Txt(root, "", UI.Px, 12, UI.Vio, TextAnchor.UpperCenter, new Vector2(1, 1), new Vector2(-133, -282), new Vector2(240, 40), new Vector2(.5f, 1), .08f);
+            var ring = UI.Img(mw, Color.white, new Vector2(.5f, .5f), Vector2.zero, new Vector2(250, 250)); ring.sprite = UI.Rounded("mapedge", new Color(0, 0, 0, 0), new Color(1, 1, 1, .16f), 22, 0); ring.type = Image.Type.Sliced; ring.pixelsPerUnitMultiplier = .5f;
+            var lens = UI.Img(mw, new Color(1, 1, 1, .05f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(84, 84)); lens.sprite = Circle();   // the glass lens on "now"
+            carArrow = UI.Img(mw, UI.Paper, new Vector2(.5f, .5f), Vector2.zero, new Vector2(14, 16)).rectTransform; carArrow.GetComponent<Image>().sprite = Arrow();
+            north = UI.Txt(mw, "N", UI.Px, 11, UI.Paper, TextAnchor.MiddleCenter, new Vector2(.5f, .5f), Vector2.zero, new Vector2(24, 24));
+            var hr = UI.Node(root, "Heat", new Vector2(1, 1), new Vector2(-153, -290), new Vector2(250, 18), new Vector2(.5f, 1));
+            UI.Txt(hr, "HEAT", UI.Px, 10, UI.Dim, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(0, 0), new Vector2(60, 16), new Vector2(0, .5f), .2f);
+            for (int i = 0; i < 5; i++) { var p = UI.Img(hr, UI.Faint, new Vector2(0, .5f), new Vector2(60 + i * 14, 0), new Vector2(7, 7), new Vector2(0, .5f)); p.sprite = UI.Rounded("dot", Color.white, new Color(1, 1, 1, 0), 3, 0); p.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0); heatPips[i] = p; }
+            seenTxt = UI.Txt(root, "", UI.Px, 11, UI.Dim, TextAnchor.UpperCenter, new Vector2(1, 1), new Vector2(-153, -312), new Vector2(250, 40), new Vector2(.5f, 1), .14f);
 
-            // ---- speedo
-            var sp = UI.Panel(root, new Vector2(.5f, 0), new Vector2(0, 16), new Vector2(330, 86), null, new Vector2(.5f, 0)).rectTransform;
-            speed = UI.Txt(sp, "000", UI.Jp, 46, UI.Hover, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(18, 6), new Vector2(110, 50), new Vector2(0, .5f), .02f);
-            speed.gameObject.AddComponent<Shadow>().effectColor = new Color(1, .69f, 0, .35f);
-            UI.Txt(sp, "KM/H", UI.Px, 10, UI.Dim, TextAnchor.LowerLeft, new Vector2(0, 0), new Vector2(20, 10), new Vector2(80, 14), new Vector2(0, 0), .2f);
-            alt = UI.Txt(sp, "", UI.Px, 10, UI.Cyan, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(128, -8), new Vector2(200, 14), null, .1f);
-            UI.Txt(sp, "LIFT", UI.Px, 10, UI.Dim, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(128, -30), new Vector2(60, 14), new Vector2(0, .5f), .14f);
-            UI.Bar(sp, new Vector2(0, 1), new Vector2(190, -30), new Vector2(120, 6), "c", out liftBar, new Vector2(0, .5f));
-            UI.Txt(sp, "BOOST", UI.Px, 10, UI.Dim, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(128, -48), new Vector2(60, 14), new Vector2(0, .5f), .14f);
-            UI.Bar(sp, new Vector2(0, 1), new Vector2(190, -48), new Vector2(120, 6), "m", out boostBar, new Vector2(0, .5f));
-            UI.Txt(sp, "HULL", UI.Px, 10, UI.Dim, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(128, -66), new Vector2(60, 14), new Vector2(0, .5f), .14f);
-            hullRow = UI.Node(sp, "Hull", new Vector2(0, 1), new Vector2(190, -66), new Vector2(130, 12), new Vector2(0, .5f));
+            // ---- speed: a giant dot-matrix numeral bottom-right with a tiny mono qualifier at its baseline, hairline gauges beneath
+            var sp = UI.Node(root, "Speedo", new Vector2(1, 0), new Vector2(-40, 34), new Vector2(330, 150), new Vector2(1, 0));
+            speed = UI.Txt(sp, "000", UI.Num, 96, UI.Paper, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(-62, 40), new Vector2(300, 100), new Vector2(1, 0), .0f);
+            speed.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, .35f);
+            UI.Txt(sp, "KM/H", UI.Px, 10, UI.Dim, TextAnchor.LowerLeft, new Vector2(1, 0), new Vector2(-56, 58), new Vector2(56, 14), new Vector2(0, 0), .2f);
+            alt = UI.Txt(sp, "", UI.Px, 10, UI.Paper, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(0, 142), new Vector2(330, 14), new Vector2(1, 0), .18f);
+            UI.Txt(sp, "LIFT", UI.Px, 9, UI.Dim, TextAnchor.MiddleLeft, new Vector2(1, 0), new Vector2(-330, 28), new Vector2(60, 12), new Vector2(0, .5f), .2f);
+            UI.Bar(sp, new Vector2(1, 0), new Vector2(-264, 28), new Vector2(110, 2), "a", out liftBar, new Vector2(0, .5f));
+            UI.Txt(sp, "BOOST", UI.Px, 9, UI.Dim, TextAnchor.MiddleLeft, new Vector2(1, 0), new Vector2(-140, 28), new Vector2(60, 12), new Vector2(0, .5f), .2f);
+            UI.Bar(sp, new Vector2(1, 0), new Vector2(-82, 28), new Vector2(82, 2), "m", out boostBar, new Vector2(0, .5f));
+            UI.Txt(sp, "HULL", UI.Px, 9, UI.Dim, TextAnchor.MiddleLeft, new Vector2(1, 0), new Vector2(-330, 8), new Vector2(60, 12), new Vector2(0, .5f), .2f);
+            hullRow = UI.Node(sp, "Hull", new Vector2(1, 0), new Vector2(-264, 8), new Vector2(200, 10), new Vector2(0, .5f));
 
             // ---- voices, pops, banner, prompt, keys
             voices = UI.Node(root, "Voices", new Vector2(0, 0), new Vector2(20, 22), new Vector2(560, 300), new Vector2(0, 0));
@@ -122,15 +122,15 @@ namespace NightShift
             speed.text = Mathf.RoundToInt(car.SpeedKmh).ToString("000");
             UI.SetBar(liftBar, car.lift); UI.SetBar(boostBar, car.boost);
             alt.text = car.flying || cp.y > 4 ? $"ALT {Mathf.RoundToInt(cp.y)}M{(cp.y > 62 ? " RESTRICTED" : "")}" : "";
-            if (hullPips.Count != S.hullMax) { foreach (var p in hullPips) Destroy(p.gameObject); hullPips.Clear(); for (int i = 0; i < S.hullMax; i++) { var p = UI.Img(hullRow, UI.Amber, new Vector2(0, .5f), new Vector2(i * 15, 0), new Vector2(11, 9), new Vector2(0, .5f)); hullPips.Add(p); } }
-            for (int i = 0; i < hullPips.Count; i++) hullPips[i].color = i < S.hull ? UI.Amber : UI.Hex("2a2434");
-            for (int i = 0; i < 5; i++) { bool on = i < R.heat.Level; heatPips[i].color = on ? UI.Mag : UI.Hex("120408"); heatPips[i].GetComponent<Outline>().effectColor = on ? UI.Mag : UI.Hex("3a1020"); }
+            if (hullPips.Count != S.hullMax) { foreach (var p in hullPips) Destroy(p.gameObject); hullPips.Clear(); for (int i = 0; i < S.hullMax; i++) { var p = UI.Img(hullRow, UI.Paper, new Vector2(0, .5f), new Vector2(i * 12, 0), new Vector2(6, 6), new Vector2(0, .5f)); p.sprite = UI.Rounded("dot", Color.white, new Color(1, 1, 1, 0), 3, 0); hullPips.Add(p); } }
+            for (int i = 0; i < hullPips.Count; i++) hullPips[i].color = i < S.hull ? (S.hull <= 1 ? UI.Amber : UI.Paper) : UI.Faint;
+            for (int i = 0; i < 5; i++) { bool on = i < R.heat.Level; heatPips[i].color = on ? UI.Amber : UI.Faint; }
             var h = R.heat;
-            if (h.drones.Count > 0) seenTxt.text = h.seen ? "<color=#ff2a6d>SEEN</color>" : $"UNSEEN{(h.cover != null ? "\n" + h.cover : "")}";
+            if (h.drones.Count > 0) seenTxt.text = h.seen ? "<color=#ff5a1f>SEEN</color>" : $"UNSEEN{(h.cover != null ? "\n" + h.cover : "")}";
             else seenTxt.text = h.cover != null && h.Level == 0 ? h.cover : "";
             dist.text = D.ThemeName(R.ThemeId); clock.text = R.clockStr; dawn.text = R.leftStr;
             int q = R.Quota; UI.SetBar(quotaBar, S.finale ? 1 : S.cash / (float)Mathf.Max(1, q)); quotaV.text = S.finale ? "THE CROWN" : $"¢{S.cash}/{q}";
-            quotaFill.sprite = null; quotaFill.color = S.cash >= q ? UI.Green : UI.Amber;
+            quotaFill.sprite = null; quotaFill.color = S.cash >= q ? UI.Amber : UI.Paper;
             var tr = ""; for (int i = 0; i < S.TrunkSlots; i++) tr += i < S.wares.Count ? "■ " : "<color=#efe6d840>□</color> "; trunk.text = tr;
             // meter
             var fa = R.fares.active;
@@ -141,14 +141,14 @@ namespace NightShift
                 UI.SetBar(paxBar, fa.time / fa.tmax);
                 if (shownFare != fa)
                 {
-                    shownFare = fa; flagBg.color = UI.Hex("0a2a14"); flagJp.text = "賃走"; flagEn.text = "HIRED"; flagJp.color = flagEn.color = UI.Hex("5aff8a");
-                    paxName.text = fa.pax.name; paxTrait.text = Pax.TraitName(fa.pax.trait); paxTrait.color = fa.pax.trait is "story" or "final" ? UI.Pink : UI.Amber;
+                    shownFare = fa; flagBg.color = UI.Amber; flagJp.text = "賃走"; flagEn.text = "HIRED · LIVE"; flagJp.color = flagEn.color = UI.Paper;
+                    paxName.text = fa.pax.name; paxTrait.text = Pax.TraitName(fa.pax.trait); paxTrait.color = UI.Paper;
                     paxFace.texture = fa.pax.Face; paxFace.enabled = true;
                 }
             }
             else if (shownFare != null || flagJp.text != "空車")
             {
-                shownFare = null; flagBg.color = UI.Hex("3a0a10"); flagJp.text = "空車"; flagEn.text = "VACANT"; flagJp.color = flagEn.color = UI.Hex("ff4a4a");
+                shownFare = null; flagBg.color = UI.Faint; flagJp.text = "空車"; flagEn.text = "VACANT"; flagJp.color = flagEn.color = UI.Dim;
                 led.text = "¢000"; paxName.text = "NO FARE"; paxTrait.text = "Find a hail - kerb or rooftop"; paxTrait.color = UI.Paper; paxDest.text = ""; UI.SetBar(paxBar, 0); paxFace.enabled = false;
             }
             // target for the compass
@@ -161,8 +161,8 @@ namespace NightShift
             {
                 var cam = Look.I.cam.transform; var F = Flat(cam.forward).normalized; var to = Flat(tgt.Value - cp);
                 float ang = Vector3.SignedAngle(F, to, Vector3.up); float dy = tgt.Value.y - cp.y;
-                compass.text = $"<size=16>{Arrow8(ang)}</size> {Mathf.RoundToInt(to.magnitude)}M{(Mathf.Abs(dy) > 6 ? (dy > 0 ? " ↑" + Mathf.RoundToInt(dy) : " ↓" + Mathf.RoundToInt(-dy)) : "")}";
-                compass.color = kind == "story" ? UI.Pink : kind == "sky" ? UI.Cyan : kind == "gate" ? UI.Green : UI.Amber;
+                compass.text = $"<size=14>{Arrow8(ang)}</size>  {Mathf.RoundToInt(to.magnitude)} M{(Mathf.Abs(dy) > 6 ? (dy > 0 ? " ↑" + Mathf.RoundToInt(dy) : " ↓" + Mathf.RoundToInt(-dy)) : "")}";
+                compass.color = UI.Paper;
             }
             else compass.text = "";
             // prompt
@@ -187,14 +187,21 @@ namespace NightShift
         {
             if (city == null) return;
             int W = Mathf.CeilToInt(city.SizeX + 80), H = Mathf.CeilToInt(city.SizeZ + 80);
-            if (mapTex == null || mapTex.width != W || mapTex.height != H) mapTex = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            if (mapTex == null || mapTex.width != W || mapTex.height != H) mapTex = new Texture2D(W, H, TextureFormat.RGBA32, true) { filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[W * H]; var bg = new Color32(0, 0, 0, 0); for (int i = 0; i < px.Length; i++) px[i] = bg;
-            var blk = new Color32(239, 230, 216, 26);
+            // grid-locked dots: one 3 m dot every 7 m wherever a block stands; streets read as the gaps between them
+            var occ = new bool[W * H];
             foreach (var b in city.buildings)
             {
                 int x0 = Mathf.Clamp((int)(b.min.x + 40), 0, W - 1), x1 = Mathf.Clamp((int)(b.max.x + 40), 0, W - 1), z0 = Mathf.Clamp((int)(b.min.z + 40), 0, H - 1), z1 = Mathf.Clamp((int)(b.max.z + 40), 0, H - 1);
-                for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) px[z * W + x] = blk;
+                for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++) occ[z * W + x] = true;
             }
+            const int G = 7;
+            for (int gz = 3; gz < H - 3; gz += G) for (int gx = 3; gx < W - 3; gx += G)
+                {
+                    if (!occ[gz * W + gx]) continue;
+                    for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { byte a = (byte)(Mathf.Abs(dx) + Mathf.Abs(dz) == 2 ? 70 : 150); px[(gz + dz) * W + gx + dx] = new Color32(236, 235, 230, a); }
+                }
             mapTex.SetPixels32(px); mapTex.Apply();
             mapImg.GetComponent<RawImage>().texture = mapTex; mapImg.sizeDelta = new Vector2(W, H) * mapScale;
         }
@@ -204,24 +211,24 @@ namespace NightShift
             mapRot.localEulerAngles = new Vector3(0, 0, yaw);
             mapImg.anchoredPosition = -new Vector2(cp.x + 40, cp.z + 40) * mapScale;
             var cf = Flat(R.car.transform.forward); float ca = Mathf.Atan2(cf.x, cf.z) * Mathf.Rad2Deg; carArrow.localEulerAngles = new Vector3(0, 0, yaw - ca);
-            float na = (yaw) * Mathf.Deg2Rad; north.rectTransform.anchoredPosition = new Vector2(-Mathf.Sin(na), Mathf.Cos(na)) * 97;
+            float na = (yaw) * Mathf.Deg2Rad; var nd = new Vector2(-Mathf.Sin(na), Mathf.Cos(na)); north.rectTransform.anchoredPosition = nd / Mathf.Max(Mathf.Abs(nd.x), Mathf.Abs(nd.y)) * 108;
             int n = 0;
             void Mark(Vector3 p, Color col, float size)
             {
-                if (n >= marks.Count) { var im = UI.Img(markers, col, Vector2.zero, Vector2.zero, Vector2.one * size); var o = im.gameObject.AddComponent<Outline>(); o.effectColor = UI.Hex("05040a"); marks.Add(im); }
+                if (n >= marks.Count) { var im = UI.Img(markers, col, Vector2.zero, Vector2.zero, Vector2.one * size); im.sprite = UI.Rounded("dot", Color.white, new Color(1, 1, 1, 0), 3, 0); marks.Add(im); }
                 var m = marks[n++]; m.gameObject.SetActive(true); m.color = col; m.rectTransform.sizeDelta = Vector2.one * size;
                 // clamp to the ring
-                var rel = new Vector2(p.x - cp.x, p.z - cp.z) * mapScale; if (rel.magnitude > 105) rel = rel.normalized * 105;
+                var rel = new Vector2(p.x - cp.x, p.z - cp.z) * mapScale; float lim = Mathf.Max(Mathf.Abs(rel.x), Mathf.Abs(rel.y)); if (lim > 112) rel *= 112 / lim;
                 m.rectTransform.anchoredPosition = rel + new Vector2(cp.x + 40, cp.z + 40) * mapScale;
             }
-            foreach (var p in R.fares.pads) Mark(p.pos, new Color(.29f, .94f, 1, .55f), 7);
-            foreach (var (pos, k) in R.fares.Targets()) Mark(pos, k == "story" ? UI.Pink : k is "sky" or "dest" ? UI.Cyan : UI.Amber, 9);
-            if (R.gateOpen) Mark(Gate.I.Pos, UI.Green, 11);
-            foreach (var d in R.heat.drones) Mark(d.pos, d.sees ? UI.Mag : new Color(1, .16f, .43f, .5f), 7);
+            foreach (var p in R.fares.pads) Mark(p.pos, new Color(1, 1, 1, .35f), 5);
+            foreach (var (pos, k) in R.fares.Targets()) Mark(pos, k is "dest" or "story" ? UI.Amber : UI.Paper, k is "dest" or "story" ? 11 : 8);
+            if (R.gateOpen) Mark(Gate.I.Pos, UI.Amber, 12);
+            foreach (var d in R.heat.drones) Mark(d.pos, d.sees ? UI.Amber : new Color(1, .35f, .12f, .45f), 6);
             for (int i = n; i < marks.Count; i++) marks[i].gameObject.SetActive(false);
         }
         static Sprite circle, ring, arrow;
-        static Sprite Circle() { if (circle) return circle; circle = MakeSprite(128, (x, y) => Vector2.Distance(new Vector2(x, y), new Vector2(63.5f, 63.5f)) < 62 ? Color.white : Color.clear); return circle; }
+        static Sprite Circle() { if (circle) return circle; circle = MakeSprite(128, (x, y) => new Color(1, 1, 1, Mathf.Clamp01(62.5f - Vector2.Distance(new Vector2(x, y), new Vector2(63.5f, 63.5f))))); circle.texture.filterMode = FilterMode.Bilinear; return circle; }
         static Sprite Ring() { if (ring) return ring; ring = MakeSprite(230, (x, y) => { float d = Vector2.Distance(new Vector2(x, y), new Vector2(114.5f, 114.5f)); return d > 110 && d < 113 ? UI.Amber : Color.clear; }); return ring; }
         static Sprite Arrow() { if (arrow) return arrow; arrow = MakeSprite(18, (x, y) => { float u = (x - 8.5f) / 8.5f, v = y / 18f; bool inside = v > .1f && Mathf.Abs(u) < 1 - v && !(v < .45f && Mathf.Abs(u) < .45f - v * .4f); return inside ? Color.white : Color.clear; }); return arrow; }
         static Sprite MakeSprite(int n, Func<int, int, Color> f)
@@ -244,11 +251,11 @@ namespace NightShift
             voiceCD -= dt; if (voiceCD > 0 || voiceQ.Count == 0) return;
             var (who, text) = voiceQ.Dequeue(); var col = UI.Hex(D.CastCol(who)); var name = D.CastName(who);
             var rt = UI.Node(voices, "voice", new Vector2(0, 0), Vector2.zero, new Vector2(540, 74), new Vector2(0, 0));
-            var g = UI.Img(rt, Color.white, new Vector2(0, 0), Vector2.zero, new Vector2(540, 74), new Vector2(0, 0)); g.sprite = Gradient(); g.color = new Color(6 / 255f, 5 / 255f, 9 / 255f, .78f);
-            UI.Img(rt, col, new Vector2(0, 0), Vector2.zero, new Vector2(3, 74), new Vector2(0, 0));
-            UI.Txt(rt, name, UI.Px, 11, col, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(14, -8), new Vector2(500, 16), null, .12f);
-            var tx = UI.Txt(rt, text, UI.Body, 18, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(14, -26), new Vector2(510, 60));
-            var gs = tx.GetGenerationSettings(new Vector2(510, 0)); float h = Mathf.Min(84, tx.cachedTextGeneratorForLayout.GetPreferredHeight(text, gs) / tx.pixelsPerUnit) + 36; rt.sizeDelta = new Vector2(540, h); ((RectTransform)g.transform).sizeDelta = new Vector2(540, h); rt.GetChild(1).GetComponent<RectTransform>().sizeDelta = new Vector2(3, h);
+            var g = UI.Img(rt, Color.white, new Vector2(0, 0), Vector2.zero, new Vector2(540, 74), new Vector2(0, 0)); g.sprite = UI.Frame(UI.Paper); g.type = Image.Type.Sliced; g.pixelsPerUnitMultiplier = .5f;
+            var cd = UI.Img(rt, col, new Vector2(0, 1), new Vector2(18, -17), new Vector2(6, 6), new Vector2(0, .5f)); cd.sprite = UI.Rounded("dot", Color.white, new Color(1, 1, 1, 0), 3, 0);
+            UI.Txt(rt, name.ToUpperInvariant(), UI.Px, 10, UI.Dim, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(32, -10), new Vector2(490, 16), null, .22f);
+            var tx = UI.Txt(rt, text, UI.Body, 18, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(18, -30), new Vector2(504, 60));
+            var gs = tx.GetGenerationSettings(new Vector2(510, 0)); float h = Mathf.Min(84, tx.cachedTextGeneratorForLayout.GetPreferredHeight(text, gs) / tx.pixelsPerUnit) + 36; rt.sizeDelta = new Vector2(540, h); ((RectTransform)g.transform).sizeDelta = new Vector2(540, h); 
             var vl = rt.gameObject.AddComponent<VoiceLine>(); vl.life = 4.2f + text.Length * .035f; vl.g = rt.gameObject.AddComponent<CanvasGroup>();
             // stack upward
             float y = 0; for (int i = voices.childCount - 1; i >= 0; i--) { var c = (RectTransform)voices.GetChild(i); c.anchoredPosition = new Vector2(0, y); y += c.sizeDelta.y + 7; }
@@ -262,7 +269,7 @@ namespace NightShift
         class PopLine : MonoBehaviour { public float t; }
         public void Pop(string text, string sub, string col)
         {
-            var c = UI.Hex(col ?? "#ffb000");
+            var c = UI.Hex(col ?? "#ff5a1f");
             var rt = UI.Node(pops, "pop", new Vector2(1, .5f), Vector2.zero, new Vector2(420, 50), new Vector2(1, .5f));
             var t = UI.Txt(rt, text, UI.PxB, 24, c, TextAnchor.UpperRight, new Vector2(1, 1), Vector2.zero, new Vector2(420, 30), new Vector2(1, 1), .1f);
             t.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, .8f);
@@ -286,7 +293,7 @@ namespace NightShift
             bannerRt.sizeDelta = new Vector2(Mathf.Max(420, Mathf.Min(900, bannerS.preferredWidth + 60)), string.IsNullOrEmpty(sub) ? 64 : 96);
             ((RectTransform)bannerH.transform).sizeDelta = new Vector2(bannerRt.sizeDelta.x - 30, 34); ((RectTransform)bannerS.transform).sizeDelta = new Vector2(bannerRt.sizeDelta.x - 30, 30);
         }
-        public void Hurt() { hurtCol = new Color(1, .1f, .2f, .35f); }
+        public void Hurt(int k = 1) { hurtCol = new Color(.05f, 0, 0, Mathf.Clamp(.06f + k * .05f, 0, .22f)); }   // a brief darkening, not a red flash
         public void Flash(Color c) { hurtCol = new Color(c.r, c.g, c.b, .4f); }
 
         // ------------------------------------------------------------------ passenger card
@@ -324,7 +331,7 @@ namespace NightShift
             for (int i = 0; i < opts.Length; i++)
             {
                 var o = opts[i];
-                UI.Txt(oc, $"<color=#ffb000>{i + 1}</color>  <color={D.SkillCol(o.skill)}>[{o.skill} {D.DiffName(o.diff)} {o.diff}]</color>  {o.text}", UI.Body, 15, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(0, -i * 40), new Vector2(460, 38));
+                UI.Txt(oc, $"<color=#ff5a1f>{i + 1}</color>  <color={D.SkillCol(o.skill)}>[{o.skill} {D.DiffName(o.diff)} {o.diff}]</color>  {o.text}", UI.Body, 15, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(0, -i * 40), new Vector2(460, 38));
                 UI.Txt(oc, $"{Mathf.RoundToInt(o.p * 100)}%", UI.Px, 12, UI.Dim, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(0, -i * 40), new Vector2(60, 18), new Vector2(1, 1));
             }
             UI.Bar(rt, new Vector2(.5f, 0), new Vector2(0, 14), new Vector2(528, 6), frame == UI.Mag ? "c" : "a", out hailTimer, new Vector2(.5f, 0));
@@ -351,7 +358,7 @@ namespace NightShift
             var dice = Dice.Make(box, new Vector2(16, -120)); var sum = UI.Txt(box, "", UI.Px, 13, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(120, -128), new Vector2(420, 20), null, .06f);
             for (int n = 0; n < 13; n++) { dice.Show(UnityEngine.Random.Range(1, 7), UnityEngine.Random.Range(1, 7), true); Sfx.Play("tick", .3f, 1.3f); yield return new WaitForSeconds(.07f); }
             dice.Show(res.d1, res.d2, false); int tot = res.d1 + res.d2 + res.sk;
-            sum.text = $"<color={D.SkillCol(res.skill)}>{res.skill}</color> {res.d1}+{res.d2}{(res.sk != 0 ? $" {(res.sk >= 0 ? "+" : "-")}{Mathf.Abs(res.sk)}" : "")} = {tot} vs {res.diff}  {(res.win ? "<color=#7affb0>SUCCESS</color>" : "<color=#ff2a6d>FAILURE</color>")}";
+            sum.text = $"<color={D.SkillCol(res.skill)}>{res.skill}</color> {res.d1}+{res.d2}{(res.sk != 0 ? $" {(res.sk >= 0 ? "+" : "-")}{Mathf.Abs(res.sk)}" : "")} = {tot} vs {res.diff}  {(res.win ? "<color=#ecebe6>SUCCESS</color>" : "<color=#ff5a1f>FAILURE</color>")}";
             UI.Txt(box, $"“{reply}”", UI.Body, 17, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(16, -160), new Vector2(528, 60));
             Sfx.Play(res.win ? "chime" : "hit", .6f);
             yield return new WaitForSeconds(hold);

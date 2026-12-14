@@ -14,9 +14,11 @@ namespace NightShift
     /// </summary>
     public static class UI
     {
-        public static Font Px, PxB, Body, BodyB, Jp, Disp, Mono;
-        public static readonly Color Ink = Hex("07060a"), Paper = Hex("efe6d8"), Dim = new(239 / 255f, 230 / 255f, 216 / 255f, .55f), Faint = new(239 / 255f, 230 / 255f, 216 / 255f, .16f),
-            Amber = Hex("ffb75a"), Mag = Hex("ff6964"), Cyan = Hex("7de1d7"), Vio = Hex("9b7bff"), Green = Hex("7affb0"), Gold = Hex("ffd36a"), Pink = Hex("ff5ec4"), Hover = Hex("ffd98a"), Red = Hex("ff4a3a");
+        public static Font Px, PxB, Body, BodyB, Jp, Disp, Mono, Num;
+        // Glass: a monochrome interface over the lit city. Warm white ink, smoke glass, hairlines, one signal orange for "live".
+        public static readonly Color Ink = Hex("0b0c0e"), Paper = Hex("ecebe6"), Dim = new(236 / 255f, 235 / 255f, 230 / 255f, .56f), Faint = new(236 / 255f, 235 / 255f, 230 / 255f, .14f),
+            Amber = Hex("ff5a1f"), Mag = Hex("ff4433"), Cyan = Hex("b4ccd0"), Vio = Hex("c4bedc"), Green = Hex("b9dcc4"), Gold = Hex("f4ead2"), Pink = Hex("e9c3cf"), Hover = Hex("ffffff"), Red = Hex("ff4433");
+        public static readonly Color Glass = new(.045f, .05f, .06f, .62f), Hair = new(1, 1, 1, .13f);
         public const float U = 16;   // the web build's --u at 1080p
         static bool init; static readonly Dictionary<string, Sprite> frames = new();
 
@@ -29,8 +31,9 @@ namespace NightShift
             Px = F("Silkscreen-Regular"); PxB = F("Silkscreen-Bold") ?? Px; Body = F("PixelifySans"); BodyB = F("pixelify-600") ?? Body;
             Jp = F("DotGothic16"); Disp = F("big-shoulders-display-latin-900-normal") ?? F("BigShoulders"); Mono = F("ibm-plex-mono-latin-500-normal") ?? F("PlexMono");
             if(Mono)Px=PxB=Mono;
-            var human=Font.CreateDynamicFontFromOSFont(new[]{"Segoe UI","Arial"},28);
-            if(human) Body=BodyB=human;
+            // the Glass type system: Inter for words, JetBrains Mono for tracked labels, Doto (dot matrix) for numerals
+            Body = F("inter-latin-400-normal") ?? Body; BodyB = F("inter-latin-600-normal") ?? BodyB; Disp = F("inter-latin-600-normal") ?? Disp;
+            Px = F("jetbrains-mono-latin-500-normal") ?? Px; PxB = Px; Num = F("doto-latin-900-normal") ?? Jp;
         }
         static Font F(string n) => Resources.Load<Font>("Fonts/" + n);
         static void Crisp(Font f)
@@ -43,29 +46,32 @@ namespace NightShift
         /// <summary>The web build's frameURL(col, fill): 12×12, sliced 4 px.</summary>
         public static Sprite Frame(Color col, Color? fill = null)
         {
-            var fl = fill ?? new Color(.031f,.072f,.105f,.92f);
-            string key = Html(col) + Html(fl) + fl.a.ToString("0.00");
+            // smoke glass with a hairline edge and a faint lit top lip; the frame colour only tints the hairline a little
+            var fl = fill ?? Glass; var edge = Color.Lerp(Color.white, col, .18f); edge.a = Hair.a;
+            return Rounded("F" + Html(col) + Html(fl) + fl.a.ToString("0.00"), fl, edge, 9);
+        }
+        /// <summary>An anti-aliased rounded rectangle, 9-sliced. r is the corner radius in texture pixels (shown 2x).</summary>
+        public static Sprite Rounded(string key, Color fill, Color edge, float r, float lip = .07f)
+        {
             if (frames.TryGetValue(key, out var s)) return s;
-            var t = new Texture2D(12, 12, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            var px = new Color[144]; var ink = Hex("05040a");
-            void R(int x, int y, int w, int h, Color c, float a = 1) { for (int i = x; i < x + w; i++) for (int j = y; j < y + h; j++) { int k = (11 - j) * 12 + i; var o = px[k]; px[k] = a >= 1 ? c : new Color(Mathf.Lerp(o.r, c.r, a), Mathf.Lerp(o.g, c.g, a), Mathf.Lerp(o.b, c.b, a), Mathf.Max(o.a, a * c.a)); } }
-            R(0,0,12,12,fl);R(0,0,1,12,col,.85f);R(1,11,11,1,col,.15f);
+            int n = (int)(r * 2 + 6); var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[n * n]; float h = n / 2f;
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+                {
+                    float qx = Mathf.Max(Mathf.Abs(x + .5f - h) - (h - r - .5f), 0), qy = Mathf.Max(Mathf.Abs(y + .5f - h) - (h - r - .5f), 0);
+                    float d = Mathf.Sqrt(qx * qx + qy * qy) - r;                         // signed distance to the edge, <0 inside
+                    float a = Mathf.Clamp01(.5f - d); if (a <= 0) { px[y * n + x] = Color.clear; continue; }
+                    float line = Mathf.Clamp01(1 - Mathf.Abs(d + .6f));                    // 1 px hairline just inside the edge
+                    var c = fill; if (y > n - r - 1) c = Color.Lerp(c, new Color(1, 1, 1, c.a), lip * Mathf.Clamp01((y - (n - r - 1)) / r));
+                    c = Color.Lerp(c, new Color(edge.r, edge.g, edge.b, Mathf.Max(c.a, edge.a)), line * (edge.a > 0 ? 1 : 0)); c.a *= a; px[y * n + x] = c;
+                }
             t.SetPixels(px); t.Apply();
-            s = Sprite.Create(t, new Rect(0, 0, 12, 12), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect, new Vector4(4, 4, 4, 4));
+            float b = r + 2; s = Sprite.Create(t, new Rect(0, 0, n, n), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
             frames[key] = s; return s;
         }
         /// <summary>The filled amber primary button (darker bevel bottom-right).</summary>
-        public static Sprite PrimaryFrame(Color? col = null)
-        {
-            var c = col ?? Amber; string key = "P" + Html(c); if (frames.TryGetValue(key, out var s)) return s;
-            var t = new Texture2D(12, 12, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            var px = new Color[144]; var dark = new Color(c.r * .75f, c.g * .48f, c.b * .4f, 1); var hi = Color.Lerp(c, Color.white, .45f);
-            void R(int x, int y, int w, int h, Color cc) { for (int i = x; i < x + w; i++) for (int j = y; j < y + h; j++) px[(11 - j) * 12 + i] = cc; }
-            R(0,0,12,12,c);
-            t.SetPixels(px); t.Apply();
-            s = Sprite.Create(t, new Rect(0, 0, 12, 12), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect, new Vector4(4, 4, 4, 4));
-            frames[key] = s; return s;
-        }
+        /// <summary>The primary action: the one inverted, light pill on a dark interface.</summary>
+        public static Sprite PrimaryFrame(Color? col = null) => Rounded("P", new Color(.93f, .92f, .89f, .96f), new Color(1, 1, 1, 0), 9, .0f);
         static Sprite white;
         public static Sprite White { get { if (white == null) { var t = Texture2D.whiteTexture; white = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(.5f, .5f)); } return white; } }
 
@@ -98,7 +104,7 @@ namespace NightShift
         public static Text Txt(Transform parent, string s, Font f, int size, Color c, TextAnchor a, Vector2 anchor, Vector2 pos, Vector2 box, Vector2? pivot = null, float track = 0, float line = 1)
         {
             var rt = Node(parent, "t", anchor, pos, box, pivot); var t = rt.gameObject.AddComponent<Text>();
-            t.font = f ?? Body; t.fontSize = (f == Px || f == PxB) ? Mathf.Max(size, 12) : size; t.color = c; t.alignment = a; t.text = s; t.supportRichText = true; t.raycastTarget = false; t.lineSpacing = line;
+            t.font = f ?? Body; t.fontSize = (f == Px || f == PxB) ? Mathf.Max(size - 1, 10) : size; t.color = c; t.alignment = a; t.text = s; t.supportRichText = true; t.raycastTarget = false; t.lineSpacing = line;
             t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow;
             if (track != 0) rt.gameObject.AddComponent<Tracking>().em = track;
             return t;
@@ -110,9 +116,9 @@ namespace NightShift
 
         public static void Bar(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, string kind, out RectTransform fill, Vector2? pivot = null)
         {
-            var bg = Img(parent, Hex("05040a"), anchor, pos, size, pivot); var ol = bg.gameObject.AddComponent<Outline>(); ol.effectColor = Hex("2a2434"); ol.effectDistance = new Vector2(1, -1);
-            var f = Img(bg.transform, Color.white, new Vector2(0, .5f), Vector2.zero, new Vector2(size.x, size.y), new Vector2(0, .5f));
-            f.sprite = Stripes(kind); f.type = Image.Type.Tiled; f.pixelsPerUnitMultiplier = 1; fill = f.rectTransform;
+            size.y = Mathf.Min(size.y, 3);
+            var bg = Img(parent, new Color(1, 1, 1, .12f), anchor, pos, size, pivot);
+            var f = Img(bg.transform, kind == "a" ? Paper : kind == "m" ? Amber : kind == "c" ? Cyan : kind == "g" ? Green : Paper, new Vector2(0, .5f), Vector2.zero, new Vector2(size.x, size.y), new Vector2(0, .5f)); fill = f.rectTransform;
         }
         public static void SetBar(RectTransform fill, float k) { var p = (RectTransform)fill.parent; fill.sizeDelta = new Vector2(p.sizeDelta.x * Mathf.Clamp01(k), p.sizeDelta.y); }
         static Sprite Stripes(string kind)
@@ -128,22 +134,38 @@ namespace NightShift
         public static Btn Button(Transform parent, string label, Vector2 anchor, Vector2 pos, Vector2 size, Action onClick, bool primary = false, Vector2? pivot = null, int fontSize = 16, string sub = null)
         {
             var rt = Node(parent, "btn " + label, anchor, pos, size, pivot); var img = rt.gameObject.AddComponent<Image>();
-            img.sprite = primary ? PrimaryFrame() : Frame(Amber); img.type = Image.Type.Sliced; img.pixelsPerUnitMultiplier = primary ? .5f : .5f;
-            Text t, st = null;
-            if (sub == null) t = Txt(rt, label.ToUpperInvariant(), PxB, fontSize, primary ? Hex("1a0e04") : Paper, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(22, 0), new Vector2(size.x - 34, size.y), new Vector2(0, .5f), .14f);
+            img.sprite = primary ? PrimaryFrame() : Frame(Paper); img.type = Image.Type.Sliced; img.pixelsPerUnitMultiplier = .5f;
+            Text t, st = null; fontSize = Mathf.RoundToInt(fontSize * .82f);
+            if (sub == null) t = Txt(rt, label.ToUpperInvariant(), PxB, fontSize, primary ? Ink : Paper, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(22, 0), new Vector2(size.x - 34, size.y), new Vector2(0, .5f), .14f);
             else
             {
-                t = Txt(rt, label.ToUpperInvariant(), PxB, fontSize, primary ? Hex("1a0e04") : Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(22, -14), new Vector2(size.x - 34, fontSize + 8), new Vector2(0, 1), .14f);
+                t = Txt(rt, label.ToUpperInvariant(), PxB, fontSize, primary ? Ink : Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(22, -14), new Vector2(size.x - 34, fontSize + 8), new Vector2(0, 1), .14f);
                 st = Txt(rt, sub, Body, 17, primary ? new Color(.1f, .05f, 0, .8f) : Dim, TextAnchor.LowerLeft, new Vector2(0, 0), new Vector2(22, 12), new Vector2(size.x - 34, 24), new Vector2(0, 0));
             }
-            var b = rt.gameObject.AddComponent<Btn>(); b.img = img; b.label = t; b.sub = st; b.primary = primary; b.onClick = onClick; return b;
+            var dot = Img(rt, Amber, new Vector2(1, .5f), new Vector2(-20, 0), new Vector2(6, 6), new Vector2(1, .5f)); dot.sprite = Rounded("dot", Color.white, new Color(1, 1, 1, 0), 3, 0); dot.enabled = false;
+            var b = rt.gameObject.AddComponent<Btn>(); b.img = img; b.label = t; b.sub = st; b.primary = primary; b.onClick = onClick; b.dot = dot; return b;
+        }
+    }
+
+    public static class UIRows
+    {
+        /// <summary>A bare menu row: index numeral, mono label, hairline rule beneath, a signal dot when selected.</summary>
+        public static Btn Row(Transform parent, int index, string label, Vector2 anchor, Vector2 pos, float width, Action onClick, string note = null)
+        {
+            var b = UI.Button(parent, "", anchor, pos, new Vector2(width, 54), onClick, false, new Vector2(0, 1), 16); b.bare = true;
+            b.label.font = UI.BodyB; b.label.fontSize = 26; b.label.text = label; var tr = b.label.GetComponent<Tracking>(); if (tr) tr.em = -.01f;
+            var lr = (RectTransform)b.label.transform; lr.anchoredPosition = new Vector2(58, 0); lr.sizeDelta = new Vector2(width - 120, 54);
+            UI.Txt(b.transform, index.ToString("00"), UI.Px, 11, UI.Dim, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(4, 2), new Vector2(40, 20), new Vector2(0, .5f), .1f);
+            if (note != null) UI.Txt(b.transform, note.ToUpperInvariant(), UI.Px, 10, UI.Dim, TextAnchor.MiddleRight, new Vector2(1, .5f), new Vector2(-34, 2), new Vector2(260, 16), new Vector2(1, .5f), .2f);
+            b.rule = UI.Img(b.transform, UI.Hair, new Vector2(0, 0), Vector2.zero, new Vector2(width, 1), new Vector2(0, 0));
+            ((RectTransform)b.dot.transform).anchoredPosition = new Vector2(-8, 0); b.Refresh(); return b;
         }
     }
 
     /// <summary>Selectable pixel button with hover/selected styling, mouse and keyboard.</summary>
     public class Btn : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
     {
-        public Image img; public Text label, sub; public bool primary, selected, hot, disabled; public Action onClick; public Color? accent;
+        public Image img, dot, rule; public Text label, sub; public bool primary, selected, hot, disabled, bare; public Action onClick; public Color? accent;
         public Menu menu;
         public void OnPointerEnter(PointerEventData e) { hot = true; if (menu != null) menu.Select(this); Refresh(); }
         public void OnPointerExit(PointerEventData e) { hot = false; Refresh(); }
@@ -152,8 +174,10 @@ namespace NightShift
         public void Refresh()
         {
             bool on = hot || selected;
-            if (primary) { img.sprite = UI.PrimaryFrame(accent ?? UI.Amber); img.color = on ? new Color(1.15f, 1.15f, 1.15f) : Color.white; label.color = on ? Color.black : UI.Hex("1a0e04"); }
-            else { img.sprite = UI.Frame(on ? UI.Cyan : accent ?? UI.Amber); label.color = disabled ? UI.Dim : on ? UI.Hover : UI.Paper; }
+            if (bare) { img.color = Color.clear; label.color = disabled ? UI.Faint : on ? UI.Hover : UI.Dim; if (rule) rule.color = on ? new Color(1, 1, 1, .5f) : UI.Hair; if (dot) { dot.enabled = on && !disabled; dot.color = UI.Amber; } return; }
+            if (primary) { img.sprite = UI.PrimaryFrame(); img.color = on ? Color.white : new Color(.9f, .9f, .9f, 1); label.color = UI.Ink; }
+            else { img.sprite = on ? UI.Frame(UI.Paper, new Color(1, 1, 1, .1f)) : UI.Frame(UI.Paper); label.color = disabled ? UI.Dim : on ? UI.Hover : UI.Paper; }
+            if (dot) dot.enabled = on && !disabled; if (dot && primary) dot.color = UI.Amber;
         }
         void OnEnable() { if (img) Refresh(); }
     }

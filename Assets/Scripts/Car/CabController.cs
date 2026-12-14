@@ -14,7 +14,7 @@ namespace NightShift
         public Rigidbody rb; Cab cab; public Vehicle veh;
         public bool control = true, flying; public float fold;
         public float Speed => rb.linearVelocity.magnitude; public float SpeedKmh => Speed * 3.6f;
-        public float boost = 1f, lift = 1f; public bool boosting; public float driftCharge;
+        public float boost = 1f, lift = 1f; public bool boosting; public float driftCharge; bool parked;
         public float nitroGain = 1, nitroBurn = 1, engineMul = 1, topMul = 1, gripMul = 1, driftChargeMul = 1, liftDrain = 1; public bool frozen;
         /// <summary>Feel events for the game layer: driftTier(k), driftBoost(k), land(impact; air seconds in .air), liftOn, liftOff, noCharge, boost.</summary>
         public System.Action<string, float> OnEvent; public float airTime, lastAir; int driftTier; bool wasBoosting; public bool drifting; public bool Airborne => !flying && fold < .1f && veh.Grounded == 0;
@@ -39,6 +39,7 @@ namespace NightShift
             var ex = c.gameObject.AddComponent<ExhaustDriver>();
             ex.systems = new[] { Steam.Exhaust(c.transform, new Vector3(-.42f, .3f, -2.28f)), Steam.Exhaust(c.transform, new Vector3(.42f, .3f, -2.28f)) };
             ex.throttle = () => cc.flying ? 0 : Mathf.Max(.15f, Mathf.Abs(cc.throttleIn));
+            Crash.Attach(cc);
             return cc;
         }
 
@@ -74,10 +75,13 @@ namespace NightShift
         {
             float dt = Time.fixedDeltaTime;
             fold = Mathf.MoveTowards(fold, flying ? 1 : 0, dt * 1.4f);
-            if (frozen) { rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, Vector3.zero, dt * 8); rb.angularVelocity = Vector3.Lerp(rb.angularVelocity, Vector3.zero, dt * 8); throttleIn = 0; steerIn = 0; brakeIn = 1; boostIn = false; driftIn = false; }
+            if (frozen) { if (!rb.isKinematic) { rb.linearVelocity = Vector3.Lerp(rb.linearVelocity, Vector3.zero, dt * 8); rb.angularVelocity = Vector3.Lerp(rb.angularVelocity, Vector3.zero, dt * 8); } throttleIn = 0; steerIn = 0; brakeIn = 1; boostIn = false; driftIn = false;
+                // once it has stopped, park it solid: nothing in the scene can nudge it
+                if (!rb.isKinematic && rb.linearVelocity.sqrMagnitude < .04f) { rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; rb.isKinematic = true; parked = true; } }
+            else if (parked) { parked = false; rb.isKinematic = false; }
             boosting = boostIn && boost > .02f;
             if (boosting && !wasBoosting) OnEvent?.Invoke("boost", 0); wasBoosting = boosting;
-            veh.engine = 11800 * engineMul; veh.topSpeed = 48 * topMul; veh.gripScale = gripMul;
+            veh.engine = 16000 * engineMul; veh.topSpeed = 60 * topMul;   // ~215 km/h flat out, 0-100 in about 3.5 s veh.gripScale = gripMul;
             boost = Mathf.Clamp01(boost + (boosting ? -dt * .25f / nitroBurn : dt * .05f * nitroGain));
             veh.enabled = fold < .35f;
             if (flying || fold > .35f) Fly(dt); else Drive(dt);
@@ -115,14 +119,14 @@ namespace NightShift
         void Fly(float dt)
         {
             var up = transform.up; var g = -Physics.gravity.y;
-            if (climbIn) altTarget += 9 * dt; if (diveIn) altTarget -= 11 * dt;
+            if (climbIn) altTarget += 17 * dt; if (diveIn) altTarget -= 22 * dt;
             altTarget = Mathf.Clamp(altTarget, 0, 320);
             float ground = Physics.Raycast(transform.position + Vector3.up * .5f, Vector3.down, out var gh, 400, ~(1 << 8 | 1 << 2), QueryTriggerInteraction.Ignore) ? gh.point.y : 0;
             if (altTarget < ground + 1.8f) altTarget = ground + 1.8f;
             float spool = Mathf.SmoothStep(0, 1, fold);
             var flatFwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
             float vf = Vector3.Dot(rb.linearVelocity, flatFwd);
-            float bank = -steerIn * 24 * Mathf.Clamp01(.3f + Mathf.Abs(vf) / 30);
+            float bank = -steerIn * 34 * Mathf.Clamp01(.3f + Mathf.Abs(vf) / 30);
             float pitch = throttleIn * 9 - brakeIn * 10;
             var desired = Quaternion.LookRotation(flatFwd, Vector3.up) * Quaternion.Euler(pitch, 0, bank);
             float vy = rb.linearVelocity.y; float err = altTarget - transform.position.y;
@@ -134,10 +138,10 @@ namespace NightShift
             var torque = corr * 9f - rb.angularVelocity * 3.2f; torque.y = 0;
             for (int i = 0; i < 4; i++) rb.AddForceAtPosition(up * total * .25f, transform.TransformPoint(Thrusters[i]));
             rb.AddTorque(torque * rb.mass * 1.6f * spool);
-            float yawTarget = steerIn * 1.4f; float yawRate = Vector3.Dot(rb.angularVelocity, Vector3.up);
+            float yawTarget = steerIn * Mathf.Lerp(1.8f, 1.1f, Mathf.Clamp01(Mathf.Abs(vf) / 70)); float yawRate = Vector3.Dot(rb.angularVelocity, Vector3.up);
             rb.AddTorque(Vector3.up * (yawTarget - yawRate) * rb.mass * 2.2f * spool);
-            float top = 58 * (boosting ? 1.35f : 1f);
-            float push = throttleIn * 13f * (boosting ? 1.8f : 1f) * Mathf.Clamp01(1.1f - vf / top) - brakeIn * 9f * Mathf.Clamp(vf / 8, -1, 1);
+            float top = 88 * (boosting ? 1.4f : 1f);
+            float push = throttleIn * 21f * (boosting ? 1.9f : 1f) * Mathf.Clamp01(1.1f - vf / top) - brakeIn * 9f * Mathf.Clamp(vf / 8, -1, 1);
             rb.AddForce(flatFwd * push * rb.mass * spool);
             var hv = Vector3.ProjectOnPlane(rb.linearVelocity, Vector3.up); var side = Vector3.Project(hv, transform.right);
             rb.AddForce(-side * rb.mass * 1.1f * spool - hv * rb.mass * .08f * spool);
@@ -153,11 +157,20 @@ namespace NightShift
 
         void OnCollisionEnter(Collision c)
         {
-            float imp = c.impulse.magnitude / rb.mass;
-            if (imp > 2.5f) { Sfx.Play("bump", Mathf.Clamp01(imp / 15f)); CamShake.Kick(Mathf.Clamp01(imp / 12f)); Game.I?.OnCrash(imp * 3); }
-            Run.I?.OnImpact(imp, c);
+            var h = Crash.Read(c, rb); float imp = c.impulse.magnitude / rb.mass;
+            if (h.severity > 2.5f) { Sfx.Play("bump", Mathf.Clamp01(h.severity / 16f)); CamShake.Kick(Mathf.Clamp01(h.severity / 14f)); Game.I?.OnCrash(h.severity * 3); }
+            Crash.I?.Feel(h);
+            Run.I?.OnImpact(h, c);
             var other = c.rigidbody != null ? c.rigidbody.GetComponent<TrafficCar>() : null;
-            if (other != null && imp > 1.5f) other.Hit(4 + imp * .4f);
+            if (other != null && h.closing > 1.5f) other.Hit(4 + h.closing * .6f);
+        }
+        float scrapeCd;
+        void OnCollisionStay(Collision c)
+        {
+            // grinding along a wall or a barrier: a stream of sparks, a rasp, no damage unless it turns into a real hit
+            if ((scrapeCd -= Time.fixedDeltaTime) > 0 || c.rigidbody != null || c.contactCount == 0) return;
+            var h = Crash.Read(c, rb); if (h.scrape < 7 || Vector3.Dot(h.normal, Vector3.up) > .6f) return;
+            scrapeCd = .07f; h.severity = 0; h.scrape *= 1.2f; Crash.I?.Feel(h); if (Random.value < .25f) Sfx.Play("bump", .15f, 1.6f);
         }
     }
 }

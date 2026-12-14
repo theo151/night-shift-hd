@@ -79,6 +79,8 @@ namespace NightShift
             if (Peds.I == null) return;
             var ped = Peds.I.Spawn(Kind.TryGetValue(kind, out var k) ? k : "pedA", Run.I.car.transform.position, Quaternion.identity);
             ped.clip = "Walk"; ped.walker = false;
+            // actors are staged around the cab: they must never shove it (they used to spawn inside it and push it along all scene)
+            if (ped.t != null) foreach (var col in ped.t.GetComponentsInChildren<Collider>(true)) col.enabled = false;
             actors.Add(new Actor { ped = ped, local = local, from = local + new Vector3(-2.6f, 0, 4.2f), delay = delay });
         }
         Vector3 ToWorld(Vector3 l) { var t = Run.I.car.transform; var p = t.position + t.right * l.x + t.forward * l.z; p.y = Mathf.Max(0, t.position.y - .3f); return p; }
@@ -198,7 +200,7 @@ namespace NightShift
                 switch (kv.Key)
                 {
                     case "cash": { int c = (int)(double)kv.Value; c = c < 0 ? -Mathf.Min(run.cash, -c) : c; run.cash += c; run.total += Mathf.Max(0, c); Hud.I.Pop(c >= 0 ? $"+¢{c}" : $"-¢{-c}", "", c >= 0 ? "#7affb0" : "#ff2a6d"); Sfx.Play(c >= 0 ? "coin" : "hit", .5f); break; }
-                    case "hull": { int h = (int)(double)kv.Value; if (h < 0) { R.Damage(-h, "encounter"); CamShake.Kick(.5f); } else run.hull = Mathf.Min(run.hullMax, run.hull + h); break; }
+                    case "hull": { int h = (int)(double)kv.Value; if (h < 0) { R.Damage(-h, "encounter"); CamShake.Kick(.5f); } else { run.hull = Mathf.Min(run.hullMax, run.hull + h); Crash.I?.SetHealth(run.hull / (float)Mathf.Max(1, run.hullMax)); } break; }
                     case "heat": { float h = (float)(double)kv.Value; if (h > 0) R.heat.Add(h, "encounter"); else R.heat.heat = Mathf.Max(0, R.heat.heat + h); break; }
                     case "ware": { var w = (string)kv.Value; if (run.AddWare(w)) Hud.I.Pop("TRUNK +1", Catalog.WareName(w), "#ffb000"); else Hud.I.Voice("DOLORES", "No room in the trunk, so it goes on the passenger seat and then out of the window.", true); break; }
                     case "mod": { var m = Catalog.ModById((string)kv.Value) ?? Catalog.Mods[r.Range(0, Catalog.Mods.Count)]; var set = run.AddMod(m); run.ApplyStats(R.car); Hud.I.Pop("MOD", m.name, "#7affb0"); if (set != null) Hud.I.Banner("SET COMPLETE", Catalog.SetName(set), "#7affb0"); break; }

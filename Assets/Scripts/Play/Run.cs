@@ -35,6 +35,7 @@ namespace NightShift
         public void StartRun(int from) => StartCoroutine(StartRunCo(from));
         IEnumerator StartRunCo(int from)
         {
+            Crash.I?.Repair();
             S = new RunState();
             var mods = new List<Mod>(Catalog.Modifiers); Shuffle(mods); S.modPool = mods;
             S.planMods[0] = mods[0].id; S.planMods[3] = mods[3 % mods.Count].id;
@@ -271,35 +272,44 @@ namespace NightShift
                 case "chargeOut": Sfx.Play("hit", .4f, 1.5f); Bark("chargeOut"); break;
             }
         }
-        public void OnImpact(float imp, Collision c)
+        public void OnImpact(Crash.Hit h, Collision c)
         {
             if (!driving || over || car.frozen) return;
             var tc = c.rigidbody != null ? c.rigidbody.GetComponent<TrafficCar>() : null;
             if (tc != null)
             {
-                float kk = car.Speed + imp; CamShake.Kick(Mathf.Min(.7f, kk * .05f)); fares.Note("hit"); heat.Add(kk > 8 ? .45f : .15f, "traffic");
-                if (kk > (S.Mod("shuntSafe", 0) > 0 ? 22 : 15) && S.Mod("bull", 0) <= 0) Damage(1, "traffic"); else Style(15, "SHUNT", "#ff5ec4");
+                float kk = h.closing; fares.Note("hit"); heat.Add(kk > 8 ? .45f : .15f, "traffic");
+                int pips = Crash.Pips(h); if (S.Mod("shuntSafe", 0) > 0) pips = Mathf.Max(0, pips - 1);
+                if (pips > 0 && S.Mod("bull", 0) <= 0) Damage(pips, "traffic"); else if (kk > 4) Style(15, "SHUNT", "#ff5ec4");
                 return;
             }
             if (c.gameObject.layer == 12) { Sfx.Play("hit", .5f, 1.3f); Style(10, "SMASH", "#efe6d8"); heat.Add(.06f, "smash"); if (S.Mod("bull", 0) > 0) S.cash += 5; if (S.Mod("scav", 0) > 0) { S.cash += (int)S.Mod("scav", 0); S.total += (int)S.Mod("scav", 0); } return; }
             if (c.gameObject.layer == 11) { heat.Add(1.2f, "ped"); Hud.I.Voice("INSOMNIA", "They got back up, and now they're shouting. Shouting is a good sign, medically."); return; }
-            fares.Note("hit");
-            float hitK = imp * 2.2f;
-            if (hitK > (S.Mod("tough", 0) > 0 ? 20 : 17)) { Damage(S.Deal("crash2", 0) > 0 ? 2 : 1, "crash"); BreakCombo(); if (Random.value < .4f) Bark("crash"); }
-            else if (hitK > 4 && Random.value < .02f) Bark("kerb");
+            if (h.severity > 3) fares.Note("hit");
+            int p = Crash.Pips(h); if (S.Mod("tough", 0) > 0) p = Mathf.Max(0, p - 1); if (p > 0 && S.Deal("crash2", 0) > 0) p++;
+            if (p > 0) { Damage(p, "crash"); BreakCombo(); if (Random.value < .4f) Bark("crash"); }
+            else if (h.severity > 4 && Random.value < .02f) Bark("kerb");
         }
 
         public void Damage(int k, string why)
         {
             if (S.Mod("boostShield", 0) > 0 && car.boosting) { Hud.I.Pop("REDLINE", "NO DAMAGE", "#ff5ec4"); return; }
             if (S.streak > 0) { S.streak = 0; Hud.I.Pop("STREAK LOST", "", "#ff2a6d"); }
-            if (Time.time - lastDmg < 1.5f) return; lastDmg = Time.time;
-            S.hull -= k; fares.Note("hit"); Sfx.Play("hit"); CamShake.Kick(1); Hud.I.Hurt();
+            if (Time.time - lastDmg < .45f) return; lastDmg = Time.time;
+            S.hull = Mathf.Max(0, S.hull - k); fares.Note("hit"); Sfx.Play("hit", Mathf.Clamp01(.45f + k * .2f)); CamShake.Kick(.5f + k * .25f); Hud.I.Hurt(k);
+            Crash.I?.SetHealth(S.hull / (float)Mathf.Max(1, S.hullMax));
             if (S.hull <= 0)
             {
                 if (S.Mod("cat", 0) > 0 && !S.catUsed) { S.catUsed = true; S.hull = 1; Hud.I.Banner("LUCKY CAT", "It waves its little arm, and somehow you survive.", "#7affb0"); return; }
-                EndRun("wreck");
+                StartCoroutine(Wrecked());
             }
+        }
+        IEnumerator Wrecked()
+        {
+            // see it happen: the engine dies and the cab rolls to a stop under its own physics, smoking and burning
+            driving = false; car.Release(); Hud.I.CloseHail();
+            if (Crash.I != null) yield return Crash.I.Wreck();
+            driving = true; EndRun("wreck");
         }
         public void Style(float pts, string label, string col, bool silent = false)
         {

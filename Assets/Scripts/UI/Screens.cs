@@ -82,26 +82,32 @@ namespace NightShift
         public void Title()
         {
             Hud.I.Show(false); var s = Screen("left"); var S = Save.D;
-            float x = 134;
-            UI.Lbl(s,"Astra    /    Municipal taxi service",new(0,.5f),new(x,328),new(750,36),UI.Cyan,TextAnchor.UpperLeft,18,null,.16f);
-            UI.Img(s,UI.Cyan,new(0,.5f),new(x,271),new(58,3));
-            UI.Txt(s,"NIGHT SHIFT",UI.Disp,148,UI.Paper,TextAnchor.MiddleLeft,new(0,.5f),new(x-4,157),new(1380,210));
-            UI.Txt(s,"The Bloom is flowering. Get everyone home before dawn.",UI.Body,26,UI.Paper,TextAnchor.UpperLeft,new(0,.5f),new(x,12),new(690,88),new(0,1));
-            var m = NewMenu(s); float y = -88;
+            float x = 140;
+            UI.Lbl(s, "ASTRA   /   MUNICIPAL TAXI SERVICE   /   NIGHT " + (S.nights + 1).ToString("00"), new(0, 1), new(x, -86), new(900, 16), UI.Dim, TextAnchor.UpperLeft, 11, null, .26f);
+            var dotL = UI.Img(s, UI.Amber, new(0, 1), new(x - 22, -92), new(7, 7), new(0, .5f)); dotL.sprite = UI.Rounded("dot", Color.white, new Color(1, 1, 1, 0), 3, 0);
+            var word = UI.Txt(s, "Night Shift", UI.Disp, 168, UI.Paper, TextAnchor.LowerLeft, new(0, .5f), new(x - 8, 120), new(1500, 200), new(0, 0), -.035f, .9f);
+            word.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, .25f);
+            UI.Txt(s, "The Bloom is flowering. Get everyone home before dawn.", UI.Body, 24, UI.Dim, TextAnchor.UpperLeft, new(0, .5f), new(x, 100), new(760, 40), new(0, 1));
+            var m = NewMenu(s); float y = 10; int n = 1; const float W = 520;
             bool cont = S.chapter > 0 && S.chapterPlan.Count > S.chapter && !string.IsNullOrEmpty(S.chapterPlan[S.chapter]);
             if (cont)
             {
-                m.Add(UI.Button(s, $"Continue · Chapter {S.chapter + 1}", new Vector2(0, .5f), new Vector2(x, y), new Vector2(390, 68), () => { Flash(); Game.I.NewNight(S.chapter); }, true, new Vector2(0, 1), 18, D.ThemeName(S.chapterPlan[S.chapter]))); y -= 78;
-                m.Add(UI.Button(s, "New night · Chapter 1", new Vector2(0, .5f), new Vector2(x, y), new Vector2(350, 54), () => { Flash(); Game.I.NewNight(0); }, false, new Vector2(0, 1), 16)); y -= 64;
+                m.Add(UIRows.Row(s, n++, $"Continue", new Vector2(0, .5f), new Vector2(x, y), W, () => { Flash(); Game.I.NewNight(S.chapter); }, $"Chapter {S.chapter + 1} · {D.ThemeName(S.chapterPlan[S.chapter])}")); y -= 58;
+                m.Add(UIRows.Row(s, n++, "New night", new Vector2(0, .5f), new Vector2(x, y), W, () => { Flash(); Game.I.NewNight(0); }, "Chapter 1")); y -= 58;
             }
-            else { m.Add(UI.Button(s, S.nights > 0 ? "Start the night" : "Start your shift", new Vector2(0, .5f), new Vector2(x, y), new Vector2(390, 56), () => { Flash(); Game.I.NewNight(0); }, true, new Vector2(0, 1), 18)); y -= 66; }
-            m.Add(UI.Button(s, "Moss's garage", new Vector2(0, .5f), new Vector2(x, y), new Vector2(350, 54), () => Garage(), false, new Vector2(0, 1), 16)); y -= 64;
-            m.Add(UI.Button(s, "Settings", new Vector2(0, .5f), new Vector2(x, y), new Vector2(350, 54), () => Settings(Title), false, new Vector2(0, 1), 16)); y -= 64;
-            m.Add(UI.Button(s, "Quit", new Vector2(0, .5f), new Vector2(x, y), new Vector2(350, 54), Application.Quit, false, new Vector2(0, 1), 16));
+            else { m.Add(UIRows.Row(s, n++, S.nights > 0 ? "Start the night" : "Start your shift", new Vector2(0, .5f), new Vector2(x, y), W, () => { Flash(); Game.I.NewNight(0); }, "22:00 — dawn")); y -= 58; }
+            m.Add(UIRows.Row(s, n++, "Moss's garage", new Vector2(0, .5f), new Vector2(x, y), W, () => Garage(), "Paint · tuning · crew")); y -= 58;
+            m.Add(UIRows.Row(s, n++, "Settings", new Vector2(0, .5f), new Vector2(x, y), W, () => Settings(Title))); y -= 58;
+            m.Add(UIRows.Row(s, n++, "Quit", new Vector2(0, .5f), new Vector2(x, y), W, Application.Quit));
+            // giant dot-matrix numerals with a tiny mono qualifier at the baseline
             float fx = x;
-            foreach (var (l, v, c) in new[] { ("NIGHTS", S.nights.ToString(), UI.Paper), ("DAWNS", S.dawns.ToString(), UI.Paper), ("BEST", "¢" + S.bestCash, UI.Paper), ("SCRAP", S.scrap.ToString(), UI.Amber) })
-            { Stat(s, l, v, c, new Vector2(0, 0), new Vector2(fx, 80), 28); fx += 120; }
-            UI.Lbl(s, "ASTRA   /   32", new Vector2(1, 0), new Vector2(-22, 22), new Vector2(300, 14), new Color(1, 1, 1, .25f), TextAnchor.LowerRight, 10, new Vector2(1, 0));
+            foreach (var (l, v) in new[] { ("NIGHTS", S.nights.ToString("00")), ("DAWNS", S.dawns.ToString("00")), ("BEST ¢", S.bestCash.ToString()), ("SCRAP", S.scrap.ToString()) })
+            {
+                var num = UI.Txt(s, v, UI.Num, 64, UI.Paper, TextAnchor.LowerLeft, new(0, 0), new(fx, 66), new(260, 72), new(0, 0));
+                UI.Lbl(s, l, new(0, 0), new(fx + 2, 50), new(200, 14), UI.Dim, TextAnchor.UpperLeft, 10, new(0, 1), .24f);
+                fx += Mathf.Max(150, num.preferredWidth + 56);
+            }
+            UI.Lbl(s, "BUILD 45   /   ↑ ↓  SELECT   ⏎  CONFIRM", new Vector2(1, 0), new Vector2(-40, 40), new Vector2(600, 14), UI.Dim, TextAnchor.LowerRight, 10, new Vector2(1, 0), .22f);
             Game.I.state = Game.State.Title; Game.I.Orbit("title");
         }
 
@@ -133,13 +139,16 @@ namespace NightShift
         {
             if (!on) { Clear(); Hud.I.Show(true); return; }
             var s = Screen();
-            var p = UI.Panel(s, new Vector2(.5f, .5f), Vector2.zero, new Vector2(400, 330)).rectTransform;
-            UI.Txt(p, "休憩", UI.Jp, 40, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(34, -30), new Vector2(120, 50));
-            UI.Txt(p, "PAUSED", UI.Disp, 52, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(124, -26), new Vector2(260, 60));
-            var m = NewMenu(s); m.back = () => Game.I.TogglePause();
-            m.Add(UI.Button(p, "Resume", new Vector2(.5f, 1), new Vector2(0, -110), new Vector2(330, 50), () => Game.I.TogglePause(), true, new Vector2(.5f, 1)));
-            m.Add(UI.Button(p, "Settings", new Vector2(.5f, 1), new Vector2(0, -170), new Vector2(330, 50), () => Settings(() => Pause(true)), false, new Vector2(.5f, 1)));
-            m.Add(UI.Button(p, "End the shift", new Vector2(.5f, 1), new Vector2(0, -230), new Vector2(330, 50), () => { Time.timeScale = 1; Game.I.Abandon(); }, false, new Vector2(.5f, 1)));
+            var p = UI.Panel(s, new Vector2(.5f, .5f), Vector2.zero, new Vector2(520, 470)).rectTransform;
+            var R = Run.I;
+            UI.Lbl(p, "PAUSED   /   " + (R != null ? D.ThemeName(R.ThemeId).ToUpperInvariant() : "ASTRA"), new Vector2(0, 1), new Vector2(40, -36), new Vector2(440, 14), UI.Dim, TextAnchor.UpperLeft, 10, null, .26f);
+            var pd = UI.Img(p, UI.Amber, new Vector2(1, 1), new Vector2(-40, -42), new Vector2(7, 7), new Vector2(1, .5f)); pd.sprite = UI.Rounded("dot", Color.white, new Color(1, 1, 1, 0), 3, 0);
+            UI.Txt(p, R != null ? R.clockStr : "--:--", UI.Num, 84, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(34, -58), new Vector2(440, 96));
+            UI.Lbl(p, R != null ? R.leftStr + " TO DAWN" : "", new Vector2(0, 1), new Vector2(40, -158), new Vector2(440, 14), UI.Dim, TextAnchor.UpperLeft, 10, null, .22f);
+            var m = NewMenu(s); m.back = () => Game.I.TogglePause(); float y = -196;
+            m.Add(UIRows.Row(p, 1, "Resume", new Vector2(0, 1), new Vector2(40, y), 440, () => Game.I.TogglePause(), "Esc")); y -= 58;
+            m.Add(UIRows.Row(p, 2, "Settings", new Vector2(0, 1), new Vector2(40, y), 440, () => Settings(() => Pause(true)))); y -= 58;
+            m.Add(UIRows.Row(p, 3, "End the shift", new Vector2(0, 1), new Vector2(40, y), 440, () => { Time.timeScale = 1; Game.I.Abandon(); }, "Back to title"));
         }
         public void Loading(string name, string kana, string blurb)
         {
@@ -252,7 +261,7 @@ namespace NightShift
             var tags = run.Tags; var cards = new List<Btn>(); var m = NewMenu(s, true);
             for (int i = 0; i < offers.Count; i++)
             {
-                var md = offers[i]; var tc = UI.Hex(Catalog.TagCol.TryGetValue(md.tag, out var h) ? h : "#ffb000");
+                var md = offers[i]; var tc = UI.Hex(Catalog.TagCol.TryGetValue(md.tag, out var h) ? h : "#ff5a1f");
                 int n = (tags.TryGetValue(md.tag, out var nn) ? nn : 0) + 1; bool hasSet = Catalog.Set(md.tag) != null;
                 Btn b = UI.Button(box, "", new Vector2(0, 1), new Vector2(i * 405, -110), new Vector2(390, 360), null, false, null, 14);
                 b.accent = tc; b.label.text = "";
@@ -452,17 +461,19 @@ namespace NightShift
         {
             EncounterClose(); enc = UI.Fill(encLayer, "enc");
             var click = UI.Fill(enc, "click"); var ci = click.gameObject.AddComponent<Image>(); ci.color = Color.clear; var bt = click.gameObject.AddComponent<Button>(); bt.transition = Selectable.Transition.None; bt.onClick.AddListener(() => encAdvance?.Invoke());
-            var top = UI.Img(enc, Color.black, new Vector2(.5f, 1), Vector2.zero, new Vector2(4000, 110), new Vector2(.5f, 1)).rectTransform;
-            var bot = UI.Img(enc, Color.black, new Vector2(.5f, 0), Vector2.zero, new Vector2(4000, 110), new Vector2(.5f, 0)).rectTransform;
-            var jt = UI.Txt(top, D.S(ev, "jp") ?? "", UI.Jp, 22, UI.Hex("ff3ec4"), TextAnchor.MiddleLeft, new Vector2(.5f, 0), new Vector2(-900, 40), new Vector2(120, 30), new Vector2(0, .5f));
-            UI.Lbl(top, D.S(ev, "title") ?? "", new Vector2(.5f, 0), new Vector2(-900 + jt.preferredWidth + 16, 40), new Vector2(600, 18), UI.Paper, TextAnchor.MiddleLeft, 16, new Vector2(0, .5f), .3f);
-            string tr = ""; foreach (var w in run.wares) tr += Catalog.WareName(w).ToUpperInvariant() + "   "; UI.Lbl(bot, tr, new Vector2(.5f, .5f), new Vector2(-900, 0), new Vector2(1800, 16), UI.Amber, TextAnchor.MiddleLeft, 10, new Vector2(0, .5f));
-            var box = UI.Node(enc, "box", new Vector2(.5f, 0), new Vector2(0, 140), new Vector2(1180, 440), new Vector2(.5f, 0));
+            // cinematic: thin bars, the scene's title as a mono breadcrumb, the line on one glass slab low in frame
+            var top = UI.Img(enc, Color.black, new Vector2(.5f, 1), Vector2.zero, new Vector2(4000, 84), new Vector2(.5f, 1)).rectTransform;
+            var bot = UI.Img(enc, Color.black, new Vector2(.5f, 0), Vector2.zero, new Vector2(4000, 84), new Vector2(.5f, 0)).rectTransform;
+            UI.Lbl(top, $"ENCOUNTER  /  {(D.S(ev, "title") ?? "").ToUpperInvariant()}", new Vector2(.5f, 0), new Vector2(-900, 30), new Vector2(900, 16), UI.Dim, TextAnchor.MiddleLeft, 11, new Vector2(0, .5f), .26f);
+            UI.Txt(top, D.S(ev, "jp") ?? "", UI.Jp, 14, UI.Dim, TextAnchor.MiddleRight, new Vector2(.5f, 0), new Vector2(900, 30), new Vector2(300, 20), new Vector2(1, .5f));
+            string tr = ""; foreach (var w in run.wares) tr += Catalog.WareName(w).ToUpperInvariant() + "    "; UI.Lbl(bot, tr, new Vector2(.5f, .5f), new Vector2(-900, 0), new Vector2(1800, 14), UI.Dim, TextAnchor.MiddleLeft, 10, new Vector2(0, .5f), .2f);
+            var box = UI.Node(enc, "box", new Vector2(.5f, 0), new Vector2(0, 116), new Vector2(1180, 470), new Vector2(.5f, 0));
             encRoll = UI.Node(box, "roll", new Vector2(.5f, 1), Vector2.zero, new Vector2(700, 70), new Vector2(.5f, 1));
-            encName = UI.Txt(box, "", UI.Px, 13, UI.Paper, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -84), new Vector2(1100, 18), null, .16f);
-            encText = UI.Txt(box, "", UI.Body, 30, UI.Paper, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -108), new Vector2(1100, 110));
-            var eo = encText.gameObject.AddComponent<Outline>(); eo.effectColor = new Color(0, 0, 0, .85f); eo.effectDistance = new Vector2(2, -2);
-            encOpts = UI.Node(box, "opts", new Vector2(.5f, 1), new Vector2(0, -220), new Vector2(1100, 220), new Vector2(.5f, 1));
+            var slab = UI.Panel(box, new Vector2(.5f, 1), new Vector2(0, -78), new Vector2(1040, 150), null, new Vector2(.5f, 1));
+            var nameDot = UI.Img(slab.transform, UI.Amber, new Vector2(0, 1), new Vector2(34, -30), new Vector2(7, 7), new Vector2(0, .5f)); nameDot.sprite = UI.Rounded("dot", Color.white, new Color(1, 1, 1, 0), 3, 0); nameDot.name = "who";
+            encName = UI.Txt(slab.transform, "", UI.Px, 11, UI.Dim, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(50, -30), new Vector2(900, 16), new Vector2(0, .5f), .24f);
+            encText = UI.Txt(slab.transform, "", UI.Body, 27, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(34, -50), new Vector2(970, 90), null, 0, 1.1f);
+            encOpts = UI.Node(box, "opts", new Vector2(.5f, 1), new Vector2(0, -246), new Vector2(1100, 220), new Vector2(.5f, 1));
         }
         public void EncounterClose() { if (encCo != null) StopCoroutine(encCo); encCo = null; encAdvance = null; if (enc != null) Destroy(enc.gameObject); enc = null; }
         public void EncounterLines((string who, string text)[] lines, object ev, Action done) { if (enc == null) return; foreach (Transform c in encOpts) Destroy(c.gameObject); encCo = StartCoroutine(EncLines(lines, ev, done)); }
@@ -474,7 +485,8 @@ namespace NightShift
                 var c = cast != null && cast.TryGetValue(who, out var cc) ? cc : null;
                 bool narr = who == "narr", inner = D.IsVoice(who) || D.Has(D.Obj("SKILLS"), who);
                 string name = c != null ? D.S(c, "name") : narr ? "" : D.CastName(who); var col = UI.Hex(c != null ? D.S(c, "col") : D.CastCol(who));
-                encName.text = name; encName.color = col; encText.color = narr ? UI.Dim : inner ? Color.Lerp(col, UI.Paper, .5f) : UI.Paper;
+                encName.text = name.ToUpperInvariant(); encName.color = UI.Dim; encText.color = narr ? UI.Dim : UI.Paper;
+                var dot = encName.transform.parent.Find("who"); if (dot) { var di = dot.GetComponent<Image>(); di.enabled = !narr; di.color = inner ? col : UI.Amber; }
                 float k = 0; bool skip = false; encAdvance = () => skip = true;
                 while (k < text.Length) { if (skip) break; k += Time.deltaTime * 70; encText.text = text.Substring(0, Mathf.Min(text.Length, (int)k)); yield return null; }
                 encText.text = text; skip = false;
@@ -490,16 +502,16 @@ namespace NightShift
             var m = encOpts.gameObject.AddComponent<Menu>();
             for (int i = 0; i < opts.Count; i++)
             {
-                var o = opts[i]; string tag = o.skill != null ? $"<color={D.SkillCol(o.skill)}>[{o.skill} {o.diff}]</color>  " : o.item != null ? $"<color=#ffb000>[{Catalog.WareName(o.item).ToUpperInvariant()}]</color>  " : "";
-                var b = UI.Button(encOpts, "", new Vector2(.5f, 1), new Vector2(0, -i * 52), new Vector2(1000, 46), null, false, new Vector2(.5f, 1), 13);
+                var o = opts[i]; string tag = o.skill != null ? $"<color={D.SkillCol(o.skill)}>[{o.skill} {o.diff}]</color>  " : o.item != null ? $"<color=#ff5a1f>[{Catalog.WareName(o.item).ToUpperInvariant()}]</color>  " : "";
+                var b = UI.Button(encOpts, "", new Vector2(.5f, 1), new Vector2(0, -i * 54), new Vector2(1040, 46), null, false, new Vector2(.5f, 1), 13);
                 b.onClick = () =>
                 {
                     foreach (Transform c in encOpts) Destroy(c.gameObject); Destroy(m);
-                    encName.text = "YOU"; encName.color = UI.Amber; encText.text = o.text; encText.color = UI.Paper;
+                    encName.text = "YOU"; encName.color = UI.Dim; encText.text = o.text; encText.color = UI.Paper;
                     StartCoroutine(After(.65f, () => onPick(o)));
                 };
                 b.label.text = "";
-                UI.Txt(b.transform, $"<color=#ffb000>{i + 1}</color>   {tag}{o.text}", UI.Body, 20, UI.Paper, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(20, 0), new Vector2(880, 44), new Vector2(0, .5f));
+                UI.Txt(b.transform, $"<color=#ecebe68f>{i + 1:00}</color>    {tag}{o.text}", UI.Body, 20, UI.Paper, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(20, 0), new Vector2(880, 44), new Vector2(0, .5f));
                 if (o.skill != null) UI.Lbl(b.transform, $"{Mathf.RoundToInt(o.p * 100)}%", new Vector2(1, .5f), new Vector2(-18, 0), new Vector2(80, 14), UI.Dim, TextAnchor.MiddleRight, 12, new Vector2(1, .5f));
                 m.Add(b);
             }
@@ -513,7 +525,7 @@ namespace NightShift
             var dice = Dice.Make(p, new Vector2(16, -16)); var sum = UI.Txt(p, $"<color={D.SkillCol(res.skill)}>{res.skill}</color> vs {res.diff}", UI.Px, 14, UI.Paper, TextAnchor.MiddleLeft, new Vector2(0, .5f), new Vector2(126, 0), new Vector2(580, 30), new Vector2(0, .5f), .06f);
             for (int n = 0; n < 15; n++) { dice.Show(UnityEngine.Random.Range(1, 7), UnityEngine.Random.Range(1, 7), true); Sfx.Play("tick", .3f, 1.3f); yield return new WaitForSeconds(.065f); }
             dice.Show(res.d1, res.d2, false); int tot = res.d1 + res.d2 + res.sk;
-            sum.text = $"<color={D.SkillCol(res.skill)}>{res.skill}</color> {res.d1}+{res.d2}{(res.sk != 0 ? $" {(res.sk >= 0 ? "+" : "-")}{Mathf.Abs(res.sk)}" : "")}{(res.broth ? " +2 BROTH" : "")} = {tot} vs {res.diff}   {(res.win ? "<color=#7affb0>SUCCESS</color>" : "<color=#ff2a6d>FAILURE</color>")}";
+            sum.text = $"<color={D.SkillCol(res.skill)}>{res.skill}</color> {res.d1}+{res.d2}{(res.sk != 0 ? $" {(res.sk >= 0 ? "+" : "-")}{Mathf.Abs(res.sk)}" : "")}{(res.broth ? " +2 BROTH" : "")} = {tot} vs {res.diff}   {(res.win ? "<color=#ecebe6>SUCCESS</color>" : "<color=#ff5a1f>FAILURE</color>")}";
             Sfx.Play(res.win ? "chime" : "hit", .6f);
             if (canReroll)
             {
@@ -532,7 +544,7 @@ namespace NightShift
             var m = encOpts.gameObject.AddComponent<Menu>(); m.horizontal = true;
             for (int i = 0; i < items.Count; i++)
             {
-                var it = items[i]; var col = it.kind == "mod" ? UI.Hex(Catalog.TagCol.TryGetValue(it.mod.tag, out var h) ? h : "#ffb000") : UI.Amber;
+                var it = items[i]; var col = it.kind == "mod" ? UI.Hex(Catalog.TagCol.TryGetValue(it.mod.tag, out var h) ? h : "#ff5a1f") : UI.Amber;
                 var b = UI.Button(encOpts, "", new Vector2(.5f, 1), new Vector2(-405 + i * 270, 40), new Vector2(256, 176), null, false, new Vector2(.5f, 1)); b.label.text = ""; b.accent = col;
                 UI.Lbl(b.transform, it.kind == "mod" ? it.mod.tag + (clean ? "" : " · HOT") : "TRUNK", new Vector2(0, 1), new Vector2(16, -16), new Vector2(230, 12), col, TextAnchor.UpperLeft, 10);
                 UI.Txt(b.transform, it.kind == "mod" ? it.mod.name : Catalog.WareName(it.ware), UI.PxB, 14, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(16, -34), new Vector2(228, 40), null, .08f);
