@@ -172,6 +172,22 @@ namespace NightShift.EditorTools
             m.SetTextureScale("_BaseColorMap", Vector2.one / metres);
             Done(m); return m;
         }
+        /// <summary>A scanned Megascans surface (converted by Work/tools/ms_convert.py into _a/_n/_m), tiled every <paramref name="metres"/> m,
+        /// with its smoothness range remapped (rain-wet ground gets a high floor).</summary>
+        static Material Ms(string matName, string tex, float metres, Color tint, float normalScale, float smoothMin, float smoothMax)
+        {
+            if (Tex(tex + "_a") == null) { Debug.LogWarning("[NightShift] missing " + tex); return null; }
+            var m = Get("City/" + matName, lit);
+            SetBase(m, tint);
+            m.SetTexture("_BaseColorMap", Tex(tex + "_a")); m.SetTexture("_NormalMap", Tex(tex + "_n")); m.SetTexture("_MaskMap", Tex(tex + "_m"));
+            m.SetTexture("_DetailMap", null);
+            m.SetFloat("_NormalScale", normalScale);
+            m.SetFloat("_SmoothnessRemapMin", smoothMin); m.SetFloat("_SmoothnessRemapMax", smoothMax);
+            m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1);
+            m.SetFloat("_MetallicRemapMin", 0); m.SetFloat("_MetallicRemapMax", 0);
+            m.SetTextureScale("_BaseColorMap", Vector2.one / metres);
+            Done(m); return m;
+        }
         static Material Plain(string matName, Color lin, float metal, float smooth)
         {
             var m = Get("City/" + matName, lit); SetBase(m, lin); m.SetFloat("_Metallic", metal); m.SetFloat("_Smoothness", smooth);
@@ -205,16 +221,16 @@ namespace NightShift.EditorTools
             // walls (tinted per building through a property block; base tint here is neutral)
             Pbr("Wall_tile", "tile", 4, new Color(.9f, .9f, .88f), .3f, .5f);
             Pbr("Wall_render", "render", 4, new Color(.85f, .83f, .8f), .35f, .35f);
-            Pbr("Wall_concrete", "concrete", 4, new Color(.8f, .8f, .8f), .4f, .35f);
+            Ms("Wall_concrete", "ms_concrete_dirty", 1.6f, new Color(.85f, .85f, .85f), 1f, .05f, .55f);
             Pbr("Wall_brick", "brick", 4, new Color(1, 1, 1), .5f, .35f);
             Pbr("Wall_metal", "metal", 2, new Color(.75f, .78f, .8f), .4f, .6f);
-            Pbr("Trim", "concrete", 4, new Color(.62f, .6f, .57f), .35f, .35f);
+            Ms("Trim", "ms_concrete_stained", 2f, new Color(.7f, .68f, .65f), 1f, .05f, .5f);
             Pbr("Shutter", "shutter", 1, new Color(.8f, .8f, .82f), .6f, .5f);
             Pbr("Wood", "wood", 1, new Color(1, .95f, .9f));
-            Pbr("Asphalt", "asphalt", 6, new Color(1, 1, 1), .18f);   // low: the macro normal read as lumps under wet specular
-            Pbr("Paving", "paving", 2, new Color(.9f, .9f, .9f), .5f, .7f);
-            Pbr("Kerb", "kerb", 1, new Color(.85f, .85f, .85f));
-            var gut = Pbr("Gutter", "asphalt", 6, new Color(.45f, .45f, .5f)); gut.SetFloat("_SmoothnessRemapMin", .6f); Done(gut);
+            Ms("Asphalt", "ms_asphalt", 3f, new Color(.92f, .92f, .92f), 1f, .35f, .88f);   // scanned road, wet: smoothness lifted
+            Ms("Paving", "ms_paving_dirty", 2f, new Color(.9f, .9f, .9f), 1f, .25f, .8f);
+            Ms("Kerb", "ms_concrete_precast", 1.2f, new Color(.85f, .85f, .85f), 1f, .2f, .75f);
+            Ms("Gutter", "ms_asphalt_wet", 2f, new Color(.5f, .5f, .55f), 1f, .6f, .97f);
             Plain("Frame", new Color(.18f, .19f, .2f), .9f, .6f);
             Plain("Metal", new Color(.05f, .05f, .055f), .7f, .45f);
             Plain("Dark", new Color(.015f, .015f, .017f), 0, .2f);

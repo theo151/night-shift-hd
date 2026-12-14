@@ -37,7 +37,7 @@ namespace NightShift.EditorTools
             s.lightProbeSystem = RenderPipelineSettings.LightProbeSystem.LegacyLightProbes;
             // DXR: ray-traced reflections, GI and AO on RTX cards (Ultra); DLSS pays for it
             s.supportRayTracing = true; s.supportedRayTracingMode = RenderPipelineSettings.SupportedRayTracingMode.Both;
-            var dr = s.dynamicResolutionSettings; dr.enabled = true; dr.enableDLSS = true; dr.dynResType = DynamicResolutionType.Hardware;
+            var dr = s.dynamicResolutionSettings; dr.enabled = true; dr.advancedUpscalersByPriority = new System.Collections.Generic.List<AdvancedUpscalers> { AdvancedUpscalers.DLSS }; dr.dynResType = DynamicResolutionType.Hardware;
             dr.DLSSUseOptimalSettings = true; dr.DLSSPerfQualitySetting = 2; dr.maxPercentage = 100; dr.minPercentage = 50; s.dynamicResolutionSettings = dr;
             var ll = s.lightLoopSettings;
             ll.planarReflectionAtlasSize = PlanarReflectionAtlasResolution.Resolution4096;
