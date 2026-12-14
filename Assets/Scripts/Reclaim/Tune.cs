@@ -59,14 +59,15 @@ namespace Reclaim
                 kv[line.Substring(0, e).Trim().ToLowerInvariant()] = line.Substring(e + 1).Trim();
             }
             Apply(); Debug.Log($"[Reclaim] look.txt applied ({kv.Count} keys)");
-            if (Get("rt.diag") == "1") diagAt = Time.unscaledTime + 25;
+            // the vertex cap keeps huge merged meshes out of the ray-tracing scene; without it busy streets fall to single-digit fps
+            if (Get("rt.diag") == "1" || Has("rt.maxverts")) diagAt = Time.unscaledTime + 3;
         }
         bool Has(string k) => kv.ContainsKey(k);
         // what is in the ray-tracing scene, and optional switches to take whole groups out of it
         void RtDiag()
         {
             var rs = Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            int stat = 0, dyn = 0, off = 0, skin = 0, part = 0, verts = 0;
+            int stat = 0, dyn = 0, off = 0, skin = 0, part = 0, verts = 0, cut = 0;
             var byRoot = new Dictionary<string, int>();
             foreach (var r in rs)
             {
@@ -77,13 +78,13 @@ namespace Reclaim
                 var root = r.transform.root.name; byRoot[root] = byRoot.TryGetValue(root, out var c) ? c + 1 : 1;
                 if (r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh != null) verts += mf.sharedMesh.vertexCount;
                 if (Get("rt.dynoff") == "1" && m != UnityEngine.Experimental.Rendering.RayTracingMode.Static) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
-                if (Has("rt.maxverts") && r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var mf2) && mf2.sharedMesh != null && mf2.sharedMesh.vertexCount > F("rt.maxverts", 1e9f)) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                if (Has("rt.maxverts") && r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var mf2) && mf2.sharedMesh != null && mf2.sharedMesh.vertexCount > F("rt.maxverts", 1e9f)) { r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off; if (cut++ < 12) Debug.Log($"[Reclaim]   RT cut {r.name} ({mf2.sharedMesh.vertexCount / 1000}k verts)"); }
                 if (Get("rt.skinoff") == "1" && (r is SkinnedMeshRenderer || r is ParticleSystemRenderer)) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
             }
             var ls = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
             int sh = 0, vol = 0; foreach (var l in ls) { if (l.shadows != LightShadows.None) sh++; if (l.TryGetComponent<HDAdditionalLightData>(out var hd) && hd.affectsVolumetric) vol++; }
             Debug.Log($"[Reclaim] lights: {ls.Length}, shadowed {sh}, volumetric {vol}");
-            Debug.Log($"[Reclaim] RT scene: {rs.Length} renderers, static {stat}, dynamic {dyn}, off {off}, skinned {skin}, particles {part}, {verts / 1000}k verts, lights {ls.Length}");
+            Debug.Log($"[Reclaim] RT scene: {rs.Length} renderers, static {stat}, dynamic {dyn}, off {off}, skinned {skin}, particles {part}, {verts / 1000}k verts, lights {ls.Length}, cut by vertex cap {cut}");
             foreach (var kvp in byRoot) if (kvp.Value > 50) Debug.Log($"[Reclaim]   RT root {kvp.Key}: {kvp.Value}");
         }
         float F(string k, float d) => kv.TryGetValue(k, out var v) && float.TryParse(v, NumberStyles.Float, Inv, out var f) ? f : d;

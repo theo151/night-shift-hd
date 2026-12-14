@@ -7,6 +7,7 @@ namespace NightShift.EditorTools
     /// big atlases (signs, interiors) at full resolution with trilinear + anisotropic filtering.</summary>
     public class ImportRules : AssetPostprocessor
     {
+        public override uint GetVersion() => 3;   // bump to reimport every texture when these rules change
         void OnPreprocessTexture()
         {
             if (assetPath.StartsWith("Assets/Resources/Sky/"))
@@ -18,6 +19,7 @@ namespace NightShift.EditorTools
             var ti = (TextureImporter)assetImporter; var n = System.IO.Path.GetFileNameWithoutExtension(assetPath);
             ti.maxTextureSize = 4096; ti.mipmapEnabled = true; ti.anisoLevel = 8; ti.filterMode = FilterMode.Trilinear;
             ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.wrapMode = TextureWrapMode.Repeat;
+            ti.streamingMipmaps = true;   // only the mips the camera needs stay in video memory
             if (n.EndsWith("_n")) { ti.textureType = TextureImporterType.NormalMap; ti.sRGBTexture = false; }
             else if (n.EndsWith("_m") || n.EndsWith("_d")) { ti.textureType = TextureImporterType.Default; ti.sRGBTexture = false; }
             else { ti.textureType = TextureImporterType.Default; ti.sRGBTexture = true; }
