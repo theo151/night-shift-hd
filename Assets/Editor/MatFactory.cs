@@ -98,8 +98,11 @@ namespace NightShift.EditorTools
                         m.SetTexture("_NormalMap", Tex("t3_body_n")); m.SetFloat("_NormalScale", 1f);
                         m.SetTexture("_MaskMap", Tex("t3_body_m"));
                         m.SetFloat("_MetallicRemapMin", 0); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1);
-                        m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1); m.SetFloat("_CoatMask", 0);
+                        m.SetFloat("_AORemapMin", 0); m.SetFloat("_AORemapMax", 1);
+                        // a lacquered body: clear coat over the livery so street light runs along the panels
+                        m.SetFloat("_CoatMask", 1); m.EnableKeyword("_MATERIAL_FEATURE_CLEAR_COAT"); m.SetFloat("_SmoothnessRemapMin", .25f);
                     }
+                    if (mi.name == "Glass") { m.SetFloat("_Smoothness", .98f); SetBase(m, new Color(.05f, .07f, .08f, .45f)); }
                     if (mi.name == "SignFace") { var st = Tex("t3_sign"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.25f, .25f, .25f)); Emissive(m, Color.white, 140, st); } }
                     if (mi.name == "Plate") { var st = Tex("t3_plate"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, Color.white); Emissive(m, Color.white, 6, st); } }
                     if (mi.name == "Screen") { var st = Tex("t3_screen"); if (st != null) { m.SetTexture("_BaseColorMap", st); SetBase(m, new Color(.1f, .1f, .1f)); Emissive(m, Color.white, 55, st); } }

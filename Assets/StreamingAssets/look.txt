@@ -3,7 +3,7 @@
 
 # --- ray tracing on RTX cards: reflections, GI, AO against the real scene; DLSS pays for it
 rt = 1
-rt.gi = 1
+rt.gi = 0   # ray-traced GI speckles black in motion (denoiser); screen-space GI is clean
 rt.ao = 1
 rt.refl.len = 120
 rt.refl.min = 0.5
@@ -82,3 +82,16 @@ sky = hdri
 hdri = kloppenheim_07_puresky
 hdri.exposure = 4.6
 hdri.rot = 40
+
+# --- Build 45 colour: deep indigo night, sodium and neon carry the colour, thinner warm smog (not grey)
+grade.temp = 6
+grade.sat = 14
+grade.contrast = 30
+split.shadows = 0.25,0.28,0.61
+split.highlights = 1,0.6,0.3
+split.balance = 8
+fog.mfp = 720
+fog.albedo = 0.8,0.69,0.58
+lamp.lumens = 17000
+hdri.exposure = 3.6
+bloom.int = 0.4
