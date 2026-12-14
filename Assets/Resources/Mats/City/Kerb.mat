@@ -28,7 +28,6 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
-  - _DETAIL_MAP
   - _DISABLE_SSR_TRANSPARENT
   - _MASKMAP
   - _NORMALMAP
@@ -54,8 +53,8 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _BaseColorMap:
-        m_Texture: {fileID: 2800000, guid: 7cfaa0177cbf3384c991cf1518a7ff04, type: 3}
-        m_Scale: {x: 0.125, y: 0.125}
+        m_Texture: {fileID: 2800000, guid: 6664a39555ab1d647b17e13d8403faba, type: 3}
+        m_Scale: {x: 0.8333333, y: 0.8333333}
         m_Offset: {x: 0, y: 0}
     - _BentNormalMap:
         m_Texture: {fileID: 0}
@@ -70,7 +69,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DetailMap:
-        m_Texture: {fileID: 2800000, guid: 454a8e4462cc21b4f8d324e38180b562, type: 3}
+        m_Texture: {fileID: 0}
         m_Scale: {x: 10.48, y: 10.48}
         m_Offset: {x: 0, y: 0}
     - _EmissiveColorMap:
@@ -90,15 +89,15 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
-        m_Texture: {fileID: 2800000, guid: 7cfaa0177cbf3384c991cf1518a7ff04, type: 3}
-        m_Scale: {x: 0.125, y: 0.125}
+        m_Texture: {fileID: 2800000, guid: 6664a39555ab1d647b17e13d8403faba, type: 3}
+        m_Scale: {x: 0.8333333, y: 0.8333333}
         m_Offset: {x: 0, y: 0}
     - _MaskMap:
-        m_Texture: {fileID: 2800000, guid: 77f71a7aad106b44a9ba62f3387e2e03, type: 3}
+        m_Texture: {fileID: 2800000, guid: 901f6d022af6435419856851c1c2c874, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _NormalMap:
-        m_Texture: {fileID: 2800000, guid: 27b181ca14274e446b034594a1398e50, type: 3}
+        m_Texture: {fileID: 2800000, guid: b0e5938065356af45b73336cd1bc0ca1, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _NormalMapOS:
@@ -205,7 +204,7 @@ Material:
     - _LinkDetailsWithBase: 1
     - _MaterialID: 1
     - _Metallic: 0
-    - _MetallicRemapMax: 1
+    - _MetallicRemapMax: 0
     - _MetallicRemapMin: 0
     - _NormalMapSpace: 0
     - _NormalScale: 1
@@ -223,8 +222,8 @@ Material:
     - _ReceivesSSRTransparent: 0
     - _RefractionModel: 0
     - _Smoothness: 0.5
-    - _SmoothnessRemapMax: 1
-    - _SmoothnessRemapMin: 0
+    - _SmoothnessRemapMax: 0.75
+    - _SmoothnessRemapMin: 0.2
     - _SpecularAAScreenSpaceVariance: 0.1
     - _SpecularAAThreshold: 0.2
     - _SpecularOcclusionMode: 1

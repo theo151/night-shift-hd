@@ -64,7 +64,7 @@ namespace NightShift.EditorTools
             catch (Exception e) { Debug.LogWarning("[NightShift] HDRP global settings: " + e); }
 
             ConfigurePlayer();
-            MatFactory.BuildAll();
+            MatFactory.BuildAll(); MegascansFactory.BuildAll();
             ConfigureScene();
             AssetDatabase.SaveAssets(); AssetDatabase.Refresh();
             Debug.Log("[NightShift] project configured");

@@ -1,0 +1,67 @@
+using System.Collections;
+using System.IO;
+using UnityEngine;
+using NightShift;
+
+namespace Reclaim
+{
+    /// <summary>-reclaimshots &lt;dir&gt;: once the district is dressed, frame a set of fixed views, save 1920x1080 stills
+    /// (letterboxed like the game), then quit. Run with -reclaimoff for the matching "before" set.
+    /// Extra: -reclaimview name to shoot one view only.</summary>
+    public class Shots : MonoBehaviour
+    {
+        public string dir;
+        const float P = City.P;
+        IEnumerator Start()
+        {
+            Directory.CreateDirectory(dir);
+            float t = 0;
+            while ((Director.I == null || !Director.I.ready || Game.I == null || !Game.I.prepared || ChaseCam.I == null) && t < 400) { t += Time.unscaledDeltaTime; yield return null; }
+            yield return new WaitForSecondsRealtime(4);
+            var only = Entry.ArgValue("-reclaimview");
+            var cab = Game.I.car ? Game.I.car.transform.position : new Vector3(82.7f, 0, 102);
+            var views = new (string name, Vector3 at, Vector3 look, float fov)[]
+            {
+                ("Hero", cab + new Vector3(-1.2f, 1.25f, -9.5f), cab + new Vector3(1.5f, 16f, 480f), 46),
+                ("Avenue", new Vector3(1 * P + 5.5f, 1.7f, 3 * P + 52), new Vector3(1 * P + 2, 70, 9 * P), 58),
+                ("Underpass", new Vector3(4 * P + 20, 2.2f, 9 * P + 3.5f), new Vector3(12 * P, 34, 9 * P - 6), 60),
+                ("Deck", new Vector3(2 * P + 30, 22.9f, 9 * P - 3.5f), new Vector3(12 * P, 45, 9 * P + 4), 55),
+                ("Canyon", new Vector3(9 * P - 5, 1.7f, 5 * P + 12), new Vector3(9.5f * P, 150, 5.5f * P), 72),
+                ("Crossing", new Vector3(10 * P + 3, 2.0f, 2 * P + 30), new Vector3(10 * P - 2, 30, 9 * P), 58),
+                ("Skyline", new Vector3(-220, 150, -260), new Vector3(5 * P, 70, 6 * P), 55),
+                ("Market", new Vector3(5 * P - 6, 1.8f, 6 * P + 20), new Vector3(5 * P + 30, 40, 8.5f * P), 60),
+            };
+            if (Entry.Arg("-reclaimdump")) Dump.Run(dir);
+            if (Entry.Arg("-reclaimzscan")) ZScan.Run();
+            ChaseCam.I.enabled = false;
+            foreach (var v in views)
+            {
+                if (only != null && only != v.name) continue;
+                yield return Frame(v.name, v.at, v.look, v.fov);
+            }
+            Debug.Log("[Reclaim] shots done");
+            Application.Quit();
+        }
+
+        IEnumerator Frame(string name, Vector3 at, Vector3 look, float fov)
+        {
+            var cam = Look.I.cam; ChaseCam.I.enabled = false;
+            cam.transform.position = at; cam.transform.LookAt(look); cam.fieldOfView = fov;
+            const int W = 1920, H = 1080;
+            var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
+            var prev = cam.targetTexture; cam.targetTexture = rt;
+            float t = 0; int frames = 0; while (t < 3.5f) { cam.transform.position = at; cam.transform.LookAt(look); t += Time.unscaledDeltaTime; frames++; yield return null; }
+            Debug.Log($"[Reclaim] {name}: {frames / t:0} fps");
+            yield return new WaitForEndOfFrame();
+            var act = RenderTexture.active; RenderTexture.active = rt;
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+            if (Atmos.LetterboxOn)
+            {
+                int bar = Mathf.RoundToInt(H * Atmos.Bar); var black = new Color32[W * bar]; tex.SetPixels32(0, 0, W, bar, black); tex.SetPixels32(0, H - bar, W, bar, black);
+            }
+            tex.Apply(); RenderTexture.active = act; cam.targetTexture = prev; rt.Release(); Destroy(rt);
+            File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG()); Destroy(tex);
+            Debug.Log("[Reclaim] saved " + name);
+        }
+    }
+}

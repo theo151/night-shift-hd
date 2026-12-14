@@ -1,0 +1,88 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using NightShift;
+
+namespace Reclaim
+{
+    /// <summary>
+    /// Scanned set dressing (Quixel Megascans prefabs from Resources/Megascans): curbside weeds in the gutters and along
+    /// building bases, ivy and leafy weeds where walls meet the pavement, rubble piles, trash bags, dustbins and concrete
+    /// barriers. Grouped per block and shown within ~230 m of the camera so it costs nothing far away.
+    /// </summary>
+    public class Scatter : MonoBehaviour
+    {
+        const float P = City.P, Road = City.Road, Walk = City.Walk, Kerb = City.Kerb, Show = 230;
+        static readonly Dictionary<string, GameObject[]> sets = new();
+        readonly List<(Transform t, Bounds b)> groups = new(); Vector3 lastEye = Vector3.one * 1e6f;
+
+        static GameObject[] Set(string prefix)
+        {
+            if (sets.TryGetValue(prefix, out var s)) return s;
+            var all = new List<GameObject>();
+            foreach (var g in Resources.LoadAll<GameObject>("Megascans")) if (g.name.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase)) all.Add(g);
+            return sets[prefix] = all.ToArray();
+        }
+        public static bool Available => Set("Curbside_Weeds").Length > 0;
+
+        public static IEnumerator Build(City c, Transform parent, Rng r)
+        {
+            var host = new GameObject("Scanned").AddComponent<Scatter>(); host.transform.SetParent(parent, false);
+            var weeds = Concat(Set("Curbside_Weeds"), Set("Leafy_Weeds"));
+            var ivy = Set("English_Ivy"); var rubble = Concat(Set("Urban_Ruin_Rubble"), Set("Asphalt_Debris"));
+            var trash = Concat(Set("Trash_Bag"), Set("Urban_Trash")); var barrier = Set("Concrete_Barrier");
+            Debug.Log($"[Reclaim] scanned sets: weeds {weeds.Length}, ivy {ivy.Length}, rubble {rubble.Length}, trash {trash.Length}, barriers {barrier.Length}");
+            if (weeds.Length == 0) { Destroy(host.gameObject); yield break; }
+            int placed = 0;
+            for (int bi = 0; bi < c.nx; bi++) for (int bj = 0; bj < c.nz; bj++)
+            {
+                var g = new GameObject($"Block {bi},{bj}").transform; g.SetParent(host.transform, false);
+                float x0 = bi * P + Road, x1 = (bi + 1) * P - Road, z0 = bj * P + Road, z1 = (bj + 1) * P - Road;
+                // four kerb edges: start corner, direction along the kerb, outward normal (toward the road)
+                var edges = new[] {
+                    (new Vector3(x0, 0, z0), Vector3.right, Vector3.back, x1 - x0), (new Vector3(x1, 0, z1), Vector3.left, Vector3.forward, x1 - x0),
+                    (new Vector3(x0, 0, z1), Vector3.back, Vector3.left, z1 - z0), (new Vector3(x1, 0, z0), Vector3.forward, Vector3.right, z1 - z0) };
+                foreach (var (a, d, n, len) in edges)
+                {
+                    float seed = a.x * .013f + a.z * .029f;
+                    for (float s = 2.5f; s < len - 2.5f; s += r.Range(1.2f, 3.4f))
+                    {
+                        var basis = a + d * s;
+                        float dens = Mathf.PerlinNoise(seed + s * .05f, seed * 1.7f);
+                        // gutter: weeds pushing up where the kerb meets the road
+                        if (dens > .42f && r.Chance(.8f)) { Put(g, weeds, basis + n * r.Range(.05f, .4f), r.Range(.7f, 1.25f), r); placed++; }
+                        // wall base: the pavement's inner edge
+                        var wall = basis - n * (Walk - .25f) + Vector3.up * Kerb;
+                        if (dens > .35f && r.Chance(.55f)) { Put(g, r.Chance(.35f) && ivy.Length > 0 ? ivy : weeds, wall, r.Range(.9f, 1.6f), r); placed++; }
+                        if (r.Chance(.035f) && trash.Length > 0) { for (int k = 0; k < r.Range(1, 4); k++) Put(g, trash, wall + d * r.Range(-.9f, .9f) + n * r.Range(0f, .5f), r.Range(.9f, 1.1f), r); placed++; }
+                        if (r.Chance(.012f) && rubble.Length > 0) { var o = Put(g, rubble, basis - n * r.Range(1.2f, 2.4f) + Vector3.up * Kerb, r.Range(.5f, .8f), r); Solid(o); placed++; }
+                        if (r.Chance(.008f) && barrier.Length > 0) { var o = Put(g, barrier, basis + n * .9f, 1, r, Quaternion.LookRotation(d)); Solid(o); placed++; }
+                    }
+                }
+                var bb = new Bounds(new Vector3((x0 + x1) / 2, 5, (z0 + z1) / 2), new Vector3(x1 - x0 + 6, 10, z1 - z0 + 6));
+                host.groups.Add((g, bb));
+                if ((bi * c.nz + bj) % 12 == 0) yield return null;
+            }
+            Debug.Log("[Reclaim] scanned props placed: " + placed);
+            host.lastEye = Vector3.one * 1e6f;
+        }
+        static GameObject[] Concat(GameObject[] a, GameObject[] b) { var l = new List<GameObject>(a); l.AddRange(b); return l.ToArray(); }
+        static GameObject Put(Transform g, GameObject[] set, Vector3 p, float scale, Rng r, Quaternion? rot = null)
+        {
+            var o = Instantiate(set[r.Range(0, set.Length)], p, rot ?? Quaternion.Euler(0, r.Range(0f, 360f), 0), g);
+            o.transform.localScale *= scale; o.layer = 10; return o;
+        }
+        static void Solid(GameObject o)
+        {
+            var rs = o.GetComponentsInChildren<Renderer>(); if (rs.Length == 0) return; var b = rs[0].bounds; foreach (var x in rs) b.Encapsulate(x.bounds);
+            var bc = o.AddComponent<BoxCollider>(); bc.center = o.transform.InverseTransformPoint(b.center); var s = o.transform.lossyScale;
+            bc.size = new Vector3(b.size.x / s.x, b.size.y / s.y, b.size.z / s.z) * .85f;
+        }
+        void Update()
+        {
+            var cam = Camera.main; if (cam == null) return; var p = cam.transform.position;
+            if ((p - lastEye).sqrMagnitude < 25) return; lastEye = p;
+            foreach (var (t, b) in groups) { bool on = b.SqrDistance(p) < Show * Show; if (t.gameObject.activeSelf != on) t.gameObject.SetActive(on); }
+        }
+    }
+}
