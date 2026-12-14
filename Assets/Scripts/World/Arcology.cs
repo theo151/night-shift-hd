@@ -6,6 +6,10 @@ namespace NightShift
     public partial class City
     {
         Material retail;
+        [System.Serializable] public class ShopShape { public string name, mount; public float width, aspect, bladeH, bladeAspect; public float[] uv, blade; }
+        [System.Serializable] public class ShopTable { public ShopShape[] shops; }
+        ShopTable shopTable;
+        ShopShape Shape(int id) => shopTable != null && shopTable.shops != null && id >= 0 && id < shopTable.shops.Length ? shopTable.shops[id] : null;
         Texture2D atlas;
         readonly Dictionary<Vector2Int,List<(Vector3 p,float r)>> furniture=new();
         readonly List<Bounds> shopBounds=new();
@@ -67,6 +71,8 @@ namespace NightShift
             atlas.LoadImage(File.ReadAllBytes(Path.Combine(Application.streamingAssetsPath,"Shops.png")));
             atlas.filterMode=FilterMode.Trilinear;atlas.wrapMode=TextureWrapMode.Clamp;atlas.anisoLevel=8;
             retail=new Material(M("Sign"));
+            var jp=Path.Combine(Application.streamingAssetsPath,"Shops.json");
+            if(File.Exists(jp)) shopTable=JsonUtility.FromJson<ShopTable>(File.ReadAllText(jp));
             retail.SetTexture("_BaseColorMap",atlas);retail.SetTexture("_EmissiveColorMap",atlas);
             retail.SetColor("_EmissiveColor",Color.white*19f);
             // separate emission map: only tubes, lit faces and lamp-washed boards glow; painted signs stay paint
@@ -93,25 +99,74 @@ namespace NightShift
                 if(nearest>=85*85)break;
             }
             id=chosen;
-            var center=p+n*.396f+y*3.868f;
-            if(!Claim(center,Abs(x)*3.48f+y*1.01f+Abs(n)*.64f)) return;
+            // every business mounts its sign its own way, at its own size
+            var sh=Shape(id); string mount=tall||sh==null?"board":sh.mount;
+            float hw=sh!=null?sh.width*.5f:1.51f, hh=sh!=null?hw/sh.aspect:.3775f;
+            Vector3 center; Vector3 claim;
+            switch(mount)
+            {
+                case "projecting": center=p+x*1.35f+n*(hw+.5f)+y*(4.25f+hh); claim=Abs(n)*(hw*2+.6f)+y*(hh*2+.4f)+Abs(x)*.5f; break;
+                case "plaque": center=p+x*1.25f+n*.34f+y*2.35f; claim=Abs(x)*(hw*2+.2f)+y*(hh*2+.2f)+Abs(n)*.3f; break;
+                case "raised": center=p+n*.85f+y*(4.7f+hh); claim=Abs(x)*(hw*2+.3f)+y*(hh*2+1.2f)+Abs(n)*.6f; break;
+                case "letters": center=p+n*.34f+y*(3.5f+hh); claim=Abs(x)*(hw*2+.2f)+y*(hh*2+.2f)+Abs(n)*.4f; break;
+                default: center=p+n*.396f+y*(3.49f+hh); claim=Abs(x)*(hw*2+.46f)+y*(hh*2+.25f)+Abs(n)*.64f; break;
+            }
+            if(!Claim(center,claim)) return;
             if(!brands.ContainsKey(id))brands[id]=new();brands[id].Add(p); stores.Add((p,id));
             if(display!=null)Showcase(display,p,rot,id);
             void Print(Vector3 c,Vector3 right,bool blade,float scale=1)
             {
-                float u=blade?(id%16)/16f:(id%4)/4f,v=blade? .5f-(id/16+1)*.25f:1-(id/4+1)/16f;
-                float w=blade?1/16f:.25f,h=blade?.25f:1/16f;
-                float pad=3/2048f;
-                var a=right*scale*(blade?.36f:1.51f);var b=y*scale*(blade?1.44f:.3775f);
-                signs.Quad(retail,c-a-b,c+a-b,c+a+b,c-a+b,new(u+pad,v+pad),new(u+w-pad,v+pad),new(u+w-pad,v+h-pad),new(u+pad,v+h-pad));
+                float u0,v0,u1,v1,qw,qh;
+                if(sh!=null)
+                {
+                    var q=blade?sh.blade:sh.uv; u0=q[0];v0=q[1];u1=q[2];v1=q[3];
+                    if(blade){qh=scale!=1?1.44f*scale:sh.bladeH*.5f;qw=qh*sh.bladeAspect;} else {qw=sh.width*.5f*scale;qh=qw/sh.aspect;}
+                }
+                else
+                {
+                    u0=blade?(id%16)/16f:(id%4)/4f;v0=blade? .5f-(id/16+1)*.25f:1-(id/4+1)/16f;
+                    u1=u0+(blade?1/16f:.25f);v1=v0+(blade?.25f:1/16f);
+                    qw=scale*(blade?.36f:1.51f);qh=scale*(blade?1.44f:.3775f);
+                }
+                float pad=2/4096f;
+                var a=right*qw;var b=y*qh;
+                signs.Quad(retail,c-a-b,c+a-b,c+a+b,c-a+b,new(u0+pad,v0+pad),new(u1-pad,v0+pad),new(u1-pad,v1-pad),new(u0+pad,v1-pad));
             }
             void Case(Vector3 c,float width,float height,float depth)
             {
                 var e=Abs(x)*width+Abs(n)*depth+y*height;
                 frames.Box(M("Fascia"),c-e,c+e);
             }
-            Case(center-n*.192f,1.566f,.418f,.188f);
-            Print(center,-x,false);
+            switch(mount)
+            {
+                case "projecting":
+                    // a double-sided box on a bracket arm, sticking out over the pavement
+                    Case(center,.06f,hh+.05f,hw+.05f);
+                    Case(p+x*1.35f+n*((hw+.5f)*.5f)+y*(4.25f+hh*2+.12f),.035f,.035f,(hw+.5f)*.5f);
+                    Case(p+x*1.35f+n*.12f+y*(4.25f+hh),.06f,hh+.25f,.08f);
+                    Print(center+x*.065f,n,false); Print(center-x*.065f,-n,false);
+                    break;
+                case "letters":
+                    // letters fixed straight to the wall: only a slim raceway behind them
+                    Case(center-n*.12f,hw*.85f,.045f,.05f);
+                    Print(center,-x,false);
+                    break;
+                case "raised":
+                    // standing on a steel frame above the shopfront
+                    Case(center-n*.14f,hw+.06f,hh+.06f,.11f);
+                    float postTop=center.y-hh-p.y, postH=(postTop-4.05f)*.5f;
+                    if(postH>.05f) foreach(int s in new[]{-1,1}) Case(p+n*.71f+x*(hw*.72f*s)+y*(4.05f+postH),.05f,postH,.05f);
+                    Print(center,-x,false);
+                    break;
+                case "plaque":
+                    Case(center-n*.05f,hw+.03f,hh+.03f,.04f);
+                    Print(center,-x,false);
+                    break;
+                default:
+                    Case(center-n*.192f,hw+.056f,hh+.04f,.188f);
+                    Print(center,-x,false);
+                    break;
+            }
             float station=Mathf.Repeat(Mathf.Abs(x.x)>.5f?p.x:p.z,P);
             if(tall){
                 var crown=p+n*.58f+y*10.54f;
@@ -130,11 +185,12 @@ namespace NightShift
             if(key%3!=0||NearLamp(station,0,0)||station<13||station>P-13)return;
             var blade=p+n*1.98f+y*5.99f;
             if(!Claim(blade,Abs(x)*10.5f+Abs(n)*1.35f+y*3.56f))return;
-            Case(blade,.078f,1.49f,.402f);
+            float bhh=sh!=null?sh.bladeH*.5f:1.44f, bhw=sh!=null?bhh*sh.bladeAspect:.36f;
+            Case(blade,.078f,bhh+.05f,bhw+.04f);
             foreach(int s in new[]{1,-1})
             {
                 Print(blade+x*(s*.083f),n*s,true);
-                Case(blade+y*(1.25f*s)-n*1.18f,.041f,.045f,.84f);
+                Case(blade+y*((bhh-.2f)*s)-n*(bhw+.82f),.041f,.045f,.84f);
             }
             SpillLight(blade+Vector3.down*.4f,new Color(.94f,.54f,.34f),8,800);
         }
@@ -220,6 +276,8 @@ namespace NightShift
                     if(k==4||k==-4){
                         int code=(hash+side*5+k+64)&31;
                         float u=(code%16)/16f,v=.5f-(code/16+1)*.25f;
+                        var psh=Shape(code&31); float pu0=u+.001f,pv0=v+.001f,pu1=u+.0615f,pv1=v+.249f,paw=.89f;
+                        if(psh!=null){pu0=psh.blade[0];pv0=psh.blade[1];pu1=psh.blade[2];pv1=psh.blade[3];paw=3.56f*psh.bladeAspect;}
                         var pos=q+n*1.97f+Vector3.up*8.72f;
                         if(Claim(pos,Abs(x)*1.4f+Abs(n)*2.06f+Vector3.up*7.44f)){
                             Block(trim,0,8.72f,1.97f,.32f,7.38f,1.94f);
@@ -228,8 +286,8 @@ namespace NightShift
                                 Block(M("Metal"),0,8.72f+t*3.25f,.12f,.46f,.49f,.24f);
                             }
                             foreach(int sign in new[]{-1,1}){
-                                var a=n*sign*.89f;var y=Vector3.up*3.56f;var c=pos+x*(sign*.163f);
-                                signs.Quad(retail,c-a-y,c+a-y,c+a+y,c-a+y,new(u+.001f,v+.001f),new(u+.0615f,v+.001f),new(u+.0615f,v+.249f),new(u+.001f,v+.249f));
+                                var a=n*sign*paw;var y=Vector3.up*3.56f;var c=pos+x*(sign*.163f);
+                                signs.Quad(retail,c-a-y,c+a-y,c+a+y,c-a+y,new(pu0,pv0),new(pu1,pv0),new(pu1,pv1),new(pu0,pv1));
                             }
                             Block(Accent,0,8.72f,2.947f,.14f,7.19f,.023f);
                             SpillLight(pos+n*.97f,k>0?new Color(.11f,.58f,1):new Color(1,.19f,.065f),12,1550);

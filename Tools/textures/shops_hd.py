@@ -172,7 +172,7 @@ def weather(a, e, age, seed, kind):
 # ---------------------------------------------------------------- sign builder
 class Sign:
     def __init__(s, w, h, seed):
-        s.w, s.h, s.seed = w, h, seed; s.a = np.zeros((h, w, 3), np.float32); s.e = np.zeros((h, w, 3), np.float32); s.r = random.Random(seed); s.kind = 'paint'
+        s.w, s.h, s.seed = w, h, seed; s.sx = s.sy = 1.0; s.a = np.zeros((h, w, 3), np.float32); s.e = np.zeros((h, w, 3), np.float32); s.r = random.Random(seed); s.kind = 'paint'
     def base(s, kind, col): s.a = mat(kind, s.w, s.h, col, s.seed); s.kind = kind; return s
     def paint(s, m, col, alpha=1.0, rough=0.0):
         m = A(m)
@@ -223,7 +223,7 @@ class Sign:
         prof = np.sin(y) ** 2 * .35 + .65; prof = prof[:, None, None] if s.w > s.h else prof[None, :, None]
         s.e += s.a * C(tint) * prof * brightness; return s
     def bulbs(s, box, col=(255, 200, 120), spacing=34, dead=.15, r=6):
-        x0, y0, x1, y1 = box; m = Image.new('L', (s.w, s.h), 0); d = ImageDraw.Draw(m); md = Image.new('L', (s.w, s.h), 0); dd = ImageDraw.Draw(md)
+        x0, y0, x1, y1 = box; x0 *= s.sx; x1 = min(x1 * s.sx, s.w - 14); y0 *= s.sy; y1 = min(y1 * s.sy, s.h - 14); m = Image.new('L', (s.w, s.h), 0); d = ImageDraw.Draw(m); md = Image.new('L', (s.w, s.h), 0); dd = ImageDraw.Draw(md)
         pts = []
         for x in np.arange(x0, x1 + 1, spacing): pts += [(x, y0), (x, y1)]
         for y in np.arange(y0 + spacing, y1, spacing): pts += [(x0, y), (x1, y)]
@@ -237,7 +237,7 @@ class Sign:
         for (x, y) in [(inset, inset), (s.w - inset, inset), (inset, s.h - inset), (s.w - inset, s.h - inset)]: d.ellipse((x - rr, y - rr, x + rr, y + rr), fill=255)
         s.a = over(s.a, col, A(m)); return s
     def stickers(s, n=4, region=None):
-        x0, y0, x1, y1 = region or (int(s.w * .7), int(s.h * .55), s.w - 10, s.h - 10)
+        x0, y0, x1, y1 = [int(v) for v in (sc(s, region) if region else (s.w * .7, s.h * .55, s.w - 10, s.h - 10))]
         for k in range(n):
             w = s.r.randint(22, 60); h = s.r.randint(14, 40); x = s.r.randint(x0, max(x0 + 1, x1 - w)); y = s.r.randint(y0, max(y0 + 1, y1 - h))
             col = s.r.choice([(240, 240, 235), (250, 210, 40), (230, 60, 50), (60, 140, 230), (30, 30, 30), (120, 220, 120)])
@@ -246,7 +246,7 @@ class Sign:
             for l in range(2): s.a = over(s.a, ink, shape_mask(s.w, s.h, 'fill', (x + 4, y + 4 + l * 8, x + w - 4 - s.r.randint(0, 12), y + 7 + l * 8)) * .8)
         return s
     def tag(s, word, col, box, alpha=.75):
-        m = text_mask(s.w, s.h, word, 'PermanentMarker-Regular.ttf', box, jitter=.08, seed=s.seed + 31)
+        m = text_mask(s.w, s.h, word, 'PermanentMarker-Regular.ttf', (box[0] * s.sx, box[1] * s.sy, box[2] * s.sx, box[3] * s.sy), jitter=.08, seed=s.seed + 31)
         s.a = over(s.a, col, m * alpha * (.75 + .25 * noise(s.w, s.h, 4, s.seed + 32, 1)[..., None])); return s
     def crack(s, n=2):
         m = Image.new('L', (s.w, s.h), 0); d = ImageDraw.Draw(m)
@@ -267,13 +267,42 @@ class Sign:
             else: cx, cy = s.w * .5, s.h * (k + .5) / n - s.h / n * .45; sx, sy = s.w * .7, s.h / n * .55
             g += np.exp(-(((xx - cx) / sx) ** 2 + ((yy - cy) / sy) ** 2))
         s.e += s.a * C(col) * np.clip(g, 0, 1.2)[..., None] * strength; return s
+    def screen(s, L, glitch=2, dead=1, pitch=3, bright=1.7, scan=4):
+        """LCD / LED video panel: RGB sub-pixels, scanlines, torn glitch bands with chroma split, dead blocks."""
+        h, w = s.h, s.w; L = L.copy(); r = s.r
+        for k in range(glitch):
+            y0 = r.randint(0, max(1, h - 12)); hh = r.randint(3, max(4, h // 10)); dx = r.randint(-50, 50)
+            L[y0:y0 + hh] = np.roll(L[y0:y0 + hh], dx, axis=1); L[y0:y0 + hh, :, 0] = np.roll(L[y0:y0 + hh, :, 0], r.randint(5, 14), axis=1)
+            L[y0:y0 + hh] *= r.uniform(.7, 1.4)
+        xx = np.arange(w) % pitch; sub = np.stack([xx == 0, xx == 1, xx == 2], -1).astype(np.float32) * .7 + .5
+        L = L * sub[None]; L = L * (1 - .35 * ((np.arange(h) % scan) == 0))[:, None, None]
+        for k in range(dead):
+            x0, y0 = r.randint(0, max(1, w - 40)), r.randint(0, max(1, h - 24))
+            L[y0:y0 + r.randint(4, 22), x0:x0 + r.randint(8, 40)] = C(r.choice([(0, 0, 0), (0, 0, 0), (255, 0, 200), (0, 255, 90)]))
+        s.a = np.clip(C((12, 13, 16)) + L * .45, 0, 1); s.e += L * bright; s.kind = 'paint'; return s
+    def holo(s, L, strength=2.2, emitter=(90, 230, 255)):
+        """holographic panel: additive light over dark glass, interference bands, flicker noise, an emitter bar."""
+        h, w = s.h, s.w; yy = np.arange(h)[:, None, None]
+        bands = .72 + .28 * np.sin(yy * .9) * np.sin(yy * .07 + s.seed)
+        fl = .8 + .4 * noise(w, h, 24, s.seed + 41, 2)[..., None]
+        Lh = L * bands * fl
+        s.a = np.clip(s.a * .25 + Lh * .2, 0, 1); s.e += Lh * strength
+        bar = shape_mask(w, h, 'fill', (0, h - max(6, h // 24), w, h) if w > h else (0, 0, max(6, w // 14), h))
+        s.a = over(s.a, (40, 44, 50), bar); s.e += C(emitter) * bar * 1.5; return s
     def done(s, age): s.a, s.e = weather(s.a, s.e, age, s.seed, s.kind); return s
+
+def layer(s, col=(0, 0, 0)): return np.ones((s.h, s.w, 3), np.float32) * C(col)
+def lay(L, m, col, a=1.0): m = A(m) * a; return L * (1 - m) + C(col) * m
+def grad(s, c0, c1, vertical=True):
+    t = np.linspace(0, 1, s.h if vertical else s.w); t = t[:, None, None] if vertical else t[None, :, None]
+    return C(c0) * (1 - t) + C(c1) * t + np.zeros((s.h, s.w, 3), np.float32)
 
 # ---------------------------------------------------------------- the businesses (fascia 1024x256, blade 256x1024)
 W, H = 1024, 256
-def T(s, text, spec, box, **kw): return text_mask(s.w, s.h, text, spec, box, seed=s.seed, **kw)
-def V(s, text, spec, box, **kw): return vtext_mask(s.w, s.h, text, spec, box, **kw)
-def SH(s, kind, box, **kw): return shape_mask(s.w, s.h, kind, box, **kw)
+def sc(s, box): x0, y0, x1, y1 = box; return (x0 * s.sx, y0 * s.sy, x1 * s.sx, y1 * s.sy)
+def T(s, text, spec, box, **kw): return text_mask(s.w, s.h, text, spec, sc(s, box), seed=s.seed, **kw)
+def V(s, text, spec, box, **kw): return vtext_mask(s.w, s.h, text, spec, sc(s, box), **kw)
+def SH(s, kind, box, **kw): return shape_mask(s.w, s.h, kind, sc(s, box), **kw)
 JP_BOLD, JP_ROUND, JP_GOTH = 'DelaGothicOne-Regular.ttf', 'MochiyPopOne-Regular.ttf', 'ZenKakuGothicNew-Black.ttf'
 JP_ROCK, JP_MED = 'RocknRollOne-Regular.ttf', 'ZenKakuGothicNew-Medium.ttf'
 
@@ -500,7 +529,7 @@ def bloom(s, v):
 def mercury(s, v):
     s.base('metal', (130, 132, 128))
     if not v:
-        yy, xx = np.mgrid[0:H, 0:W]; stripe = ((((xx + yy) // 30) % 2) == 0).astype(np.float32); band = ((yy < 40) | (yy >= H - 40)).astype(np.float32)
+        yy, xx = np.mgrid[0:s.h, 0:s.w]; stripe = ((((xx + yy) // 30) % 2) == 0).astype(np.float32); band = ((yy < 40 * s.sy) | (yy >= s.h - 40 * s.sy)).astype(np.float32)
         s.paint((stripe * band)[..., None], (240, 170, 20)); s.paint(((1 - stripe) * band)[..., None], (20, 20, 20))
         s.paint(T(s, 'MERCURY LIFT REPAIR', 'ChakraPetch-Bold.ttf', (50, 56, 974, 160), track=.03), (240, 110, 20), rough=.12)
         s.paint(T(s, 'ELEVATORS · HOISTS · 24H CALL OUT', 'ChakraPetch-SemiBold.ttf', (150, 164, 874, 206), track=.08), (20, 20, 20))
@@ -532,21 +561,141 @@ def daybreak(s, v):
     else: s.neon(V(s, 'ラーメン', JP_ROUND, (40, 60, 216, 960)), (255, 140, 30), 3)
     return s, .4
 
+SHAPES = {
+    'yamada': ((1024, 256), 4.2, 'board', (256, 1024), 3.6), 'chens': ((1024, 200), 4.6, 'raised', (200, 1024), 2.4),
+    'pachinko': ((1024, 256), 5.2, 'board', (256, 768), 3.2), 'ramen': ((640, 256), 2.4, 'projecting', (256, 1024), 2.8),
+    'northstar': ((512, 256), 1.5, 'projecting', (256, 640), 1.6), 'laundry': ((640, 200), 2.6, 'board', (200, 768), 2.2),
+    'nocturne': ((640, 256), 2.2, 'letters', (160, 768), 2.0), 'mori': ((1024, 256), 5.6, 'raised', (256, 1024), 3.0),
+    'volt': ((512, 256), 1.3, 'projecting', (200, 640), 1.4), 'sushi': ((768, 256), 2.6, 'board', (256, 768), 2.0),
+    'pho': ((768, 256), 3.4, 'raised', (256, 1024), 2.6), 'vera': ((1024, 256), 3.0, 'letters', (160, 640), 1.5),
+    'dusk': ((1024, 256), 4.6, 'raised', (256, 1024), 4.2), 'dragon': ((1024, 256), 3.8, 'board', (256, 1024), 3.4),
+    'mart': ((1024, 180), 3.6, 'board', (256, 768), 2.2), 'fixit': ((640, 256), 1.8, 'plaque', (200, 640), 1.4),
+    'karaoke': ((768, 256), 3.4, 'letters', (256, 1024), 3.8), 'dental': ((512, 256), 1.1, 'plaque', (200, 640), 1.6),
+    'ferry': ((1024, 256), 3.6, 'raised', (200, 768), 2.0), 'grill': ((1024, 200), 3.6, 'letters', (256, 768), 2.4),
+    'cinema': ((1024, 256), 5.6, 'raised', (256, 1024), 4.6), 'tattoo': ((512, 256), 1.6, 'plaque', (160, 768), 1.8),
+    'dumpling': ((768, 256), 2.8, 'board', (256, 640), 1.6), 'video': ((1024, 220), 3.4, 'board', (256, 1024), 2.8),
+    'radio': ((768, 160), 2.6, 'board', (200, 768), 1.8), 'fieldwork': ((1024, 160), 3.2, 'letters', (160, 768), 1.6),
+    'pawn': ((512, 256), 1.8, 'projecting', (256, 1024), 3.0), 'bloom': ((768, 256), 2.2, 'plaque', (200, 768), 1.8),
+    'mercury': ((1024, 180), 4.0, 'board', (200, 768), 2.0), 'kissaten': ((512, 256), 1.4, 'projecting', (200, 768), 1.8),
+    'orbit': ((1024, 200), 3.4, 'letters', (256, 1024), 2.6), 'daybreak': ((1024, 256), 3.6, 'raised', (256, 1024), 3.2),
+}
+# ---- digital rewrites (the city runs on screens; the old analogue signs that survive are relics)
+def yamada(s, v):
+    s.base('metal', (30, 30, 34)); L = grad(s, (230, 20, 40), (120, 0, 60))
+    if not v:
+        L = lay(L, SH(s, 'fill', (0, 190, W, H)), (10, 10, 20)); L = lay(L, T(s, '山田電機', JP_BOLD, (30, 26, 560, 186)), (255, 255, 255))
+        L = lay(L, T(s, 'YAMADA DENKI', 'Orbitron-Var.ttf:Bold', (580, 40, 1000, 110)), (255, 230, 80)); L = lay(L, T(s, '8K TV ¥19,800  ▶  NEURAL BUDS  ▶  DRONES', 'Rajdhani-Bold.ttf', (20, 196, 1004, 244)), (80, 230, 255))
+        L = lay(L, T(s, '-40% OFF', 'Kanit-Black.ttf', (600, 118, 1000, 184)), (255, 255, 255))
+    else: L = lay(L, V(s, '山田電機', JP_BOLD, (30, 40, 226, 980)), (255, 255, 255))
+    return s.screen(L, glitch=3, dead=2).frame((40, 40, 44), 8), .45
+def northstar(s, v):
+    s.base('paint', (14, 16, 16))
+    if not v:
+        s.led(SH(s, 'cross', (24, 30, 210, 226)), (60, 255, 120), 9)
+        L = layer(s, (4, 30, 20)); L = lay(L, T(s, 'NORTHSTAR', 'BarlowCondensed-SemiBold.ttf', (240, 30, 1000, 150), align='l', track=.06), (210, 255, 230))
+        L = lay(L, T(s, 'PHARMACY 薬局 · 24H · STIM · ANTIVIRAL', 'BarlowCondensed-Medium.ttf', (244, 165, 1000, 220), align='l'), (90, 255, 160))
+        m = SH(s, 'fill', (230, 0, W, H)); s.e += L * m * 1.4; s.a = np.clip(s.a * (1 - m) + (C((8, 20, 14)) + L * .4) * m, 0, 1)
+    else: s.led(SH(s, 'cross', (40, 40, 216, 216)), (60, 255, 120), 9); s.led(V(s, '薬局', JP_MED, (40, 280, 216, 980)), (200, 255, 220), 8)
+    return s.frame((60, 64, 64), 6), .3
+def laundry(s, v):
+    s.base('metal', (180, 184, 188)); L = grad(s, (20, 80, 200), (10, 20, 70))
+    if not v:
+        L = lay(L, SH(s, 'disc', (40, 50, 200, 210)), (255, 200, 40)); L = lay(L, T(s, '¥', 'Righteous-Regular.ttf', (70, 70, 170, 190)), (20, 50, 140))
+        L = lay(L, T(s, 'Lucky Coin', 'Righteous-Regular.ttf', (230, 26, 990, 140)), (255, 255, 255)); L = lay(L, T(s, 'WASHERS 07 FREE   DRYERS 02 FREE', 'Silkscreen-Regular.ttf', (240, 160, 980, 210)), (120, 255, 200))
+    else: L = lay(L, V(s, 'ランドリー', JP_ROUND, (40, 50, 216, 980)), (255, 255, 255))
+    return s.screen(L, glitch=1, dead=1, pitch=3).frame((150, 154, 160), 10).screws(18), .55
+def pho(s, v):
+    s.base('metal', (24, 24, 24)); L = layer(s, (250, 205, 30))
+    if not v:
+        L = lay(L, SH(s, 'fill', (0, 0, 330, H)), (200, 20, 30)); L = lay(L, T(s, 'PHO', 'ArchivoBlack-Regular.ttf', (20, 30, 310, 160)), (255, 255, 255))
+        L = lay(L, T(s, '88', 'ArchivoBlack-Regular.ttf', (90, 160, 250, 236)), (250, 210, 40)); L = lay(L, SH(s, 'bowl', (370, 40, 560, 230)), (120, 40, 20))
+        L = lay(L, T(s, 'NOODLE HOUSE', 'ArchivoBlack-Regular.ttf', (580, 40, 1000, 120)), (190, 20, 30)); L = lay(L, T(s, 'BUN · COM · BANH MI', 'BarlowCondensed-Bold.ttf', (590, 140, 1000, 200)), (40, 20, 10))
+    else: L = lay(L, SH(s, 'fill', (0, 0, 256, 1024)), (200, 20, 30)); L = lay(L, V(s, 'PHO88', 'ArchivoBlack-Regular.ttf', (30, 40, 226, 990)), (255, 255, 255))
+    return s.screen(L, glitch=4, dead=2, bright=1.2).frame((30, 30, 30), 8), .7
+def mart(s, v):
+    s.base('acrylic', (240, 240, 238))
+    if not v:
+        s.paint(T(s, '24H', 'Kanit-Black.ttf', (30, 16, 280, 120)), (240, 110, 20)); s.paint(T(s, 'DAILY MART', 'Kanit-Bold.ttf', (300, 20, 1000, 116)), (30, 90, 200)); s.lightbox((245, 250, 255), .9, 3)
+        L = grad(s, (255, 120, 20), (20, 140, 255), vertical=False); L = lay(L, T(s, 'HOT ONIGIRI ¥120 · RATION CARDS ACCEPTED · 水 2L ¥90', 'Rajdhani-Bold.ttf', (20, 130, 1004, 176)), (255, 255, 255))
+        m = SH(s, 'fill', (0, 124, W, H)); s.a = s.a * (1 - m); s.e *= (1 - m)
+        sub = Sign(s.w, s.h, s.seed + 5); sub.screen(L, glitch=2, dead=1); s.a += sub.a * m; s.e += sub.e * m
+    else:
+        s.paint(SH(s, 'fill', (0, 0, 256, 220)), (240, 110, 20)); s.paint(T(s, '24H', 'Kanit-Black.ttf', (20, 40, 236, 180)), (255, 255, 255)); s.paint(V(s, 'MART', 'Kanit-Bold.ttf', (40, 260, 216, 990)), (30, 90, 200)); s.lightbox((245, 250, 255), .9, 3)
+    return s, .2
+def dental(s, v):
+    s.base('glass', (0, 0, 0)); L = layer(s)
+    if not v:
+        L = lay(L, SH(s, 'tooth', (40, 40, 210, 216)), (90, 230, 255)); L = lay(L, T(s, 'DR. KIM', 'Michroma-Regular.ttf', (240, 40, 980, 140), align='l', track=.08), (180, 245, 255))
+        L = lay(L, T(s, 'DENTAL · IMPLANTS · 歯科 · 2F', JP_MED, (244, 160, 980, 210), align='l', track=.1), (90, 200, 255))
+    else: L = lay(L, SH(s, 'tooth', (40, 40, 216, 216)), (90, 230, 255)); L = lay(L, V(s, '歯科', JP_MED, (40, 280, 216, 980)), (180, 245, 255))
+    return s.holo(L), .3
+def ferry(s, v):
+    s.base('paint', (12, 12, 12))
+    if not v:
+        s.led(T(s, 'BAY SIX FERRIES', 'Silkscreen-Bold.ttf', (30, 10, 994, 70)), (255, 170, 30), 6)
+        s.led(T(s, '06 SOUTH DOCKS    23:40  ON TIME', 'Silkscreen-Regular.ttf', (30, 84, 994, 124)), (255, 200, 80), 5)
+        s.led(T(s, '09 ESTUARY LOOP   23:55  DELAYED', 'Silkscreen-Regular.ttf', (30, 128, 994, 168)), (255, 80, 40), 5)
+        s.led(T(s, '渡船  TICKETS AT WINDOW 3', 'DotGothic16.ttf', (30, 176, 994, 232)), (255, 170, 30), 5)
+    else: s.led(V(s, 'FERRY', 'Silkscreen-Bold.ttf', (30, 50, 226, 970)), (255, 170, 30), 7)
+    return s.frame((70, 70, 74), 8).screws(14), .6
+def mercury(s, v):
+    s.base('metal', (60, 62, 60))
+    if not v:
+        yy, xx = np.mgrid[0:s.h, 0:s.w]; stripe = ((((xx + yy) // 30) % 2) == 0).astype(np.float32); band = ((yy < 34 * s.sy) | (yy >= s.h - 34 * s.sy)).astype(np.float32)
+        s.paint((stripe * band)[..., None], (240, 170, 20)); s.paint(((1 - stripe) * band)[..., None], (20, 20, 20))
+        s.paint(SH(s, 'fill', (0, 34, W, H - 34)), (8, 8, 8))
+        s.led(T(s, 'MERCURY LIFT REPAIR', 'Silkscreen-Bold.ttf', (30, 44, 994, 128)), (255, 150, 20), 6); s.led(T(s, 'ELEVATORS · HOISTS · 24H CALL OUT ▶', 'Silkscreen-Regular.ttf', (30, 138, 994, 182)), (255, 90, 30), 5)
+    else: s.paint(SH(s, 'fill', (0, 0, 256, 1024)), (8, 8, 8)); s.led(V(s, 'LIFTS', 'Silkscreen-Bold.ttf', (30, 50, 226, 970)), (255, 150, 20), 7)
+    return s.screws(), .75
+def fieldwork(s, v):
+    s.base('metal', (40, 36, 34)); L = layer(s)
+    if not v:
+        L = lay(L, T(s, 'FIELDWORK', 'Oswald-Var.ttf:Light', (70, 20, 954, 150), track=.2), (255, 190, 120)); L = lay(L, T(s, 'OUTFITTERS · FILTERS · RAIN SHELLS', 'BarlowCondensed-Medium.ttf', (160, 160, 864, 210), track=.2), (255, 150, 90))
+    else: L = lay(L, V(s, 'FIELD', 'Oswald-Var.ttf:Light', (40, 60, 216, 960)), (255, 190, 120))
+    return s.holo(L, 2.0, (255, 160, 90)), .5
+def bloom(s, v):
+    s.base('glass', (0, 0, 0)); L = layer(s)
+    if not v:
+        L = lay(L, T(s, 'Bloom', 'Teko-Var.ttf:Light', (220, 6, 804, 180), track=.1), (120, 255, 150)); L = lay(L, T(s, 'GENE-SAFE SEEDS · PLANTS', 'Teko-Var.ttf:Medium', (280, 184, 744, 236), track=.3), (90, 255, 200))
+        L = lay(L, SH(s, 'star', (110, 60, 200, 150)), (120, 255, 150)); L = lay(L, SH(s, 'star', (824, 60, 914, 150)), (120, 255, 150))
+    else: L = lay(L, V(s, 'BLOOM', 'Teko-Var.ttf:Medium', (40, 50, 216, 970)), (120, 255, 150))
+    return s.holo(L, 2.0, (120, 255, 160)), .35
+def cinema(s, v):
+    s.base('metal', (26, 24, 24)); L = grad(s, (20, 10, 40), (200, 40, 90), vertical=False)
+    if not v:
+        L = lay(L, T(s, 'PARALLAX', 'Orbitron-Var.ttf:Black', (40, 20, 600, 120), track=.15), (255, 220, 140))
+        L = lay(L, T(s, 'LAST CITY', 'Anton-Regular.ttf', (40, 130, 600, 236)), (255, 255, 255)); L = lay(L, SH(s, 'disc', (650, 30, 850, 230)), (255, 180, 60)); L = lay(L, SH(s, 'disc', (690, 60, 820, 200)), (60, 10, 40))
+        L = lay(L, T(s, '23:15 · 映画', JP_MED, (860, 90, 1000, 170)), (255, 255, 255))
+        s.screen(L, glitch=3, dead=2); s.bulbs((14, 14, W - 14, H - 14), spacing=34, dead=.3, r=5)
+    else: L = lay(L, V(s, 'CINEMA', 'Orbitron-Var.ttf:Black', (40, 50, 216, 970)), (255, 220, 140)); s.screen(L, glitch=3)
+    return s, .6
+
 BRANDS = [yamada, chens, pachinko, ramen, northstar, laundry, nocturne, mori, volt, sushi, pho, vera, dusk, dragon, mart, fixit,
           karaoke, dental, ferry, grill, cinema, tattoo, dumpling, video, radio, fieldwork, pawn, bloom, mercury, kissaten, orbit, daybreak]
 assert len(BRANDS) == 32
 SIZE = 4096
 atlas = np.zeros((SIZE, SIZE, 3), np.float32); emis = np.zeros((SIZE, SIZE, 3), np.float32)
 only = sys.argv[3] if len(sys.argv) > 3 else None
+import json
+table = []
 for i, fn in enumerate(BRANDS):
-    if only and fn.__name__ != only: continue
+    (fw, fh), width_m, mount, (bw, bh), blade_m = SHAPES[fn.__name__]
+    entry = {'name': fn.__name__, 'width': width_m, 'mount': mount, 'bladeH': blade_m}
     for vert in (False, True):
         W, H = (256, 1024) if vert else (1024, 256)
-        s = Sign(W, H, 1000 + i * 7 + vert)
+        cw, ch = (bw, bh) if vert else (fw, fh)
+        if only and fn.__name__ != only: continue
+        s = Sign(cw, ch, 1000 + i * 7 + vert); s.sx, s.sy = cw / W, ch / H
         s, age = fn(s, vert); s.done(age)
         x, y = ((i % 16) * 256, SIZE // 2 + (i // 16) * 1024) if vert else ((i % 4) * 1024, (i // 4) * 256)
-        atlas[y:y + H, x:x + W] = s.a; emis[y:y + H, x:x + W] = np.clip(s.e / 2.5, 0, 1)
+        atlas[y:y + ch, x:x + cw] = s.a; emis[y:y + ch, x:x + cw] = np.clip(s.e / 2.5, 0, 1)
+        uv = [x / SIZE, 1 - (y + ch) / SIZE, (x + cw) / SIZE, 1 - y / SIZE]
+        if vert: entry['blade'] = uv; entry['bladeAspect'] = cw / ch
+        else: entry['uv'] = uv; entry['aspect'] = cw / ch
+    table.append(entry)
     print(fn.__name__, end=' ', flush=True)
+W, H = 1024, 256
+json.dump({'shops': table}, open(os.path.join(OUT, 'Shops.json'), 'w'), indent=1)
 Image.fromarray((atlas * 255).astype(np.uint8)).save(os.path.join(OUT, 'Shops.png'))
 Image.fromarray((emis * 255).astype(np.uint8)).save(os.path.join(OUT, 'Shops_E.png'))
 print('ok')

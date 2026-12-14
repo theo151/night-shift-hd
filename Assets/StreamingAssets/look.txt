@@ -2,18 +2,22 @@
 # Target: blue hour over the overgrown megacity (concept art), deep layered haze instead of a flat fog wall.
 
 # --- ray tracing on RTX cards: reflections, GI, AO against the real scene; DLSS pays for it
-rt = 1
+rt = 0
+rt.gi = 0
+rt.ao = 0
+rt.refl.len = 120
+rt.refl.min = 0.5
 dlss = 1
 
 # --- sky: physically based atmosphere with volumetric clouds, sun just under the horizon
-sky = pb
+sky = gradient
 pb.exposure = 0
 pb.multiplier = 1
 pb.horizon = 0.85,0.92,1
 pb.zenith = 0.9,0.95,1
 pb.ground = 0.08,0.09,0.1
 pb.aerosol = 0.03
-clouds = 1
+clouds = 0
 clouds.preset = overcast
 clouds.density = 0.42
 clouds.bottom = 700
@@ -21,15 +25,15 @@ clouds.range = 1500
 clouds.wind = 25
 
 # --- key light (the sun, low and cold), drives the sky, clouds and volumetric shafts
-sun.elev = 3
-sun.az = -24
-sun.lux = 900
-sun.color = 0.78,0.86,1
-sun.vol = 2.5
-sun.size = 0.53
+#sun.elev = 3
+#sun.az = -24
+#sun.lux = 900
+#sun.color = 0.78,0.86,1
+#sun.vol = 2.5
+#sun.size = 0.53
 
 # --- exposure / tone
-ev = 6.2
+ev = 3.45
 tonemap = aces
 
 # --- haze: thin near the camera, thick with distance and toward street level
