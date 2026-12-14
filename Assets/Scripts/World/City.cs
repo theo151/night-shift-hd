@@ -469,11 +469,17 @@ namespace NightShift
                 else mats[k] = C.TryGetValue(mn[k], out var m) ? m : M("Dark");
             }
             if(name=="G_shop" && glassSlot>=0)mats[glassSlot]=M("Curtain");
-            if(name=="U_screen" && glassSlot>=0)mats[glassSlot]=M(r.Chance(.5f)?"WinNeon":"WinTV");
+            // wall screens run a crop of one of the businesses' signs (emissive atlas)
+            float[] ad=null;
+            if(name=="U_screen" && glassSlot>=0 && retail!=null && Shape(r.Range(0,32)) is ShopShape ash){
+                mats[glassSlot]=retail; var q=ash.uv; float f=Mathf.Clamp01(1.37f/ash.aspect), u0=q[0]+(q[2]-q[0])*r.Range(0f,1-f);
+                ad=new[]{u0,q[1],u0+(q[2]-q[0])*f,q[3]}; glassSlot=-1;}
+            int adSlot=ad!=null?System.Array.IndexOf(mn,"Glass"):-1;
             int t = tile, st = shopTile >= 0 ? shopTile : r.Range(8, 16);
             var uvOff = new Vector2(pos.x + pos.z + 2.31f * Mathf.Floor(pos.y / 9.6f), pos.y + .79f*Mathf.Floor((pos.x+pos.z)/12));   // each module samples its own patch of the wall texture: no repeat per module
             mb.Add(mesh, mats, Matrix4x4.TRS(pos, rot, new Vector3(1, yScale, 1)), (s, uv) =>
             {
+                if (s == adSlot) return new Vector2(Mathf.Lerp(ad[0],ad[2],Mathf.Clamp01(uv.x)),Mathf.Lerp(ad[1],ad[3],Mathf.Clamp01(uv.y)));
                 if (s == glassSlot) return Atlas(t, uv);
                 if (s == shopSlot) return Atlas(st, uv);
                 return uv + uvOff;

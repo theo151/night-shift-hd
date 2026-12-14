@@ -56,8 +56,30 @@ namespace Reclaim
                 kv[line.Substring(0, e).Trim().ToLowerInvariant()] = line.Substring(e + 1).Trim();
             }
             Apply(); Debug.Log($"[Reclaim] look.txt applied ({kv.Count} keys)");
+            if (Get("rt.diag") == "1") RtDiag();
         }
         bool Has(string k) => kv.ContainsKey(k);
+        // what is in the ray-tracing scene, and optional switches to take whole groups out of it
+        void RtDiag()
+        {
+            var rs = Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            int stat = 0, dyn = 0, off = 0, skin = 0, part = 0, verts = 0;
+            var byRoot = new Dictionary<string, int>();
+            foreach (var r in rs)
+            {
+                var m = r.rayTracingMode;
+                if (r is SkinnedMeshRenderer) skin++; if (r is ParticleSystemRenderer) part++;
+                if (m == UnityEngine.Experimental.Rendering.RayTracingMode.Off) { off++; continue; }
+                if (m == UnityEngine.Experimental.Rendering.RayTracingMode.Static) stat++; else dyn++;
+                var root = r.transform.root.name; byRoot[root] = byRoot.TryGetValue(root, out var c) ? c + 1 : 1;
+                if (r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh != null) verts += mf.sharedMesh.vertexCount;
+                if (Get("rt.dynoff") == "1" && m != UnityEngine.Experimental.Rendering.RayTracingMode.Static) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                if (Get("rt.skinoff") == "1" && (r is SkinnedMeshRenderer || r is ParticleSystemRenderer)) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+            }
+            var ls = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+            Debug.Log($"[Reclaim] RT scene: {rs.Length} renderers, static {stat}, dynamic {dyn}, off {off}, skinned {skin}, particles {part}, {verts / 1000}k verts, lights {ls.Length}");
+            foreach (var kvp in byRoot) if (kvp.Value > 50) Debug.Log($"[Reclaim]   RT root {kvp.Key}: {kvp.Value}");
+        }
         float F(string k, float d) => kv.TryGetValue(k, out var v) && float.TryParse(v, NumberStyles.Float, Inv, out var f) ? f : d;
         bool B(string k, bool d) => kv.TryGetValue(k, out var v) ? v == "1" || v == "true" || v == "on" : d;
         Color Col(string k, Color d)
