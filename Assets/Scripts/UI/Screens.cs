@@ -139,16 +139,17 @@ namespace NightShift
         {
             if (!on) { Clear(); Hud.I.Show(true); return; }
             var s = Screen();
-            var p = UI.Panel(s, new Vector2(.5f, .5f), Vector2.zero, new Vector2(520, 470)).rectTransform;
+            var p = UI.Panel(s, new Vector2(.5f, .5f), Vector2.zero, new Vector2(520, 530), null, null, new Color(.035f, .04f, .05f, .86f)).rectTransform;
             var R = Run.I;
             UI.Lbl(p, "PAUSED   /   " + (R != null ? D.ThemeName(R.ThemeId).ToUpperInvariant() : "ASTRA"), new Vector2(0, 1), new Vector2(40, -36), new Vector2(440, 14), UI.Dim, TextAnchor.UpperLeft, 10, null, .26f);
             var pd = UI.Img(p, UI.Amber, new Vector2(1, 1), new Vector2(-40, -42), new Vector2(7, 7), new Vector2(1, .5f)); pd.sprite = UI.Rounded("dot", Color.white, new Color(1, 1, 1, 0), 3, 0);
-            UI.Txt(p, R != null ? R.clockStr : "--:--", UI.Num, 84, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(34, -58), new Vector2(440, 96));
+            UI.Txt(p, R != null ? R.clockStr.Replace(":", ".") : "--.--", UI.Num, 84, UI.Paper, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(34, -58), new Vector2(440, 96));
             UI.Lbl(p, R != null ? R.leftStr + " TO DAWN" : "", new Vector2(0, 1), new Vector2(40, -158), new Vector2(440, 14), UI.Dim, TextAnchor.UpperLeft, 10, null, .22f);
             var m = NewMenu(s); m.back = () => Game.I.TogglePause(); float y = -196;
             m.Add(UIRows.Row(p, 1, "Resume", new Vector2(0, 1), new Vector2(40, y), 440, () => Game.I.TogglePause(), "Esc")); y -= 58;
             m.Add(UIRows.Row(p, 2, "Settings", new Vector2(0, 1), new Vector2(40, y), 440, () => Settings(() => Pause(true)))); y -= 58;
             m.Add(UIRows.Row(p, 3, "End the shift", new Vector2(0, 1), new Vector2(40, y), 440, () => { Time.timeScale = 1; Game.I.Abandon(); }, "Back to title"));
+            UI.Lbl(p, "DRIVE  WASD     DRIFT  SPACE     BOOST  SHIFT     LIFT  E\nCLIMB · DIVE  SPACE · C     MASK  F     VIEW  V", new Vector2(0, 0), new Vector2(40, 30), new Vector2(440, 34), UI.Dim, TextAnchor.LowerLeft, 9, new Vector2(0, 0), .16f);
         }
         public void Loading(string name, string kana, string blurb)
         {
@@ -467,7 +468,7 @@ namespace NightShift
             UI.Lbl(top, $"ENCOUNTER  /  {(D.S(ev, "title") ?? "").ToUpperInvariant()}", new Vector2(.5f, 0), new Vector2(-900, 30), new Vector2(900, 16), UI.Dim, TextAnchor.MiddleLeft, 11, new Vector2(0, .5f), .26f);
             UI.Txt(top, D.S(ev, "jp") ?? "", UI.Jp, 14, UI.Dim, TextAnchor.MiddleRight, new Vector2(.5f, 0), new Vector2(900, 30), new Vector2(300, 20), new Vector2(1, .5f));
             string tr = ""; foreach (var w in run.wares) tr += Catalog.WareName(w).ToUpperInvariant() + "    "; UI.Lbl(bot, tr, new Vector2(.5f, .5f), new Vector2(-900, 0), new Vector2(1800, 14), UI.Dim, TextAnchor.MiddleLeft, 10, new Vector2(0, .5f), .2f);
-            var box = UI.Node(enc, "box", new Vector2(.5f, 0), new Vector2(0, 116), new Vector2(1180, 470), new Vector2(.5f, 0));
+            var box = UI.Node(enc, "box", new Vector2(.5f, 0), new Vector2(0, 116), new Vector2(1180, 470), new Vector2(.5f, 0)); box.anchoredPosition = new Vector2(0, 30);
             encRoll = UI.Node(box, "roll", new Vector2(.5f, 1), Vector2.zero, new Vector2(700, 70), new Vector2(.5f, 1));
             var slab = UI.Panel(box, new Vector2(.5f, 1), new Vector2(0, -78), new Vector2(1040, 150), null, new Vector2(.5f, 1));
             var nameDot = UI.Img(slab.transform, UI.Amber, new Vector2(0, 1), new Vector2(34, -30), new Vector2(7, 7), new Vector2(0, .5f)); nameDot.sprite = UI.Rounded("dot", Color.white, new Color(1, 1, 1, 0), 3, 0); nameDot.name = "who";

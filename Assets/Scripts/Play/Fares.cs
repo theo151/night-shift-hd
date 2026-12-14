@@ -12,7 +12,29 @@ namespace NightShift
     public class Fare
     {
         public Pax pax; public Dest dest; public object story; public float time, tmax, pay, dist0, air, drift, meter, tailT, sus, lost;
-        public int hits, near, stops; public bool talked, talkGood, sky; public Beacon beam;
+        public int hits, near, stops; public bool talked, talkGood, sky, twisted; public Beacon beam; public float twistAt = -1, mult = 1, timeBonus;
+        public static string Objective(Fare f)
+        {
+            if (f.dest.tail != null) return "Tail the marked car. Stay 8 to 35 m back for 25 s.";
+            if (f.dest.gate) return "Take them to the Spire.";
+            return f.pax.trait switch
+            {
+                "late" => "They're late. Double pay inside the clock, half after.",
+                "sick" => "Motion-sick. No drifting, no jumps.",
+                "thrill" => "Thrill-seeker. Air time and near misses pay.",
+                "fragile" => "Fragile cargo. Every hit costs 20%.",
+                "wanted" => "Wanted. Keep the drones off them.",
+                "tipper" => "Big tipper, if the ride is perfect.",
+                "flyer" => "Flyer. Land them on a rooftop pad.",
+                "talker" => "Talker. Say the right thing.",
+                "race" => "Race the clock. Double inside two thirds.",
+                "vip" => "VIP. Triple pay for a clean ride, no contact.",
+                "getaway" => "Getaway. Lose the heat before you drop them.",
+                "hopper" => "Bar-hopper. Two stops, then home.",
+                "rescue" => "Rescue run to the clinic. Fast and smooth.",
+                _ => f.dest.pad != null ? "Rooftop drop. Land on the pad." : "Get them there in one piece."
+            };
+        }
     }
 
     /// <summary>
@@ -210,6 +232,8 @@ namespace NightShift
             active = new Fare { pax = pax, dest = dest, story = st, time = time, tmax = time, pay = pay, dist0 = routeLen, sky = dest.pad != null || o.spot.pad != null, stops = pax.trait == "hopper" ? 2 : 0 };
             if (!dest.gate) { active.beam = GetBeacon(); active.beam.Show(dest.pos, D.Col(st != null ? "#ff5ec4" : "#4af0ff"), dest.pad != null ? 2 : 1); }
             ribT = 0; talkAt = time * r.Range(.3f, .55f);
+            // a plain ride sometimes turns: change of plans part way there
+            if (st == null && dest.tail == null && dest.pad == null && !dest.gate && pax.trait is "plain" or "tipper" or "talker" or "late" or "wanted" && r.Chance(.3f)) active.twistAt = r.Range(.35f, .6f);
             Run.I.OnBoard(active);
         }
         /// <summary>A passenger who got in during a street encounter.</summary>
@@ -240,6 +264,7 @@ namespace NightShift
                 if (a.sus >= 1 || a.lost > 6 || m.stunned > 0) { Fail(m.stunned > 0 ? "rammed" : a.sus >= 1 ? "spotted" : "lost"); return; }
                 return;
             }
+            if (a.twistAt > 0 && !a.twisted && Vector3.Distance(Flat(a.dest.pos), Flat(cp)) < a.dist0 * (1 - a.twistAt)) { a.twisted = true; Twist(car); return; }
             if (InSpot(car, a.dest.pos, a.dest.pad))
             {
                 if (a.pax.trait == "getaway" && Heat.I.Level > 0) { gaWarn -= dt; if (gaWarn <= 0) { Hud.I.Voice("NERVE", "Not here, the drones are still on us. Lose them first.", true); gaWarn = 4; } }
@@ -247,6 +272,17 @@ namespace NightShift
                 else Deliver();
             }
             if (a.time < -25 && a.story == null) { Sfx.Play("hit", .4f, 1.5f); Hud.I.Voice("METER", "They gave up and walked off into the rain, taking our money with them."); EndActive(); }
+        }
+        void Twist(CabController car)
+        {
+            var a = active; var cp = car.transform.position;
+            var c = CurbSpot(cp, 160) ?? CurbSpot(cp, 60); if (c == null) return;
+            string[] why = { "Not there. Somewhere they won't look.", "Change of plans. Take me to my sister's.", "Forget the address. Follow the river.", "They're waiting at that door. Keep driving." };
+            a.dest = new Dest { pos = c.pos, name = D.Pick(D.R["STREET_NAMES"], r) + " " + r.Range(2, 98) };
+            float len = RouteLen(cp, a.dest.pos); a.dist0 = len; a.time = Mathf.Max(a.time, 0) + len / 12.5f + 12; a.tmax = Mathf.Max(a.tmax, a.time); a.pay *= 1.6f;
+            a.beam?.Show(a.dest.pos, D.Col("#ff5a1f"), 1); ribT = 0;
+            Sfx.Play("chime", .5f, .8f); Hud.I.Banner("CHANGE OF PLANS", "New destination · fare +60%", "#ecebe6", 3f);
+            Hud.I.Voice(a.pax.name, why[r.Range(0, why.Length)], true);
         }
         void Fail(string why)
         {
@@ -288,7 +324,7 @@ namespace NightShift
             }
             if (a.sky) mult *= run.Mod("skyPay", 1);
             float timeBonus = onTime ? a.pay * .35f * (a.time / a.tmax) : 0;
-            int total = Mathf.RoundToInt(a.pay * mult + timeBonus); stars = Mathf.Clamp(stars, 1, 5);
+            int total = Mathf.RoundToInt(a.pay * mult + timeBonus); stars = Mathf.Clamp(stars, 1, 5); a.mult = mult; a.timeBonus = timeBonus;
             if (a.story != null) storyDone = true;
             var f = a; EndActive(); Run.I.OnDeliver(f, total, stars, stars >= 3);
         }
