@@ -2,8 +2,10 @@
 # Target: blue hour over the overgrown megacity (concept art), deep layered haze instead of a flat fog wall.
 
 # --- ray tracing on RTX cards: reflections, GI, AO against the real scene; DLSS pays for it
-rt = 1
+rt = 0
 rt.diag = 1
+rt.dynoff = 1
+rt.skinoff = 1
 rt.gi = 0
 rt.ao = 0
 rt.refl.len = 120

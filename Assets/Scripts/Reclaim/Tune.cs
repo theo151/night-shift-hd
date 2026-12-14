@@ -40,9 +40,10 @@ namespace Reclaim
             env = Add<VisualEnvironment>(); pb = Add<PhysicallyBasedSky>(); clouds = Add<VolumetricClouds>(); gi = Add<GlobalIllumination>();
             ssr = Add<ScreenSpaceReflection>(); ao = Add<ScreenSpaceAmbientOcclusion>(); ca = Add<ColorAdjustments>(); wb = Add<WhiteBalance>();
             split = Add<SplitToning>(); bloom = Add<Bloom>(); il = Add<IndirectLightingController>(); exposure = Add<Exposure>();
-            smh = Add<ShadowsMidtonesHighlights>(); lgg = Add<LiftGammaGain>(); tone = Add<Tonemapping>(); rts = Add<RayTracingSettings>();
+            smh = Add<ShadowsMidtonesHighlights>(); lgg = Add<LiftGammaGain>(); tone = Add<Tonemapping>(); rts = Add<RayTracingSettings>(); lc = Add<LightCluster>();
         }
         void LateUpdate() { if (kv.Count > 0) Live(); }
+        LightCluster lc;
         float diagAt = -1;
         void Update()
         {
@@ -76,6 +77,7 @@ namespace Reclaim
                 var root = r.transform.root.name; byRoot[root] = byRoot.TryGetValue(root, out var c) ? c + 1 : 1;
                 if (r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh != null) verts += mf.sharedMesh.vertexCount;
                 if (Get("rt.dynoff") == "1" && m != UnityEngine.Experimental.Rendering.RayTracingMode.Static) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                if (Has("rt.maxverts") && r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var mf2) && mf2.sharedMesh != null && mf2.sharedMesh.vertexCount > F("rt.maxverts", 1e9f)) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 if (Get("rt.skinoff") == "1" && (r is SkinnedMeshRenderer || r is ParticleSystemRenderer)) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
             }
             var ls = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
@@ -164,6 +166,8 @@ namespace Reclaim
                 gi.mode.Override(RayTracingMode.Performance); gi.rayLength = F("rt.gi.len", 80); gi.clampValue = F("rt.gi.clamp", 3);
                 gi.denoise = true; gi.halfResolutionDenoiser = false; gi.denoiserRadius = F("rt.gi.denoise", .7f);
                 rts.directionalShadowRayLength.Override(F("rt.shadowlen", 1000));
+                lc.cameraClusterRange.Override(F("rt.cluster", 30));
+                if (Has("rt.culling")) rts.cullingMode.Override(RTASCullingMode.Sphere); if (Has("rt.culling")) rts.cullingDistance.Override(F("rt.culling", 200));
             }
             var cam = Look.I ? Look.I.cam : null;
             if (cam != null) { var hd = cam.GetComponent<HDAdditionalCameraData>(); if (hd) { hd.allowDeepLearningSuperSampling = rt && B("dlss", true); hd.allowDynamicResolution = rt && B("dlss", true); } }
