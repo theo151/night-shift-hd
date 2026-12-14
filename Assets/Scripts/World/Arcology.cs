@@ -69,6 +69,10 @@ namespace NightShift
             retail=new Material(M("Sign"));
             retail.SetTexture("_BaseColorMap",atlas);retail.SetTexture("_EmissiveColorMap",atlas);
             retail.SetColor("_EmissiveColor",Color.white*19f);
+            // separate emission map: only tubes, lit faces and lamp-washed boards glow; painted signs stay paint
+            var ep=Path.Combine(Application.streamingAssetsPath,"Shops_E.png");
+            if(File.Exists(ep)){var em=new Texture2D(2,2,TextureFormat.RGBA32,true);em.LoadImage(File.ReadAllBytes(ep));em.filterMode=FilterMode.Trilinear;em.wrapMode=TextureWrapMode.Clamp;em.anisoLevel=8;
+                retail.SetTexture("_EmissiveColorMap",em);retail.SetColor("_EmissiveColor",Color.white*42f);retail.SetFloat("_Smoothness",.42f);}
         }
         bool Claim(Vector3 c,Vector3 size)
         {

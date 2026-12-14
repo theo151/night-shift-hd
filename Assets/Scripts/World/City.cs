@@ -390,6 +390,9 @@ namespace NightShift
         {
             if (cols <= 0) return;
             bool ground = startFloor == 0;
+            // floors are not all alike: renovated floors, bricked-up floors, a later office conversion, a closed-up storey
+            var alt = new Dictionary<int, string>();
+            if (style != Style.Office) for (int f = startFloor; f < floors; f++) if (r.Chance(.16f)) alt[f] = r.Pick("U_plain", "U_strip", "U_win1", "U_vent", "U_brick", "U_win2");
             for (int c = 0; c < cols; c++)
             {
                 float uc = start + 2 + c * 4;
@@ -409,6 +412,7 @@ namespace NightShift
                 {
                     float y = 4.4f + f * 3.2f; var p = basePos + Vector3.up * y;
                     string mod = col; if (style == Style.Hive && r.Chance(.35f)) mod = upper[r.Range(0, upper.Length)];
+                    if (alt.TryGetValue(f, out var am)) mod = am; else if (style != Style.Office && r.Chance(.06f)) mod = r.Pick("U_plain", "U_vent", "U_win1");
                     if(reserved && f<4){PutModule(mb,"U_plain",p,rot,C,-1);continue;}
                     PutModule(mb, mod, p, rot, C, -1);
                     bool flat = style != Style.Office;

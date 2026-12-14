@@ -21,7 +21,7 @@ namespace Reclaim
             var args = System.Environment.GetCommandLineArgs();
             Off = System.Array.IndexOf(args, "-reclaimoff") >= 0;
             Debug.Log("[Reclaim] init, off=" + Off);
-            var go = new GameObject("Reclaim"); Object.DontDestroyOnLoad(go); go.AddComponent<Director>();
+            var go = new GameObject("Reclaim"); Object.DontDestroyOnLoad(go); go.AddComponent<Director>(); Tune.Install();
             if (Off) return;
             // denser, taller, greener districts: the Bloom has had decades
             Foliage.Install();

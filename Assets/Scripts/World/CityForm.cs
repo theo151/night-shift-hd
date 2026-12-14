@@ -19,6 +19,7 @@ namespace NightShift
         void Lot(float a, float b, float line, Vector3 outward, float depth, float centrality, bool cornerLo, bool cornerHi, Style style, int floors, float hLo, float hHi)
         {
             float width = b - a;
+            if (WantsStack(floors, width, centrality)) { LotStack(a, b, line, outward, depth, centrality, cornerLo, cornerHi, style, floors, hLo, hHi); return; }
             var form = Form.Plain;
             float w0 = 1, w1 = floors >= 6 ? 1.3f : 0, w2 = (width >= 16 && floors >= 9) ? 1.2f + centrality : 0, w3 = floors >= 11 ? 1f : 0,
                   w4 = (style == Style.Hive || style == Style.Mansion) && floors >= 3 ? 1.6f : 0, w5 = floors >= 3 && style != Style.Office ? .9f : 0;

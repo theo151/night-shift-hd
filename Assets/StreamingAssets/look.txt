@@ -1,0 +1,65 @@
+# Night Shift look: re-read live while the game runs (edit, save, see it within a second).
+# Target: blue hour over the overgrown megacity (concept art), deep layered haze instead of a flat fog wall.
+
+# --- ray tracing on RTX cards: reflections, GI, AO against the real scene; DLSS pays for it
+rt = 1
+dlss = 1
+
+# --- sky: physically based atmosphere with volumetric clouds, sun just under the horizon
+sky = pb
+pb.exposure = 0
+pb.multiplier = 1
+pb.horizon = 0.85,0.92,1
+pb.zenith = 0.9,0.95,1
+pb.ground = 0.08,0.09,0.1
+pb.aerosol = 0.03
+clouds = 1
+clouds.preset = overcast
+clouds.density = 0.42
+clouds.bottom = 700
+clouds.range = 1500
+clouds.wind = 25
+
+# --- key light (the sun, low and cold), drives the sky, clouds and volumetric shafts
+sun.elev = 3
+sun.az = -24
+sun.lux = 900
+sun.color = 0.78,0.86,1
+sun.vol = 2.5
+sun.size = 0.53
+
+# --- exposure / tone
+ev = 6.2
+tonemap = aces
+
+# --- haze: thin near the camera, thick with distance and toward street level
+fog.mfp = 520
+fog.base = 0
+fog.max = 220
+fog.albedo = 0.6,0.72,0.8
+fog.aniso = 0.72
+fog.depth = 420
+fog.ambient = 1
+fog.color = sky
+fog.mipfar = 1500
+fog.mip = 0.5
+fog.slices = 0.4
+
+# --- grade: teal shadows, amber highlights, more contrast, less candy colour
+grade.contrast = 24
+grade.sat = -14
+grade.temp = -8
+grade.tint = -2
+split.shadows = 0.3,0.5,0.55
+split.highlights = 1,0.7,0.45
+split.balance = -10
+bloom.int = 0.35
+bloom.scatter = 0.75
+bloom.threshold = 1
+gi.mult = 1.4
+refl.mult = 1
+
+# --- street lamps: sodium, with volumetric cones
+lamp.lumens = 11000
+lamp.cool = 7000
+lamp.vol = 2.5

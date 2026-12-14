@@ -15,7 +15,7 @@ namespace Reclaim
     public static class Atmos
     {
         static Volume vol; static VolumeProfile prof; static Light key; static GameObject bars; static bool graded = true;
-        public static Fog fog; public static GradientSky sky; public static Exposure exposure;
+        public static City city; public static Fog fog; public static GradientSky sky; public static Exposure exposure;
         public static float Bar => (1f - (16f / 9f) / 2.39f) * .5f;
 
         static T Add<T>(VolumeProfile p) where T : VolumeComponent { var c = p.Add<T>(true); c.active = true; return c; }
@@ -88,6 +88,7 @@ namespace Reclaim
         }
         public static void Dress(City c, Transform root)
         {
+            city = c;
             var moon = Look.I ? Look.I.transform.Find("Moon") : null;
             key = moon ? moon.GetComponent<Light>() : null;
             // wet surfaces
@@ -134,7 +135,7 @@ namespace Reclaim
 
         public static void Tick()
         {
-            if (!graded || key == null) return;
+            if (!graded || key == null || Tune.Get("sun.elev") != null) return;
             // low cold key from behind the towers: long shafts through the haze
             key.transform.rotation = Quaternion.Euler(17f, -24f, 0);
             if (Mathf.Abs(key.intensity - 9f) > .01f) key.intensity = 9f;

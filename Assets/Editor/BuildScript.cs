@@ -31,7 +31,7 @@ namespace NightShift.EditorTools
             if (hd == null) { hd = ScriptableObject.CreateInstance<HDRenderPipelineAsset>(); AssetDatabase.CreateAsset(hd, path); }
             var s = hd.currentPlatformRenderPipelineSettings;
             s.supportSSR = true; s.supportSSGI = true; s.supportSSRTransparent = false; s.supportSSAO = true; s.supportVolumetrics = true; s.supportDecals = true;
-            s.supportMotionVectors = true; s.supportShadowMask = false; s.supportVolumetricClouds = false; s.supportWater = false;
+            s.supportMotionVectors = true; s.supportShadowMask = false; s.supportVolumetricClouds = true; s.supportWater = false;
             s.colorBufferFormat = RenderPipelineSettings.ColorBufferFormat.R16G16B16A16;
             s.supportedLitShaderMode = RenderPipelineSettings.SupportedLitShaderMode.DeferredOnly;
             s.lightProbeSystem = RenderPipelineSettings.LightProbeSystem.LegacyLightProbes;

@@ -30,13 +30,15 @@ namespace Reclaim
                 ("Crossing", new Vector3(10 * P + 3, 2.0f, 2 * P + 30), new Vector3(10 * P - 2, 30, 9 * P), 58),
                 ("Skyline", new Vector3(-220, 150, -260), new Vector3(5 * P, 70, 6 * P), 55),
                 ("Market", new Vector3(5 * P - 6, 1.8f, 6 * P + 20), new Vector3(5 * P + 30, 40, 8.5f * P), 60),
+                ("Ref2", new Vector3(4 * P + 14, 1.55f, 9 * P - 6.5f), new Vector3(12 * P, 22, 9 * P - 2), 62),
+                ("Towers", new Vector3(6 * P + 2, 1.7f, 2 * P + 40), new Vector3(6 * P - 6, 95, 8 * P), 66),
             };
             if (Entry.Arg("-reclaimdump")) Dump.Run(dir);
             if (Entry.Arg("-reclaimzscan")) ZScan.Run();
             ChaseCam.I.enabled = false;
             foreach (var v in views)
             {
-                if (only != null && only != v.name) continue;
+                if (only != null && System.Array.IndexOf(only.Split(','), v.name) < 0) continue;
                 yield return Frame(v.name, v.at, v.look, v.fov);
             }
             Debug.Log("[Reclaim] shots done");
