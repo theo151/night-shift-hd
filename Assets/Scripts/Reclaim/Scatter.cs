@@ -31,7 +31,9 @@ namespace Reclaim
             var weeds = Concat(Set("Curbside_Weeds"), Set("Leafy_Weeds"));
             var ivy = Set("English_Ivy"); var rubble = Concat(Set("Urban_Ruin_Rubble"), Set("Asphalt_Debris"));
             var trash = Concat(Set("Trash_Bag"), Set("Urban_Trash")); var barrier = Set("Concrete_Barrier");
-            Debug.Log($"[Reclaim] scanned sets: weeds {weeds.Length}, ivy {ivy.Length}, rubble {rubble.Length}, trash {trash.Length}, barriers {barrier.Length}");
+            var wallKit = Concat(Set("Industrial_AbandonedFactory_Box"), Concat(Set("Industrial_AbandonedFactory_Panel"), Concat(Set("Industrial_AbandonedFactory_Switch"), Concat(Set("Industrial_AbandonedFactory_Installation"), Set("Industrial_Purification_Plant_Console")))));
+            var junk = Concat(Set("Construction_Barrel"), Concat(Set("Industrial_Construction"), Concat(Set("Industrial_Junkyard"), Concat(Set("Industrial_AbandonedFactory_Debris"), Concat(Set("Industrial_Purification_Plant_Pipe"), Concat(Set("Industrial_Purification_Plant_Elbow"), Set("Industrial_Purification_Plant_Valve")))))));
+            Debug.Log($"[Reclaim] scanned sets: wall kit {wallKit.Length}, junk {junk.Length}, weeds {weeds.Length}, ivy {ivy.Length}, rubble {rubble.Length}, trash {trash.Length}, barriers {barrier.Length}");
             if (weeds.Length == 0) { Destroy(host.gameObject); yield break; }
             int placed = 0;
             for (int bi = 0; bi < c.nx; bi++) for (int bj = 0; bj < c.nz; bj++)
@@ -55,6 +57,9 @@ namespace Reclaim
                         var wall = basis - n * (Walk - .25f) + Vector3.up * Kerb;
                         if (dens > .35f && r.Chance(.55f)) { Put(g, r.Chance(.35f) && ivy.Length > 0 ? ivy : weeds, wall, r.Range(.9f, 1.6f), r); placed++; }
                         if (r.Chance(.035f) && trash.Length > 0) { for (int k = 0; k < r.Range(1, 4); k++) Put(g, trash, wall + d * r.Range(-.9f, .9f) + n * r.Range(0f, .5f), r.Range(.9f, 1.1f), r); placed++; }
+                        // utility boxes and consoles bolted to the walls, facing the street; junk left on the pavement
+                        if (r.Chance(.03f) && wallKit.Length > 0) { Put(g, wallKit, wall - n * .05f, 1, r, Quaternion.LookRotation(n)); placed++; }
+                        if (r.Chance(.025f) && junk.Length > 0) { var o = Put(g, junk, wall + n * r.Range(.3f, 1.2f) + d * r.Range(-1f, 1f), r.Range(.85f, 1.1f), r); Solid(o); placed++; }
                         if (r.Chance(.012f) && rubble.Length > 0) { var o = Put(g, rubble, basis - n * r.Range(1.2f, 2.4f) + Vector3.up * Kerb, r.Range(.5f, .8f), r); Solid(o); placed++; }
                         if (r.Chance(.008f) && barrier.Length > 0) { var o = Put(g, barrier, basis + n * .9f, 1, r, Quaternion.LookRotation(d)); Solid(o); placed++; }
                     }
