@@ -52,8 +52,13 @@ namespace Reclaim
             const int W = 1920, H = 1080;
             var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32);
             var prev = cam.targetTexture; cam.targetTexture = rt;
-            float t = 0; int frames = 0; while (t < 3.5f) { cam.transform.position = at; cam.transform.LookAt(look); t += Time.unscaledDeltaTime; frames++; yield return null; }
-            Debug.Log($"[Reclaim] {name}: {frames / t:0} fps");
+            // settle first (streaming, shader variants, acceleration structures), then measure, with the CPU / GPU split
+            float t = 0; int frames = 0; while (t < 2.5f) { cam.transform.position = at; cam.transform.LookAt(look); t += Time.unscaledDeltaTime; yield return null; }
+            t = 0; double cpu = 0, gpu = 0, rth = 0; int n = 0; var ft = new FrameTiming[1];
+            while (t < 4f) { cam.transform.position = at; cam.transform.LookAt(look); t += Time.unscaledDeltaTime; frames++;
+                FrameTimingManager.CaptureFrameTimings(); if (FrameTimingManager.GetLatestTimings(1, ft) > 0) { cpu += ft[0].cpuMainThreadFrameTime; rth += ft[0].cpuRenderThreadFrameTime; gpu += ft[0].gpuFrameTime; n++; }
+                yield return null; }
+            Debug.Log($"[Reclaim] {name}: {frames / t:0} fps" + (n > 0 ? $"  (cpu main {cpu / n:0.0} ms, render thread {rth / n:0.0} ms, gpu {gpu / n:0.0} ms)" : ""));
             yield return new WaitForEndOfFrame();
             var act = RenderTexture.active; RenderTexture.active = rt;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);

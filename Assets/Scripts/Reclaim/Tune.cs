@@ -81,6 +81,8 @@ namespace Reclaim
                 if (Get("rt.skinoff") == "1" && (r is SkinnedMeshRenderer || r is ParticleSystemRenderer)) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
             }
             var ls = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+            int sh = 0, vol = 0; foreach (var l in ls) { if (l.shadows != LightShadows.None) sh++; if (l.TryGetComponent<HDAdditionalLightData>(out var hd) && hd.affectsVolumetric) vol++; }
+            Debug.Log($"[Reclaim] lights: {ls.Length}, shadowed {sh}, volumetric {vol}");
             Debug.Log($"[Reclaim] RT scene: {rs.Length} renderers, static {stat}, dynamic {dyn}, off {off}, skinned {skin}, particles {part}, {verts / 1000}k verts, lights {ls.Length}");
             foreach (var kvp in byRoot) if (kvp.Value > 50) Debug.Log($"[Reclaim]   RT root {kvp.Key}: {kvp.Value}");
         }

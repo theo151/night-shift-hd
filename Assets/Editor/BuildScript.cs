@@ -75,6 +75,7 @@ namespace NightShift.EditorTools
             PlayerSettings.companyName = "Night Shift"; PlayerSettings.productName = "Night Shift";
             PlayerSettings.bundleVersion = Version;
             PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.enableFrameTimingStats = true;
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
             PlayerSettings.defaultIsNativeResolution = true;
             PlayerSettings.runInBackground = true;
