@@ -37,7 +37,7 @@ ev = 3.45
 tonemap = aces
 
 # --- haze: thin near the camera, thick with distance and toward street level
-fog.mfp = 520
+fog.mfp = 380
 fog.base = 0
 fog.max = 220
 fog.albedo = 0.6,0.72,0.8
@@ -51,7 +51,7 @@ fog.slices = 0.4
 
 # --- grade: teal shadows, amber highlights, more contrast, less candy colour
 grade.contrast = 24
-grade.sat = -14
+grade.sat = -6
 grade.temp = -8
 grade.tint = -2
 split.shadows = 0.3,0.5,0.55
@@ -67,3 +67,9 @@ refl.mult = 1
 lamp.lumens = 11000
 lamp.cool = 7000
 lamp.vol = 2.5
+
+# --- blue-hour gradient: deep blue zenith, steel-blue middle, a warm light-polluted horizon
+grad.top = 0.05,0.1,0.24
+grad.mid = 0.22,0.34,0.52
+grad.bottom = 0.62,0.56,0.55
+grad.diffusion = 2.2

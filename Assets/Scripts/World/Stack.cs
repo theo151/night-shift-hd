@@ -18,8 +18,9 @@ namespace NightShift
         {
             Style.Mansion => r.Pick(new[] { "U_door", "U_win1", "U_door", "U_win2" }, new[] { "U_win1", "U_door" }),
             Style.Old => r.Pick(new[] { "U_brick", "U_brick", "U_win2", "U_vent" }, new[] { "U_brick", "U_win1" }),
-            Style.Office => r.Chance(.6f) ? new[] { "U_office" } : new[] { "U_strip" },
-            _ => r.Pick(new[] { "U_win2", "U_vent", "U_win1", "U_plain", "U_win2" }, new[] { "U_win1", "U_win1", "U_vent" }, new[] { "U_strip", "U_win2" }),
+            Style.Office => r.Pick(new[] { "U_office" }, new[] { "U_strip" }, new[] { "U_fins" }, new[] { "U_louvre" }, new[] { "U_egg" }, new[] { "U_tech" }, new[] { "U_port", "U_port", "U_tech" }),
+            _ => r.Pick(new[] { "U_win2", "U_vent", "U_win1", "U_plain", "U_win2" }, new[] { "U_win1", "U_win1", "U_vent" }, new[] { "U_strip", "U_win2" },
+                        new[] { "U_balbox", "U_cage", "U_shut", "U_shack" }, new[] { "U_panel", "U_panel", "U_balbox" }, new[] { "U_bay", "U_bay", "U_cage" }, new[] { "U_garden", "U_garden", "U_win1" }, new[] { "U_egg" }, new[] { "U_port", "U_panel" }),
         };
 
         bool WantsStack(int floors, float width, float centrality) => floors >= 6 && width >= 12 && r.Chance(.42f + .35f * Mathf.Max(0, centrality));

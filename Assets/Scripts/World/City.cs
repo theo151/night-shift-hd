@@ -319,9 +319,9 @@ namespace NightShift
             string[] upper = style switch
             {
                 Style.Mansion => new[] { "U_door", "U_win1", "U_door", "U_win2" },
-                Style.Old => new[] { "U_brick", "U_brick", "U_win2", "U_vent" },
-                Style.Office => r.Chance(.6f) ? new[] { "U_office" } : new[] { "U_strip" },
-                _ => new[] { "U_win2", "U_vent", "U_win1", "U_plain", "U_win2" },
+                Style.Old => r.Pick(new[] { "U_brick", "U_brick", "U_win2", "U_vent" }, new[] { "U_brick", "U_shut", "U_cage", "U_brick" }),
+                Style.Office => r.Pick(new[] { "U_office" }, new[] { "U_strip" }, new[] { "U_fins" }, new[] { "U_louvre" }, new[] { "U_egg" }, new[] { "U_tech", "U_tech", "U_port" }),
+                _ => r.Pick(new[] { "U_win2", "U_vent", "U_win1", "U_plain", "U_win2" }, new[] { "U_balbox", "U_cage", "U_shut", "U_win1", "U_bay" }, new[] { "U_panel", "U_panel", "U_shut", "U_balbox" }, new[] { "U_bay", "U_win2", "U_cage", "U_garden" }),
             };
 
             // ---- core box behind the facades (inset 0.3 on every street face)
@@ -392,7 +392,7 @@ namespace NightShift
             bool ground = startFloor == 0;
             // floors are not all alike: renovated floors, bricked-up floors, a later office conversion, a closed-up storey
             var alt = new Dictionary<int, string>();
-            if (style != Style.Office) for (int f = startFloor; f < floors; f++) if (r.Chance(.16f)) alt[f] = r.Pick("U_plain", "U_strip", "U_win1", "U_vent", "U_brick", "U_win2");
+            if (style != Style.Office) for (int f = startFloor; f < floors; f++) if (r.Chance(.16f)) alt[f] = r.Pick("U_plain", "U_strip", "U_win1", "U_vent", "U_brick", "U_win2", "U_shack", "U_garden", "U_screen", "U_pipes", "U_balbox", "U_tech", "U_port", "U_louvre", "U_cage", "U_shut");
             for (int c = 0; c < cols; c++)
             {
                 float uc = start + 2 + c * 4;
@@ -412,7 +412,7 @@ namespace NightShift
                 {
                     float y = 4.4f + f * 3.2f; var p = basePos + Vector3.up * y;
                     string mod = col; if (style == Style.Hive && r.Chance(.35f)) mod = upper[r.Range(0, upper.Length)];
-                    if (alt.TryGetValue(f, out var am)) mod = am; else if (style != Style.Office && r.Chance(.06f)) mod = r.Pick("U_plain", "U_vent", "U_win1");
+                    if (alt.TryGetValue(f, out var am)) mod = am; else if (style != Style.Office && r.Chance(.09f)) mod = r.Pick("U_plain", "U_vent", "U_win1", "U_shack", "U_cage", "U_balbox", "U_shut", "U_screen");
                     if(reserved && f<4){PutModule(mb,"U_plain",p,rot,C,-1);continue;}
                     PutModule(mb, mod, p, rot, C, -1);
                     bool flat = style != Style.Office;
@@ -469,6 +469,7 @@ namespace NightShift
                 else mats[k] = C.TryGetValue(mn[k], out var m) ? m : M("Dark");
             }
             if(name=="G_shop" && glassSlot>=0)mats[glassSlot]=M("Curtain");
+            if(name=="U_screen" && glassSlot>=0)mats[glassSlot]=M(r.Chance(.5f)?"WinNeon":"WinTV");
             int t = tile, st = shopTile >= 0 ? shopTile : r.Range(8, 16);
             var uvOff = new Vector2(pos.x + pos.z + 2.31f * Mathf.Floor(pos.y / 9.6f), pos.y + .79f*Mathf.Floor((pos.x+pos.z)/12));   // each module samples its own patch of the wall texture: no repeat per module
             mb.Add(mesh, mats, Matrix4x4.TRS(pos, rot, new Vector3(1, yScale, 1)), (s, uv) =>

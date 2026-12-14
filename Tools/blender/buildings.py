@@ -4,7 +4,7 @@
 # UVs are world-scale (1 unit = 1 m) projected on the dominant axis; glass panes get 0..1 UVs for interior atlases.
 import bpy, bmesh, math, os, time, json
 from mathutils import Vector, Matrix
-A = os.path.join(os.path.expanduser("~"), "Claude", "NightShift-assets")
+A = os.environ.get("NS_ASSETS") or os.path.join(os.path.expanduser("~"), "Claude", "NightShift-assets")
 exec(open(os.path.join(A, "nslib.py")).read())
 exec(open(os.path.join(A, "nsm.py")).read())
 T0 = time.time(); sc = reset()
@@ -182,6 +182,7 @@ def g_wall(M):
     fascia(M, sign=False); M.wall('Wall', W, 3.4, [])
     M.box('Trim', -W / 2, -.04, 0, W / 2, .05, .45)
 module("G_wall", g_wall)
+exec(open(os.path.join(os.environ.get('NS_TOOLS') or os.path.dirname(os.path.abspath(__file__)), 'buildings_more.py'), encoding='utf8').read())
 # --- street pieces (in the street's own frame: X along the kerb, -Y toward the road)
 def kerb(M):   # 4 m of kerb + gutter
     M.box('Trim', -2, -.18, 0, 2, .0, .16); M.box('Dark', -2, -.5, -.02, 2, -.18, 0.0)
