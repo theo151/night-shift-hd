@@ -140,24 +140,7 @@ namespace NightShift
             clouds.scatteringTint.Override(new Color(.32f, .22f, .3f));
 
             ssr = Add<ScreenSpaceReflection>(profile);
-            ssr.enabled.Override(true);
-            ssr.quality.Override((int)ScalableSettingLevelParameter.Level.High);
-            ssr.reflectSky.Override(true);
-            // steady reflections: only on genuinely glossy surfaces, soft edges where the screen runs out, and a clamp
-            // on hot pixels (neon) that otherwise sparkle
-            // v7: PBR accumulation. Reflections are gathered over several frames and rejected where things move, which
-            // is what stops distant wet asphalt and glass from crawling and sparkling as the camera moves.
-            // v9: note the Reclaim atmosphere volume (priority 100) outranks this profile in the city; its SSR block is the
-            // one that renders the street (see Reclaim/Atmos.cs). Keep the two in step.
-            ssr.usedAlgorithm.Override(ScreenSpaceReflectionAlgorithm.PBRAccumulation);
-            ssr.accumulationFactor.Override(.92f); ssr.biasFactor.Override(.85f);
-            ssr.speedRejectionParam.Override(.6f); ssr.speedRejectionScalerFactor.Override(.2f); ssr.enableWorldSpeedRejection.Override(true);
-            ssr.minSmoothness = .55f; ssr.smoothnessFadeStart = .7f; ssr.screenFadeDistance.Override(.14f);
-            // v9: far down a wet street the reflection rays meet the city at a grazing angle; with a paper-thin depth test a
-            // ray hits a lit window one frame and misses it the next (the camera's sub-pixel jitter is enough), so the
-            // distant road blinked. A thicker depth test makes a hit stay a hit.
-            ssr.depthBufferThickness.Override(.25f);
-            ssr.clampValue = .9f;   // neon in a puddle 300 m away is one hot pixel: clamp it before it sparkles
+            ConfigureWetReflections(ssr);
 
             ao = Add<ScreenSpaceAmbientOcclusion>(profile);
             ao.intensity.Override(.8f); ao.radius.Override(1.2f); ao.quality.Override((int)ScalableSettingLevelParameter.Level.High);
@@ -186,6 +169,27 @@ namespace NightShift
             planar.influenceVolume.boxBlendDistanceNegative = new Vector3(30, 0, 30);
             pgo.transform.rotation = Quaternion.identity;
             SetQuality(quality);
+        }
+
+        // Reclaim's priority-100 volume wins in the city. Keep its ray settings and the base look together.
+        public static void ConfigureWetReflections(ScreenSpaceReflection ssr)
+        {
+            ssr.enabled.Override(true);
+            ssr.quality.Override((int)ScalableSettingLevelParameter.Level.High);
+            ssr.reflectSky.Override(true);
+            // Keep temporal integration and a generous depth tolerance for distant lamps under AA jitter.
+            ssr.usedAlgorithm.Override(ScreenSpaceReflectionAlgorithm.PBRAccumulation);
+            ssr.depthBufferThickness.Override(.3f);
+            ssr.accumulationFactor.Override(.92f);
+            ssr.speedRejectionParam.Override(.5f);
+            ssr.speedRejectionScalerFactor.Override(.2f);
+            ssr.enableWorldSpeedRejection.Override(true);
+            // Narrow the ray distribution and fade out noisy, rough asphalt. Puddles start at .84.
+            ssr.biasFactor.Override(.97f);
+            ssr.minSmoothness = .63f;
+            ssr.smoothnessFadeStart = .80f;
+            ssr.screenFadeDistance.Override(.12f);
+            ssr.clampValue = 1.2f;
         }
 
         public void SetQuality(int q)
@@ -276,7 +280,7 @@ namespace NightShift
             bloom.intensity.Override(.16f);
             var road=Mats.City("Asphalt");
             // a calm wet road: the fine normal detail is what turned every lamp's highlight into sparkling noise
-            road.SetFloat("_NormalScale",.18f);
+            road.SetFloat("_NormalScale",.055f);
             road.SetFloat("_DetailNormalScale",0f);
             road.SetFloat("_SmoothnessRemapMin",.45f);
             road.SetFloat("_SmoothnessRemapMax",.82f);   // reflections sample a blurrier level: streaks of light, not single pixels that pop   // a mirror finish sparkles at distance; wet, not chrome

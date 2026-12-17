@@ -42,7 +42,7 @@ namespace NightShift
             cache["City/Asphalt"]=Finish("Rainstone","Cloudburst",new Color(.225f,.24f,.25f),0,.34f,.955f,1f/17,.53f);
             cache["City/Wall_concrete"]=Finish("Board formed","Precast",new Color(.58f,.555f,.515f),0,.17f,.56f,1f/9,.81f);
             cache["City/Kerb"]=Finish("Edge","Precast",new Color(.43f,.41f,.39f),0,.26f,.78f,1f/6,.55f);
-            Apply("City/Curtain","WetGlass",.21f,.65f,.99f,1,.78f);
+            Apply("City/Curtain","WetGlass",.21f,.65f,.89f,1,.13f);
             Apply("City/Cloth","Twill",0,.1f,.54f,2,1);
             foreach(var key in new[]{"PaintRed","PaintBlue","PaintGreen","PaintYellow","PaintWhite"})
                 Apply("City/"+key,"Oxide",.07f,.24f,.67f,1.23f,.39f);

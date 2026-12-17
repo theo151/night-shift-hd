@@ -2,11 +2,32 @@
 
 The next agent starts here. Update this file in the same commit as every round (see AGENTS.md §2).
 
-**Last round:** v9 (17 Dec 2026, Claude). Git tag `v9-round` on `main`. The session ended early: Theo's usage limit.
-**Latest playtest build:** still the v8 one at `E:\Night Shift V3 Project\Builds\Playtest\NightShift.exe`. v9 has NOT
-been built yet: run Night Shift → Build playtest (Windows) after fixing item 1 below.
+**Last round:** v10 (17 Dec 2026), tag `v10-round` on `main`.
+**Latest Windows playtest:** v10, including v9, at `E:\Night Shift V3 Project\Builds\Playtest\NightShift.exe`.
 
-## START HERE: open problem #1 (top priority)
+## Start here for v11
+
+**Reflections improved, still open for Theo's verdict.** Keep DLAA and PBR accumulation. Both Look and the priority-100
+Atmos volume now call `Look.ConfigureWetReflections`. Smoothness fades from .63 to full SSR at .80, bias .97,
+history .92, depth .30 m. Look.Mood sets asphalt normal strength .055. Mats.FinishLibrary creates the actual
+Rainstone and WetGlass materials at runtime. Use Mats.City to inspect them, not the original Resources assets.
+Curtain uses .13 normal strength and .89 maximum smoothness. The priority-200 Tune profile can still override SSR.
+
+- Same-seed Editor A/B at 1920x936 Ultra, timeScale 0, saved NS.FlickerView camera pose, on-foot 74 degree FOV,
+  manually translating 75 cm over 30 frames. Local PNGs in `E:\Night Shift V3 Project\_pipeline`, prefixes
+  `v10old` and `v10final`. Frames 80-85 stationary, 102/110/119 moving, 120 first stop, 200 settled.
+  Mean absolute 8-bit grayscale change from 120 to 200 fell from 7.17 to 2.80 on left asphalt
+  (x 0..759, y 540..849) and 4.42 to 1.39 on right (1150..1589, 550..779). Left reflection is darker.
+  Paused frames are NOT identical. Left/right mean consecutive changes .58/.56 became .62/.58.
+  Angled tower crops (oldGlass/newGlass) showed little measurable change. Recheck close shopfront glass,
+  distant lights and full-speed driving before declaring victory. Fresh Play verified the actual profile and materials.
+- Approximation (128 steps, .5 m, .2 edge fade) reduced lag but risked popping and lost broad highlights at high
+  thresholds. TAA did not clearly beat DLAA. A 512 planar probe cost about 5 ms/frame extra here. Left it off.
+- Depot static captures `v10table200.png` and `v10post200.png` show separate table groups with an open aisle
+  and both consoles facing the room. No rotation needed. NPC movement and driving still need live review.
+- Next work after feedback: KitBash integration, cinematic lighting and Archive notes below. No raw assets in git.
+
+## Historical v9 diagnosis and lab procedure (settings below superseded by v10)
 **Wet roads and windows look like "shiny sandpaper", and a sparkle appears while moving that settles ~1 s after stopping.**
 This is a side effect of the v9 flicker fix. Read both halves before touching anything:
 
@@ -45,7 +66,7 @@ This is a side effect of the v9 flicker fix. Read both halves before touching an
   Lab toggles are runtime-only and reset on the next Play (except the road cycle, which edits `Resources/Mats/City/Asphalt.mat`;
   Look re-applies road values on start, but cycle it back to "restore" before stopping).
 
-## Done in v9 (all committed; not yet in a build)
+## Done in v9 (included in v10)
 - Flicker hunt (above). Also: pooled car headlights no longer jump between cars (Traffic.cs, hysteresis + fades);
   patrol drone strobes are a soft pulse (Drones.cs; police chase strobes unchanged); every point/spot light gets a
   physical emitter size (Look.ShapeLights); puddles .84–.9 smoothness (Reclaim/Street.cs, Skyline.cs pools);
@@ -61,7 +82,7 @@ This is a side effect of the v9 flicker fix. Read both halves before touching an
   `Resources/GlasslineGrade.shader`).
 - Controlled flickering fixture with buzz and ticks, one ceiling light in the depot (`World/FlickerLight.cs`, Depot.cs).
 - Depot: odd sofa and the terminal chair removed; break area re-laid as two loose table groups with a clearance test.
-  NPCs separate and give way (DepotStroll.cs). **Not yet visually re-checked after the last spacing change.**
+  NPCs separate and give way (DepotStroll.cs). Static spacing checked in v10.
 
 ## Not started / still open from Theo's 18:54 list
 - **More KitBash buildings in the city (Theo: "by far the best").** New kits are in `E:\Night Shift V3 Project\Assets\Models`
@@ -112,8 +133,7 @@ This is a side effect of the v9 flicker fix. Read both halves before touching an
 ## Needs Theo's verdict (changed but not judged in play yet)
 - Brakes and drift feel (`CabController.Drive`, `ArcadeGrip`, `Vehicle.Step`).
 - Whether the distant reflection flicker is gone (PBR-accumulated SSR plus DLAA).
-- Facing direction of the two terminals at the dispatch post: if they show their backs, turn them 180° in `Depot.cs`
-  (search `SciFiTerminal`).
+- Dispatch terminals verified in v10.
 
 ## Open task list (Theo's checklist, newest priorities first)
 1. **Visuals to Time Ghost level.** Ask Theo to add the free "Time Ghost: Environment" pack from the Asset Store, then study
