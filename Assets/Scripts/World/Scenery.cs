@@ -11,9 +11,10 @@ namespace NightShift{
             if(mesh && mesh.name==mf.name && !mesh.name.Contains("/") && mesh.name!="Motion billboard")generated.Add(mesh);
         }
         foreach(var mr in root.GetComponentsInChildren<MeshRenderer>()){
+            if(mr.TryGetComponent<PavementSurface>(out _))continue;
             float range=mr.name switch{
-                "Bloom"=>105,"Furniture" or "StreetDetail"=>119,"Signs" or "SignFrames"=>178,
-                _=>mr.gameObject.layer==10 && mr.name!="Ground" ? 300:0
+                "Bloom"=>135,"Furniture" or "StreetDetail"=>165,"Signs" or "SignFrames"=>245,
+                _=>0
             };
             if(range>0)scenery.Add((mr,mr.bounds,range));
         }
@@ -21,10 +22,12 @@ namespace NightShift{
     }
     void RefreshScenery(){
         var pos=Look.I.cam.transform.position;
-        if((pos-lastEye).sqrMagnitude<16)return;
+        if((pos-lastEye).sqrMagnitude<64)return;
         lastEye=pos;
+        float aerialDetail = Mathf.Clamp((pos.y - 12) * 1.2f, 0, 120);
         foreach(var item in scenery){
-            float reach=item.range+(item.renderer.enabled?10:0);
+            if (!item.renderer) continue;
+            float reach=item.range+aerialDetail+(item.renderer.enabled?28:0);
             item.renderer.enabled=item.box.SqrDistance(pos)<reach*reach;
         }
     }

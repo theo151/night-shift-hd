@@ -9,7 +9,7 @@ namespace NightShift
     public class Game : MonoBehaviour
     {
         public static Game I;
-        public enum State { Title, Menu, Drive, Paused }
+        public enum State { Title, Menu, Drive, Paused, OnFoot }
         public State state = State.Title;
         public bool Driving => state == State.Drive;
         public CabController car;
@@ -28,15 +28,26 @@ namespace NightShift
             if (City.I != null) { City.I.gameObject.SetActive(false); Destroy(City.I.gameObject); }
             if (Peds.I != null) Destroy(Peds.I.gameObject);
             if (Traffic.I != null) Destroy(Traffic.I.gameObject);
+            Wilds.World.Plan(theme.key);
             var city = City.Create(seed, theme);
             yield return city.Build(seed);
+            yield return Wilds.World.Build(city, seed);
             Look.I.cam.enabled=true;
             DispatchLoad.Step(.91f,"CALLING THE NIGHT CREW");
             yield return null;
-            Peds.Create(city, theme.key == "spire" ? 220 : 400, 170);
+            var people = Peds.Create(city, theme.key == "spire" ? 220 : 400, 170);
+            city.PopulateSkyline(people);
             DispatchLoad.Step(.96f,"OPENING TRAFFIC LANES");
             Traffic.Create(city, theme.key == "drowned" ? 60 : 84, theme.key is "stacks" or "spire" ? 150 : 110);
             AmbientDrones.Create(city, 26, 8);
+            var director = Reclaim.Director.I;
+            if (director && director.isActiveAndEnabled)
+            {
+                DispatchLoad.Step(.98f, "OPENING THE DISTRICT");
+                float deadline = Time.realtimeSinceStartup + 90;
+                while (director && director.isActiveAndEnabled && (!director.ready || director.dressed != city) &&
+                    Time.realtimeSinceStartup < deadline) yield return null;
+            }
             Look.I.cam.cullingMask=mask;
             DispatchLoad.Step(1,"READY");
             Debug.Log("[Build] District seconds "+(Time.realtimeSinceStartup-started));
@@ -45,21 +56,28 @@ namespace NightShift
         /// <summary>Menu cameras: a high slow drift over the city for the title, a close orbit of the cab for the garage and pit.</summary>
         public void Orbit(string mode)
         {
-            if (City.I == null || car == null) return;
+            if (City.I == null || car == null || state == State.OnFoot) return;
             var cc = ChaseCam.I; cc.enabled = true; cc.cine = false;
             if (Run.I == null || !Run.I.driving)
             {
                 var p = new Vector3(1 * City.P - City.Road * .35f, 0, 1 * City.P + 16);
-                car.Place(p, Vector3.forward); car.control = false;
+                if (mode == "title" && City.I.HasSkyline)
+                {
+                    p = City.SkylineWest + Vector3.right * 9;
+                    car.Place(p, Vector3.right);
+                }
+                else car.Place(p, Vector3.forward);
+                car.control = false;
                 cc.orbit = true; cc.orbitMode = mode; cc.orbitCenter = mode == "title" ? City.I.SpireCenter : p;
             }
         }
 
-        public void NewNight(int from)
+        public void NewNight(int from, bool onSkyline = false)
         {
+            Screens.I.ClearAll();
             Run.Begin(car);
             ChaseCam.I.orbit = false;
-            Run.I.StartRun(from);
+            Run.I.StartRun(from, onSkyline);
         }
         public void EndNight()
         {
@@ -69,7 +87,7 @@ namespace NightShift
         }
         System.Collections.IEnumerator ReturnTitle()
         {
-            DispatchLoad.Begin("Night Shift","Returning to dispatch");
+            DispatchLoad.Begin("Returning to dispatch","");
             yield return BuildWorld(OpeningSeed(), City.ThemeOf("lantern"));prepared=true; Look.I.Mood("lantern");DispatchLoad.Finish();
             Screens.I.Title();
         }
@@ -80,29 +98,44 @@ namespace NightShift
             else Screens.I.Title();
         }
 
+        State resumeTo = State.Drive;
         public void TogglePause()
         {
-            if (state == State.Drive) { state = State.Paused; Time.timeScale = 0; Hud.I.Show(false); Screens.I.Pause(true); }
-            else if (state == State.Paused) { state = State.Drive; Time.timeScale = 1; Screens.I.Pause(false); }
+            if (state == State.Drive || state == State.OnFoot)
+            {
+                resumeTo = state; state = State.Paused; Time.timeScale = 0; Hud.I.Show(false); Screens.I.Pause(true);
+                Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+            }
+            else if (state == State.Paused)
+            {
+                state = resumeTo; Time.timeScale = 1; Screens.I.Pause(false);
+                if (state == State.OnFoot) { Hud.I.Show(false); Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; }
+            }
         }
 
         public void ApplyLivery(int? preview = null)
         {
-            var mat = Mats.Model("cab3", Screens.LiveryMat(preview ?? Save.D.livery).Replace("HY_taxi","T3_Body")); if (mat == null || !mat.name.StartsWith("T3_Body")) return;
-            foreach (var r in Cab.I.GetComponentsInChildren<Renderer>(true))
+            if (!Cab.I) return;
+            var current=Save.D.Design;
+            if (preview.HasValue)
             {
-                var sm = r.sharedMaterials; bool ch = false;
-                for (int k = 0; k < sm.Length; k++) if (sm[k] != null && sm[k].name.StartsWith("T3_Body")) { sm[k] = mat; ch = true; }
-                if (ch) r.sharedMaterials = sm;
+                current=current.Copy();
+                current.livery=preview.Value;
             }
+            Cab.I.ApplyWorkshopDesign(current);
         }
 
         public void OnCrash(float impact) { }
 
         void Update()
         {
-            if ((state == State.Drive || state == State.Paused) && Input.GetKeyDown(KeyCode.Escape) && (Encounters.I == null || Encounters.I.active == null)) { TogglePause(); return; }
-            if (state == State.Drive && Input.GetKeyDown(KeyCode.V)) { int n = Cab.I != null && Cab.I.cockpit != null ? 4 : 3; ChaseCam.I.view = (ChaseCam.I.view + 1) % n; }
+            if ((state == State.Drive || state == State.Paused || state == State.OnFoot) && Controls.Pause && (Encounters.I == null || Encounters.I.active == null) && !(state == State.OnFoot && (Screens.I.HasScene || (OnFoot.I && OnFoot.I.Choosing)))) { TogglePause(); return; }
+            if (state == State.Drive && Controls.Camera)
+            {
+                var cc = ChaseCam.I; if (cc.Forced) cc.CancelForce();
+                else { bool cockpit = Cab.I != null && Cab.I.cockpit != null; do cc.view = (cc.view + 1) % 5; while (cc.view == 3 && !cockpit); }
+                Hud.I.Pop(ChaseCam.ViewName(cc.view), "", "#5ef4ff");
+            }
         }
     }
 }

@@ -14,7 +14,7 @@ namespace NightShift
     public class Encounters : MonoBehaviour
     {
         public static Encounters I;
-        public class Active { public object ev, node; public string phase = "walkin"; public float t; public Dictionary<string, float> flags = new() { ["discount"] = 1 }; public object fare; }
+        public class Active { public bool randomStreet; public object ev, node; public string phase = "walkin"; public float t; public Dictionary<string, float> flags = new() { ["discount"] = 1 }; public object fare; }
         class Actor { public Peds.Ped ped; public Vector3 local, from; public float delay, k; }
         public Active active; object pendingEv; float pendingT, pendingT0, cool, stillT; readonly HashSet<string> seen = new(); readonly List<Actor> actors = new();
         Action<string> onEnd; readonly Rng r = new(Environment.TickCount & 0xffff);
@@ -22,7 +22,7 @@ namespace NightShift
 
         public static Encounters Create() { var go = new GameObject("Encounters"); I = go.AddComponent<Encounters>(); I.Reset(); return I; }
         public void Reset() { cool = 38 + r.Value * 20; pendingEv = null; Abort(); stillT = 0; seen.Clear(); }
-        public void Abort() { ClearActors(); if (active != null) { Screens.I?.EncounterClose(); var car = Run.I?.car; if (car) car.frozen = false; ChaseCam.I.cine = false; } active = null; onEnd = null; }
+        public void Abort() { ClearActors(); if (active != null) { Screens.I?.EncounterClose(); var car = Run.I?.car; if (car) car.ResumeFromScene(); ChaseCam.I.cine = false; } active = null; onEnd = null; }
         void ClearActors() { foreach (var a in actors) if (a.ped != null) Peds.I?.Remove(a.ped); actors.Clear(); }
 
         /// <summary>Every frame while driving; true while an encounter owns the controls.</summary>
@@ -62,11 +62,11 @@ namespace NightShift
             return false;
         }
 
-        public void BeginScene(object ev, Action<string> done) { onEnd = done; Begin(ev); }
-        void Begin(object ev)
+        public void BeginScene(object ev, Action<string> done) { onEnd = done; Begin(ev, done == null && D.Arr("ENCOUNTERS").Contains(ev)); }
+        void Begin(object ev, bool randomStreet = true)
         {
             var R = Run.I; var car = R.car; pendingEv = null; seen.Add(D.S(ev, "id")); if (D.Has(ev, "once")) R.S.flags["enc_" + D.S(ev, "id")] = "1";
-            active = new Active { ev = ev }; car.frozen = true; ClearActors();
+            active = new Active { ev = ev, randomStreet = randomStreet }; car.ParkForScene(); ClearActors();
             var npc = D.S(ev, "npc");
             if (npc != null) Place(npc, new Vector3(-2.05f, 0, .25f), 0);
             var extra = D.L(D.G(ev, "extra"));
@@ -74,13 +74,33 @@ namespace NightShift
             Stage(0);
             Hud.I.Show(false); Screens.I.EncounterOpen(ev, R.S); Sfx.Play("tick");
         }
+        internal bool TryStreetSpeaker(string who, out Vector3 position)
+        {
+            position = default;
+            if (active?.randomStreet != true || !who.StartsWith("npc")) return false;
+            int index = 0;
+            if (who.Length > 3 && int.TryParse(who.Substring(3), out var number))
+                index = Mathf.Max(0, number - 1);
+            if (index >= actors.Count || !actors[index].ped.gaze) return false;
+            position = actors[index].ped.gaze.position;
+            return true;
+        }
+
+        readonly Rng casting = new(Environment.TickCount ^ 0x29eb);
+        int lastCarjacker = -1;
         void Place(string kind, Vector3 local, float delay)
         {
             if (Peds.I == null) return;
-            var ped = Peds.I.Spawn(Kind.TryGetValue(kind, out var k) ? k : "pedA", Run.I.car.transform.position, Quaternion.identity);
+            string appearance = Kind.TryGetValue(kind,out var template) ? template : "pedA";
+            if (kind == "jacker")
+            {
+                lastCarjacker = (lastCarjacker + casting.Range(1,4)) % 4;
+                appearance = "jacker" + lastCarjacker;
+            }
+            var ped = Peds.I.Spawn(appearance, Run.I.car.transform.position, Quaternion.identity, false);
+            if (!Run.I.S.finale)
+                Peds.VaryEncounterWardrobe(ped, casting.Range(0,8));
             ped.clip = "Walk"; ped.walker = false;
-            // actors are staged around the cab: they must never shove it (they used to spawn inside it and push it along all scene)
-            if (ped.t != null) foreach (var col in ped.t.GetComponentsInChildren<Collider>(true)) col.enabled = false;
             actors.Add(new Actor { ped = ped, local = local, from = local + new Vector3(-2.6f, 0, 4.2f), delay = delay });
         }
         Vector3 ToWorld(Vector3 l) { var t = Run.I.car.transform; var p = t.position + t.right * l.x + t.forward * l.z; p.y = Mathf.Max(0, t.position.y - .3f); return p; }
@@ -98,18 +118,34 @@ namespace NightShift
                 var face = walking ? (ToWorld(leaving ? a.from : a.local) - p) : (car.position - p); face.y = 0;
                 if (face.sqrMagnitude > .01f) a.ped.t.rotation = Quaternion.LookRotation(face.normalized);
             }
-            // the shot: from inside the cab, out of the driver's window at whoever's there
             var lead = actors.Count > 0 && actors[0].ped?.t != null ? actors[0].ped.t : null;
-            if (lead != null && !leaving) { ChaseCam.I.cine = true; if (Cab.I != null && Cab.I.cockpit != null) { ChaseCam.I.cinePos = car.TransformPoint(Cab.Eye + new Vector3(-.05f, .02f, -.08f)); ChaseCam.I.cineLook = lead.position + Vector3.up * 1.55f; } else { var mid = Vector3.Lerp(car.position + Vector3.up * .9f, lead.position + Vector3.up * 1.45f, .55f); var side = (lead.position - car.position); side.y = 0; side.Normalize(); ChaseCam.I.cinePos = car.position - car.forward * 3.4f + side * 3.6f + Vector3.up * 1.7f; ChaseCam.I.cineLook = mid; } }
-            else if (lead == null && active != null) { ChaseCam.I.cine = true; ChaseCam.I.cinePos = Cab.I != null && Cab.I.cockpit != null ? car.TransformPoint(Cab.Eye) : car.TransformPoint(new Vector3(1.6f, 2.0f, -6.0f)); ChaseCam.I.cineLook = car.TransformPoint(new Vector3(0, 0, 30)); }
+            if (lead != null && !leaving)
+            {
+                var camera = ChaseCam.I;
+                camera.cine = true;
+                Vector3 side = Vector3.ProjectOnPlane(lead.position - car.position, Vector3.up).normalized;
+                Vector3 from = car.position + Vector3.up * 1.45f;
+                Vector3 offset = side * 4.4f - car.forward * 3.6f + Vector3.up * .38f;
+                float distance = offset.magnitude;
+                if (Physics.SphereCast(from, .22f, offset / distance, out var wall, distance, 1 << 10, QueryTriggerInteraction.Ignore))
+                    offset *= Mathf.Clamp(wall.distance - .28f, 1.7f, distance) / distance;
+                camera.cinePos = from + offset;
+                camera.cineLook = car.position + side * 1.15f + car.forward * .48f + Vector3.up * 1.19f;
+            }
+            else if (lead == null && active != null)
+            {
+                ChaseCam.I.cine = true;
+                ChaseCam.I.cinePos = car.TransformPoint(new Vector3(1.6f, 2.0f, -6.0f));
+                ChaseCam.I.cineLook = car.TransformPoint(new Vector3(0, 0, 30));
+            }
         }
 
         void UpdateActive(float dt)
         {
             var A = active; A.t += dt; var lead = actors.Count > 0 ? actors[0] : null;
             if (A.phase == "walkin" && lead == null && A.t > .6f) { A.phase = "talk"; Goto(D.S(A.ev, "start")); }
-            if (A.phase == "walkin" && lead != null && lead.k >= 1) { A.phase = "knock"; A.t = 0; }
-            if (A.phase == "knock") { if (Mathf.FloorToInt(A.t * 7) != Mathf.FloorToInt((A.t - dt) * 7) && A.t < .9f) Sfx.Play("bump", .4f, 1.6f); if (A.t > 1.0f) { A.phase = "talk"; Goto(D.S(A.ev, "start")); } }
+            if (A.phase == "walkin" && lead != null && lead.k >= 1) { A.phase = "knock"; A.t = 0; Screens.I.CaptureEncounterActor(lead.ped); Sfx.Play("windowTap", .52f); }
+            if (A.phase == "knock" && A.t > .74f) { A.phase = "talk"; Goto(D.S(A.ev, "start")); }
             if (A.phase == "leave" && actors.TrueForAll(a => a.k <= 0)) Finish();
             Stage(dt);
         }
@@ -231,7 +267,7 @@ namespace NightShift
         }
         void Finish()
         {
-            ClearActors(); active = null; var car = Run.I.car; car.frozen = false; ChaseCam.I.cine = false; cool = 55 + r.Value * 35; stillT = -4;
+            ClearActors(); active = null; var car = Run.I.car; car.ResumeFromScene(); ChaseCam.I.cine = false; cool = 55 + r.Value * 35; stillT = -4;
             if (Run.I.driving) Hud.I.Show(true);
         }
     }

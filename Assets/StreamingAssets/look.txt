@@ -1,97 +1,41 @@
-# Night Shift look: re-read live while the game runs (edit, save, see it within a second).
-# Target: blue hour over the overgrown megacity (concept art), deep layered haze instead of a flat fog wall.
-
-# --- ray tracing on RTX cards: reflections, GI, AO against the real scene; DLSS pays for it
-rt = 1
-rt.gi = 0   # ray-traced GI speckles black in motion (denoiser); screen-space GI is clean
-rt.ao = 1
-rt.refl.len = 120
-rt.refl.min = 0.5
-dlss = 1
-
-# --- sky: physically based atmosphere with volumetric clouds, sun just under the horizon
-sky = gradient
-pb.exposure = 0
-pb.multiplier = 1
-pb.horizon = 0.85,0.92,1
-pb.zenith = 0.9,0.95,1
-pb.ground = 0.08,0.09,0.1
-pb.aerosol = 0.03
-clouds = 0
-clouds.preset = overcast
-clouds.density = 0.42
-clouds.bottom = 700
-clouds.range = 1500
-clouds.wind = 25
-
-# --- key light (the sun, low and cold), drives the sky, clouds and volumetric shafts
-#sun.elev = 3
-#sun.az = -24
-#sun.lux = 900
-#sun.color = 0.78,0.86,1
-#sun.vol = 2.5
-#sun.size = 0.53
-
-# --- exposure / tone
-ev = 3.45
-tonemap = aces
-
-# --- haze: thin near the camera, thick with distance and toward street level
-fog.mfp = 380
-fog.base = 0
-fog.max = 220
-fog.albedo = 0.6,0.72,0.8
-fog.aniso = 0.72
-fog.depth = 420
-fog.ambient = 1
-fog.color = sky
-fog.mipfar = 1500
-fog.mip = 0.5
-fog.slices = 0.4
-
-# --- grade: teal shadows, amber highlights, more contrast, less candy colour
-grade.contrast = 24
-grade.sat = -6
-grade.temp = -8
-grade.tint = -2
-split.shadows = 0.3,0.5,0.55
-split.highlights = 1,0.7,0.45
-split.balance = -10
-bloom.int = 0.35
-bloom.scatter = 0.75
-bloom.threshold = 1
-gi.mult = 1.4
-refl.mult = 1
-
-# --- street lamps: sodium, with volumetric cones
-lamp.lumens = 11000
-lamp.cool = 7000
-lamp.vol = 2.5
-
-# --- blue-hour gradient: deep blue zenith, steel-blue middle, a warm light-polluted horizon
-grad.top = 0.05,0.1,0.24
-grad.mid = 0.22,0.34,0.52
-grad.bottom = 0.62,0.56,0.55
-grad.diffusion = 2.2
-rt.cluster = 10
-rt.culling = 150
-rt.maxverts = 60000
-
-# --- real photographed dusk sky (Poly Haven, CC0), clouds breaking up
+# Rain clearing over Lantern Row and the Glassline.
 sky = hdri
 hdri = kloppenheim_07_puresky
-hdri.exposure = 4.6
-hdri.rot = 40
+hdri.exposure = 3.18
+hdri.rot = 159
+sun.elev = 19
+sun.az = 53
+sun.lux = 46
+sun.color = 1,.89,.77
+sun.vol = .88
+sun.size = 3.8
 
-# --- Build 45 colour: deep indigo night, sodium and neon carry the colour, thinner warm smog (not grey)
-grade.temp = 6
-grade.sat = 14
-grade.contrast = 30
-split.shadows = 0.25,0.28,0.61
-split.highlights = 1,0.6,0.3
-split.balance = 8
-fog.mfp = 720
-fog.albedo = 0.8,0.69,0.58
-lamp.lumens = 17000
-hdri.exposure = 3.6
-bloom.int = 0.4
+ev = 3.11
+tonemap = aces
+grade.contrast = 3
+grade.sat = -10
+grade.temp = -2
+grade.tint = 0
+split.shadows = .45,.48,.52
+split.highlights = .73,.64,.54
+split.balance = -2
+smh.shadows = 1,1,1,.008
+bloom.int = .145
+bloom.scatter = .54
+bloom.threshold = 1.34
+gi.mult = 1.69
+refl.mult = 1
+
+fog.mfp = 276
+fog.base = 1
+fog.max = 248
+fog.albedo = .71,.75,.77
+fog.aniso = .60
+fog.depth = 295
+fog.ambient = .86
+fog.color = sky
+fog.mipfar = 590
+fog.mip = .89
+fog.slices = .43
+
+rt.maxverts = 60000

@@ -351,7 +351,8 @@ namespace NightShift
             float pw = .25f; var pm = M("Trim");
             Box(mb, pm, new Vector3(bmin.x, H, bmin.z), new Vector3(bmax.x, H + 1f, bmin.z + pw)); Box(mb, pm, new Vector3(bmin.x, H, bmax.z - pw), new Vector3(bmax.x, H + 1f, bmax.z));
             Box(mb, pm, new Vector3(bmin.x, H, bmin.z), new Vector3(bmin.x + pw, H + 1f, bmax.z)); Box(mb, pm, new Vector3(bmax.x - pw, H, bmin.z), new Vector3(bmax.x, H + 1f, bmax.z));
-            Vector3 P(float u, float v) => new(Mathf.Lerp(bmin.x + 1.5f, bmax.x - 1.5f, u), H, Mathf.Lerp(bmin.z + 1.5f, bmax.z - 1.5f, v));
+            // every placement on the roof is noted, so landing pads can be put where nothing stands
+            Vector3 P(float u, float v) { var q = new Vector3(Mathf.Lerp(bmin.x + 1.5f, bmax.x - 1.5f, u), H, Mathf.Lerp(bmin.z + 1.5f, bmax.z - 1.5f, v)); roofClutter.Add(new Vector4(q.x, H, q.z, 2.6f)); return q; }
             var hut = P(r.Range(.1f, .9f), r.Range(.1f, .9f)); Box(mb, M("Wall_concrete"), hut - new Vector3(1.5f, 0, 1.3f), hut + new Vector3(1.5f, 2.8f, 1.3f));
             Box(mb, M(r.Chance(.7f) ? "LanternW" : "LampCool"), hut + new Vector3(-.15f, 2.3f, 1.3f), hut + new Vector3(.15f, 2.5f, 1.36f));
             Box(mb, M(r.Pick("WinLitWarm", "WinLitWarm", "WinLit", "WinDim")), hut + new Vector3(-.5f, 0, 1.3f), hut + new Vector3(.5f, 2.1f, 1.33f));   // the open stair door
@@ -366,6 +367,7 @@ namespace NightShift
             if (r.Chance(.35f) && sx > 10 && sz > 10)
             {
                 var pc = P(r.Range(.3f, .7f), r.Range(.3f, .7f)); float pw2 = Mathf.Min(sx * .4f, 9), pd = Mathf.Min(sz * .4f, 7);
+                roofClutter.Add(new Vector4(pc.x, H, pc.z, Mathf.Max(pw2, pd) * .6f + .5f));
                 Box(mb, M("Wall_render"), pc - new Vector3(pw2 / 2, 0, pd / 2), pc + new Vector3(pw2 / 2, 3f, pd / 2));
                 Box(mb, M("Trim"), pc - new Vector3(pw2 / 2 + .4f, -3f, pd / 2 + .4f), pc + new Vector3(pw2 / 2 + .4f, 3.25f, pd / 2 + .4f));
                 for (float u = -pw2 / 2 + .8f; u < pw2 / 2 - .8f; u += 1.8f) { var wm = M(r.Pick("WinLitWarm", "WinLitWarm", "WinTV", "WinDark", "WinLit")); Box(mb, wm, pc + new Vector3(u - .55f, .7f, -pd / 2 - .03f), pc + new Vector3(u + .55f, 2.4f, -pd / 2)); Box(mb, wm, pc + new Vector3(u - .55f, .7f, pd / 2), pc + new Vector3(u + .55f, 2.4f, pd / 2 + .03f)); }
@@ -375,9 +377,9 @@ namespace NightShift
             {
                 case 0: WaterTower(mb, P(r.Range(.2f, .8f), r.Range(.2f, .8f))); if (sx > 14 && r.Chance(.5f)) WaterTower(mb, P(r.Range(.2f, .8f), r.Range(.2f, .8f))); break;
                 case 1: for (int k = 0; k < Mathf.Clamp((int)(sx * sz / 120), 1, 4); k++) CoolingTower(mb, P(r.Range(.15f, .85f), r.Range(.15f, .85f))); break;
-                case 2: RoofGarden(mb, bmin, bmax, H); break;
-                case 3: RoofBar(mb, bmin, bmax, H); break;
-                case 4: Greenhouse(mb, P(r.Range(.3f, .7f), r.Range(.3f, .7f)), Mathf.Min(sx, sz) * .5f); break;
+                case 2: RoofGarden(mb, bmin, bmax, H); roofClutter.Add(new Vector4(cen.x, H, cen.z, Mathf.Max(sx, sz))); break;
+                case 3: RoofBar(mb, bmin, bmax, H); roofClutter.Add(new Vector4(cen.x, H, cen.z, Mathf.Max(sx, sz))); break;
+                case 4: { var gp = P(r.Range(.3f, .7f), r.Range(.3f, .7f)); Greenhouse(mb, gp, Mathf.Min(sx, sz) * .5f); roofClutter.Add(new Vector4(gp.x, H, gp.z, Mathf.Min(sx, sz) * .45f + 1)); break; }
                 case 5: Shack(mb, P(r.Range(.2f, .8f), r.Range(.2f, .8f))); break;
                 case 6: Mast(mb, P(.5f, .5f), r.Range(10f, 24f)); break;
             }

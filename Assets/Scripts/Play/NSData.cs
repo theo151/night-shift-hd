@@ -93,10 +93,43 @@ namespace NightShift
     public static class Portraits
     {
         static readonly Dictionary<string, Texture2D> cache = new();
+        static readonly Dictionary<string, Texture2D> story = new();
+        static bool storyLoaded;
+        public static Texture2D Story(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            if (storyLoaded && story.TryGetValue(id, out var held) && !held) { story.Clear(); storyLoaded = false; }   // the Editor tore last session's textures down
+            if (!storyLoaded)
+            {
+                storyLoaded=true;
+                ReadAtlas("DispatchCrew",new[]{"moss","vey"},2,1);
+                ReadAtlas("CastA",new[]{"moss","vell","kiki","nana","soo","juno"});
+                ReadAtlas("CastB",new[]{"halcyon","salesman","dolores","pim","iona","vey"});
+            }
+            return story.TryGetValue(id,out var sprite) ? sprite : null;
+        }
+        static void ReadAtlas(string resource,string[] names,int columns=3,int rows=2)
+        {
+            var atlas = Resources.Load<Texture2D>("StoryPortraits/"+resource);
+            if (!atlas) return;
+            int tileWidth=atlas.width/columns, tileHeight=atlas.height/rows;
+            const int inset=3;
+            for (int i=0;i<names.Length;i++)
+            {
+                if(story.ContainsKey(names[i])) continue;
+                int w=tileWidth-inset*2,h=tileHeight-inset*2;
+                var portrait=new Texture2D(w,h,TextureFormat.RGBA32,false) {name=names[i],wrapMode=TextureWrapMode.Clamp};
+                portrait.SetPixels(atlas.GetPixels(i%columns*tileWidth+inset,(rows-1-i/columns)*tileHeight+inset,w,h));
+                portrait.Apply(false,true);
+                story.Add(names[i],portrait);
+            }
+            Resources.UnloadAsset(atlas);
+        }
+
         public static Texture2D Get(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
-            if (cache.TryGetValue(id, out var t)) return t;
+            if (cache.TryGetValue(id, out var t) && t) return t;
             t = Resources.Load<Texture2D>("Portraits/" + id); cache[id] = t; return t;
         }
         public static Texture2D Of(string id, int seed) => (id != null ? Get(id) : null) ?? Get("fare_" + (Mathf.Abs(seed) % 64 + 1));
@@ -131,7 +164,51 @@ namespace NightShift
     {
         public int scrap, rep, nights, dawns, best, bestCash, chapter;
         public string crew = "moss";
-        public bool seenIntro, music = true, voices = true; public int quality = 2, livery = 0; public float volume = .8f, musicVol = .7f;
+        public bool seenIntro, music = true, voices = true, rumble = true, rasterDefaultApplied, vesperDefaultApplied, vesperReverted;
+        public int quality = 2, livery = 0, grade = GradeLab.DefaultMode;
+        public float volume = .8f, musicVol = .7f;
+        public CabDesign cabDesign;
+        public bool workshopInitialized;
+        // the overhaul: tonight's plate, the chemistry ledger, Backseat Mode
+        public string plate = "medallion"; public List<string> chemistry = new();
+        public string backseatChannel = ""; public bool backseat, backseatFeed = true; public int backseatChaos = 1;
+        public string[] cabDesignSlots;
+        public const int WorkshopSlots = 3;
+
+        public CabDesign Design
+        {
+            get
+            {
+                if (!workshopInitialized || cabDesign == null)
+                {
+                    cabDesign=CabDesign.Preset(0);
+                    cabDesign.livery=Mathf.Clamp(livery,0,2);
+                    workshopInitialized=true;
+                }
+                cabDesign.Normalize();
+                return cabDesign;
+            }
+        }
+
+        public CabDesign ReadDesignSlot(int slot)
+        {
+            if (cabDesignSlots==null || slot<0 || slot>=cabDesignSlots.Length || string.IsNullOrEmpty(cabDesignSlots[slot])) return null;
+            try
+            {
+                var stored=JsonUtility.FromJson<CabDesign>(cabDesignSlots[slot]);
+                stored?.Normalize();
+                return stored;
+            }
+            catch (System.ArgumentException) { return null; }
+        }
+
+        public void SaveDesignSlot(int slot)
+        {
+            if (slot<0 || slot>=WorkshopSlots) return;
+            if (cabDesignSlots==null || cabDesignSlots.Length!=WorkshopSlots)
+                System.Array.Resize(ref cabDesignSlots,WorkshopSlots);
+            cabDesignSlots[slot]=JsonUtility.ToJson(Design);
+        }
         public List<string> upKeys = new(); public List<int> upVals = new();
         public List<string> chapterPlan = new();
         public List<string> flagKeys = new(); public List<string> flagVals = new();
@@ -163,7 +240,10 @@ namespace NightShift
     public class Pax
     {
         public string name, who, trait, hello, byeGood, byeBad, id; public int seed; public object talk;
-        public Texture2D Face => Portraits.Of(id, seed);
+        /// <summary>A passenger who isn't there (Night Riders), and a special-job tag such as "onemore".</summary>
+        public bool phantom; public string tag;
+        public string storyPortrait;
+        public Texture2D Face => Portraits.Story(storyPortrait) ?? Portraits.Of(id, seed);
         public static Pax Make(Rng r, string trait = null, bool sky = false)
         {
             var pool = new[] { "late", "sick", "thrill", "fragile", "wanted", "tipper", "talker", "flyer", "hopper", "tail" };
@@ -189,14 +269,14 @@ namespace NightShift
         public int di; public int cash, total; public List<Mod> mods = new(); public Dictionary<string, float> fx = new();
         public object crew; public string crewId;
         public int hullMax, hull, masksBase, masks; public float combo, comboT, mult = 1; public bool finale, catUsed;
-        public int fares, drones, air, near, stars; public Dictionary<string, float> dealFx = new(); public Mod modifier; public List<Deal> deals = new();
+        public int fares, drones, air, near, stars, wrecks; public Dictionary<string, float> dealFx = new(); public Mod modifier; public List<Deal> deals = new();
         public List<string> wares = new(); public int rerolls, streak; public Dictionary<string, string> flags = new();
         public Dictionary<string, int> passengerSkill;
 
         public RunState()
         {
             var S = Save.D; crewId = S.CrewUnlocked(S.crew) ? S.crew : "moss"; crew = Catalog.Crew(crewId);
-            hullMax = 6 + S.Up("armor"); hull = hullMax; masksBase = 1 + S.Up("masks"); masks = masksBase;
+            hullMax = 10 + S.Up("armor") * 2; hull = hullMax; masksBase = 1 + S.Up("masks"); masks = masksBase;
             order[0] = "lantern"; order[3] = "orchard"; order[4] = "spire";
             Recalc();
         }
@@ -232,7 +312,7 @@ namespace NightShift
         {
             var sk = D.O(D.G(crew, "skills")); int b = sk != null && sk.TryGetValue(s, out var v) ? (int)(double)v : 0;
             int ps = passengerSkill != null && passengerSkill.TryGetValue(s, out var p) ? p : 0;
-            return b + (int)Mod("sk" + s, 0) + ps + (int)Mod("skillAll", 0) + Mathf.RoundToInt(Mod("talk", 0) * 10);
+            return b + (int)Mod("sk" + s, 0) + ps + (int)Mod("skillAll", 0) + Mathf.RoundToInt(Mod("talk", 0) * 10) + (Shift.I != null ? Shift.I.SkillMod(s) : 0);
         }
         public float Odds(string s, int diff) => D.Odds(Skill(s), diff);
         public int TrunkSlots => 4 + (int)Mod("trunk", 0);

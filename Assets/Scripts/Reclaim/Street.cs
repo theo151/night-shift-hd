@@ -42,13 +42,13 @@ namespace Reclaim
                         Segment(c, r, a, dir, side, weeds, solid, wet, root, i, j);
                     }
                     // junction cracks
-                    K.Flush(weeds, "Weeds", root, false, 120000); K.Flush(solid, "Rubble", root, true, 120000); K.Flush(wet, "Puddles", root, false, 60000);
+                    K.Flush(weeds, "Weeds", root, false, 120000); K.Flush(solid, "Rubble", root, false, 120000); K.Flush(wet, "Puddles", root, false, 60000);
                 }
                 yield return null;
             }
             // wrecks in the kerb lane
             Wrecks(c, root, r);
-            K.Flush(weeds, "Weeds", root, false); K.Flush(solid, "Rubble", root, true); K.Flush(wet, "Puddles", root, false);
+            K.Flush(weeds, "Weeds", root, false); K.Flush(solid, "Rubble", root, false); K.Flush(wet, "Puddles", root, false);
         }
 
         static void Segment(City c, Rng r, Vector3 a, Vector3 dir, Vector3 side, MeshBuilder weeds, MeshBuilder solid, MeshBuilder wet, Transform root, int i, int j)
@@ -115,15 +115,17 @@ namespace Reclaim
                 bool walk = r.Chance(.4f); float sgn = r.Chance(.5f) ? -1 : 1;
                 float o = sgn * (walk ? Road + r.Range(.8f, Walk - .6f) : Road - r.Range(.4f, 1.1f));
                 var ctr = W(r.Range(s0 + 3, s1 - 3), o, walk ? Kerb : 0);
+                if (City.I && City.I.InDepotDrive(ctr, 2.5f)) continue;
                 Rubble(solid, weeds, ctr, r.Range(.8f, 2f), r);
             }
             // a run of striped barriers on the pavement edge
             if (r.Chance(.22f))
             {
-                float sgn = r.Chance(.5f) ? -1 : 1; float s = r.Range(s0 + 4, s1 - 14); int cnt = r.Range(2, 5);
+                float sgn = r.Chance(.5f) ? -1 : 1; float s = r.Range(s0 + 9, s1 - 16); int cnt = r.Range(2, 5);
                 for (int k = 0; k < cnt; k++)
                 {
                     var p = W(s + k * 2.55f + r.Range(-.1f, .1f), sgn * (Road + .75f), Kerb);
+                    if (City.I && City.I.InDepotDrive(p, 1.5f)) continue;
                     Barrier(solid, root, p, Quaternion.LookRotation(dir) * Quaternion.Euler(0, r.Range(-6f, 6f), 0), r);
                 }
             }

@@ -1,0 +1,602 @@
+{
+  "assetCategories": {
+    "surface": {
+      "concrete": {
+        "painted": {}
+      },
+      "plaster": {
+        "painted": {}
+      }
+    }
+  },
+  "averageColor": "#000000",
+  "categories": [
+    "surface",
+    "concrete",
+    "painted"
+  ],
+  "comp_version": 1,
+  "description": "",
+  "displacementBias": 0.555391,
+  "displacementCalibrationAccuracy": 0.983283,
+  "displacementScale": 0.603775,
+  "environment": {
+    "biome": "undefined",
+    "region": "Americas"
+  },
+  "highest_available_res": 8192,
+  "id": "vlswfh3",
+  "json": {
+    "contentLength": 12683,
+    "uri": "vlswfh3.json"
+  },
+  "maps": [
+    {
+      "averageColor": "#E7E7E7",
+      "bitDepth": 32,
+      "colorSpace": "sRGB",
+      "contentLength": 210932195,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 194,
+      "name": "AO",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "ao",
+      "uri": "vlswfh3_8K_AO.exr"
+    },
+    {
+      "averageColor": "#E7E7E7",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 36425922,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 194,
+      "name": "AO",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "ao",
+      "uri": "vlswfh3_8K_AO.jpg"
+    },
+    {
+      "averageColor": "#746A61",
+      "bitDepth": 16,
+      "colorSpace": "sRGB",
+      "contentLength": 223441375,
+      "maxIntensity": 117,
+      "mimeType": "image/x-exr",
+      "minIntensity": 95,
+      "name": "Basecolor",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "basecolor",
+      "uri": "vlswfh3_8K_Basecolor.exr"
+    },
+    {
+      "averageColor": "#746A61",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 32886153,
+      "maxIntensity": 117,
+      "mimeType": "image/jpeg",
+      "minIntensity": 95,
+      "name": "Basecolor",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "basecolor",
+      "uri": "vlswfh3_8K_Basecolor.jpg"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 223186777,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 0,
+      "name": "Bump",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "bump",
+      "uri": "vlswfh3_8K_Bump.exr"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 35321287,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 0,
+      "name": "Bump",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "bump",
+      "uri": "vlswfh3_8K_Bump.jpg"
+    },
+    {
+      "averageColor": "#FFFFFF",
+      "bitDepth": 32,
+      "colorSpace": "sRGB",
+      "contentLength": 207964656,
+      "maxIntensity": 255,
+      "mimeType": "image/x-exr",
+      "minIntensity": 255,
+      "name": "Cavity",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "cavity",
+      "uri": "vlswfh3_8K_Cavity.exr"
+    },
+    {
+      "averageColor": "#FFFFFF",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 47557295,
+      "maxIntensity": 255,
+      "mimeType": "image/jpeg",
+      "minIntensity": 255,
+      "name": "Cavity",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "cavity",
+      "uri": "vlswfh3_8K_Cavity.jpg"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 268265261,
+      "maxIntensity": 132,
+      "mimeType": "image/x-exr",
+      "minIntensity": 124,
+      "name": "Displacement",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "displacement",
+      "uri": "vlswfh3_8K_Displacement.exr"
+    },
+    {
+      "averageColor": "#808080",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 12885556,
+      "maxIntensity": 132,
+      "mimeType": "image/jpeg",
+      "minIntensity": 124,
+      "name": "Displacement",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "displacement",
+      "uri": "vlswfh3_8K_Displacement.jpg"
+    },
+    {
+      "averageColor": "#5A5A5A",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 210339979,
+      "maxIntensity": 100,
+      "mimeType": "image/x-exr",
+      "minIntensity": 77,
+      "name": "Gloss",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "gloss",
+      "uri": "vlswfh3_8K_Gloss.exr"
+    },
+    {
+      "averageColor": "#5A5A5A",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 27084563,
+      "maxIntensity": 100,
+      "mimeType": "image/jpeg",
+      "minIntensity": 77,
+      "name": "Gloss",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "gloss",
+      "uri": "vlswfh3_8K_Gloss.jpg"
+    },
+    {
+      "averageColor": "#8282FC",
+      "bitDepth": 16,
+      "colorSpace": "Linear",
+      "contentLength": 208474420,
+      "maxIntensity": 171,
+      "mimeType": "image/x-exr",
+      "minIntensity": 114,
+      "name": "Normal",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "normal",
+      "uri": "vlswfh3_8K_Normal.exr"
+    },
+    {
+      "averageColor": "#8282FC",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 79348470,
+      "maxIntensity": 171,
+      "mimeType": "image/jpeg",
+      "minIntensity": 114,
+      "name": "Normal",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "normal",
+      "uri": "vlswfh3_8K_Normal.jpg"
+    },
+    {
+      "averageColor": "#A5A5A5",
+      "bitDepth": 32,
+      "colorSpace": "Linear",
+      "contentLength": 202200862,
+      "maxIntensity": 178,
+      "mimeType": "image/x-exr",
+      "minIntensity": 155,
+      "name": "Roughness",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "roughness",
+      "uri": "vlswfh3_8K_Roughness.exr"
+    },
+    {
+      "averageColor": "#A5A5A5",
+      "bitDepth": 8,
+      "colorSpace": "Linear",
+      "contentLength": 26412391,
+      "maxIntensity": 178,
+      "mimeType": "image/jpeg",
+      "minIntensity": 155,
+      "name": "Roughness",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "roughness",
+      "uri": "vlswfh3_8K_Roughness.jpg"
+    },
+    {
+      "averageColor": "#383838",
+      "bitDepth": 16,
+      "colorSpace": "sRGB",
+      "contentLength": 235216802,
+      "maxIntensity": 56,
+      "mimeType": "image/x-exr",
+      "minIntensity": 56,
+      "name": "Specular",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "specular",
+      "uri": "vlswfh3_8K_Specular.exr"
+    },
+    {
+      "averageColor": "#383838",
+      "bitDepth": 8,
+      "colorSpace": "sRGB",
+      "contentLength": 29318122,
+      "maxIntensity": 56,
+      "mimeType": "image/jpeg",
+      "minIntensity": 56,
+      "name": "Specular",
+      "physicalSize": "2x2",
+      "resolution": "8192x8192",
+      "type": "specular",
+      "uri": "vlswfh3_8K_Specular.jpg"
+    }
+  ],
+  "meta": [
+    {
+      "key": "scanArea",
+      "name": "Scan Area",
+      "value": "2x2 m"
+    },
+    {
+      "key": "height",
+      "name": "Height",
+      "value": "0.006 m"
+    },
+    {
+      "key": "tileable",
+      "name": "Tileable",
+      "value": true
+    },
+    {
+      "key": "tiling_directions",
+      "name": "Tiling Directions",
+      "value": [
+        "x",
+        "y"
+      ]
+    },
+    {
+      "key": "texelDensity",
+      "name": "Texel Density",
+      "value": "4096 px/m"
+    },
+    {
+      "key": "calibration",
+      "name": "Calibration",
+      "value": "GretagMacbeth ColorChecker Color Rendition Chart"
+    },
+    {
+      "key": "scanner",
+      "name": "Scanner",
+      "value": "MKX"
+    }
+  ],
+  "models": [],
+  "name": "Painted Concrete",
+  "pack": null,
+  "physicalSize": null,
+  "points": 2,
+  "previews": {
+    "images": [
+      {
+        "contentLength": 219796,
+        "resolution": "360x360",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "vlswfh3_Grid_360.png"
+      },
+      {
+        "contentLength": 297612,
+        "resolution": "420x420",
+        "tags": [
+          "thumb"
+        ],
+        "uri": "vlswfh3_Grid_420.png"
+      },
+      {
+        "contentLength": 908804,
+        "resolution": "720x720",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "vlswfh3_Grid_720.png"
+      },
+      {
+        "contentLength": 1247580,
+        "resolution": "840x840",
+        "tags": [
+          "thumb",
+          "retina"
+        ],
+        "uri": "vlswfh3_Grid_840.png"
+      },
+      {
+        "contentLength": 2806395,
+        "resolution": "1440x768",
+        "tags": [
+          "preview",
+          "clay"
+        ],
+        "uri": "vlswfh3_PopupClay_1440.png"
+      },
+      {
+        "contentLength": 5380579,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview",
+          "clay"
+        ],
+        "uri": "vlswfh3_PopupClay_1920.png"
+      },
+      {
+        "contentLength": 11640041,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "clay",
+          "retina"
+        ],
+        "uri": "vlswfh3_PopupClay_2880.png"
+      },
+      {
+        "contentLength": 22764724,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "clay",
+          "retina"
+        ],
+        "uri": "vlswfh3_PopupClay_3840.png"
+      },
+      {
+        "contentLength": 2731278,
+        "resolution": "1440x768",
+        "tags": [
+          "preview",
+          "tiled"
+        ],
+        "uri": "vlswfh3_PopupTiled_1440.png"
+      },
+      {
+        "contentLength": 5180749,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview",
+          "tiled"
+        ],
+        "uri": "vlswfh3_PopupTiled_1920.png"
+      },
+      {
+        "contentLength": 11417361,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "tiled",
+          "retina"
+        ],
+        "uri": "vlswfh3_PopupTiled_2880.png"
+      },
+      {
+        "contentLength": 22358685,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "tiled",
+          "retina"
+        ],
+        "uri": "vlswfh3_PopupTiled_3840.png"
+      },
+      {
+        "contentLength": 2868262,
+        "resolution": "1440x768",
+        "tags": [
+          "preview"
+        ],
+        "uri": "vlswfh3_Popup_1440.png"
+      },
+      {
+        "contentLength": 5481181,
+        "resolution": "1920x1080",
+        "tags": [
+          "preview"
+        ],
+        "uri": "vlswfh3_Popup_1920.png"
+      },
+      {
+        "contentLength": 11891794,
+        "resolution": "2880x1536",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "vlswfh3_Popup_2880.png"
+      },
+      {
+        "contentLength": 23270624,
+        "resolution": "3840x2160",
+        "tags": [
+          "preview",
+          "retina"
+        ],
+        "uri": "vlswfh3_Popup_3840.png"
+      }
+    ],
+    "relativeSize": "1x1",
+    "scaleReferences": []
+  },
+  "process_date": "2024-04-16 21:13:36",
+  "properties": [],
+  "referencePreviews": {
+    "maps": [],
+    "models": []
+  },
+  "references": [],
+  "revised": false,
+  "revision": 0,
+  "semanticTags": {
+    "architectural_style": {},
+    "asset_type": "surface",
+    "city": "Myrtle Beach",
+    "color": [
+      "Brown",
+      "Yellow"
+    ],
+    "contains": [
+      "Paint",
+      "Concrete",
+      "Floor"
+    ],
+    "country": "United States",
+    "descriptive": [
+      "Flat",
+      "Smooth",
+      "Fresh",
+      "painted"
+    ],
+    "environment": [
+      "urban",
+      "rural"
+    ],
+    "industry": [
+      "archviz",
+      "games",
+      "VFX"
+    ],
+    "interior_exterior": [
+      "exterior"
+    ],
+    "locations": {
+      "Americas": {
+        "United States": {
+          "Myrtle Beach": {}
+        }
+      }
+    },
+    "maxSize": 2,
+    "minSize": 2,
+    "name": "Painted Concrete",
+    "orientation": [
+      "floor"
+    ],
+    "region": "Americas",
+    "resolution": 8192,
+    "state": [
+      "old"
+    ],
+    "subject_matter": "manmade",
+    "theme": [
+      "buildings",
+      "architecture",
+      "city",
+      "urban",
+      "myrtle-beach"
+    ]
+  },
+  "tags": [
+    "brown",
+    "yellow",
+    "myrtle beach",
+    "building",
+    "coastal",
+    "architecture",
+    "paint",
+    "concrete",
+    "floor",
+    "flat",
+    "smooth",
+    "fresh",
+    "dull"
+  ],
+  "texelDensity": 4096,
+  "texture_type": "basic",
+  "ue_plugin_archives": [
+    {
+      "contentLength": 282185589,
+      "gltfVersion": "2.0",
+      "tier": 0,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_0/vlswfh3_tier_0.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 99847749,
+      "gltfVersion": "2.0",
+      "tier": 1,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_1/vlswfh3_tier_1.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 22299251,
+      "gltfVersion": "2.0",
+      "tier": 2,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_2/vlswfh3_tier_2.zip",
+      "version": 1
+    },
+    {
+      "contentLength": 1651553,
+      "gltfVersion": "2.0",
+      "tier": 3,
+      "type": "gltf",
+      "uri": "ue_plugin_archives/tier_3/vlswfh3_tier_3.zip",
+      "version": 1
+    }
+  ],
+  "version": 2
+}

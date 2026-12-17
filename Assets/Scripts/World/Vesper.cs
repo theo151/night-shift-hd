@@ -171,9 +171,18 @@ namespace NightShift
             }
         }
 
+        static bool Persistent(Object o)
+        {
+#if UNITY_EDITOR
+            return UnityEditor.EditorUtility.IsPersistent(o);
+#else
+            return false;
+#endif
+        }
         void OnDestroy()
         {
-            foreach(var mesh in generated)if(mesh)Destroy(mesh);
+            foreach (var material in skylineMaterials) if (material && !Persistent(material)) Destroy(material);
+            foreach(var mesh in generated)if(mesh && !Persistent(mesh))Destroy(mesh);
             foreach(var silk in paper)Destroy(silk);
             if(coachGlass) Destroy(coachGlass);
             if(retail) Destroy(retail); if(atlas) Destroy(atlas);

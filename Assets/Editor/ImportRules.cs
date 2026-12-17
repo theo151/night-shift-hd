@@ -8,8 +8,70 @@ namespace NightShift.EditorTools
     public class ImportRules : AssetPostprocessor
     {
         public override uint GetVersion() => 3;   // bump to reimport every texture when these rules change
+        void OnPreprocessAudio()
+        {
+            if (!assetPath.StartsWith("Assets/Resources/StreetAudio/")) return;
+            var importer = (AudioImporter)assetImporter;
+            var settings = importer.defaultSampleSettings;
+            settings.loadType = AudioClipLoadType.DecompressOnLoad;
+            settings.compressionFormat = AudioCompressionFormat.PCM;
+            settings.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
+            importer.defaultSampleSettings = settings;
+            importer.loadInBackground = false;
+        }
+
         void OnPreprocessTexture()
         {
+            if (assetPath.StartsWith("Assets/Resources/StoryPortraits/"))
+            {
+                var atlas = (TextureImporter)assetImporter;
+                atlas.isReadable = true;
+                atlas.wrapMode = TextureWrapMode.Clamp;
+                atlas.npotScale = TextureImporterNPOTScale.None;
+                atlas.textureCompression = TextureImporterCompression.Uncompressed;
+                atlas.mipmapEnabled = false;
+                atlas.maxTextureSize = 2048;
+                return;
+            }
+
+            if(assetPath=="Assets/Resources/NightShiftTitleArt.png")
+            {
+                var artwork=(TextureImporter)assetImporter;
+                artwork.wrapMode=TextureWrapMode.Clamp;
+                artwork.npotScale=TextureImporterNPOTScale.None;
+                artwork.textureCompression=TextureImporterCompression.CompressedHQ;
+                artwork.mipmapEnabled=false;
+                artwork.maxTextureSize=2048;
+                return;
+            }
+
+            if (assetPath.StartsWith("Assets/Resources/Afterlight/"))
+            {
+                var source = (TextureImporter)assetImporter;
+                source.anisoLevel = 8;
+                source.filterMode = FilterMode.Trilinear;
+                source.textureCompression = TextureImporterCompression.CompressedHQ;
+                source.streamingMipmaps = true;
+                if (assetPath.EndsWith("_n.png")) source.textureType = TextureImporterType.NormalMap;
+                if (assetPath.EndsWith("_m.png")) source.sRGBTexture = false;
+                return;
+            }
+            if (assetPath.StartsWith("Assets/Resources/GlasslineTrees/"))
+            {
+                var tree = (TextureImporter)assetImporter;
+                tree.anisoLevel = 8;
+                tree.filterMode = FilterMode.Trilinear;
+                tree.textureCompression = TextureImporterCompression.CompressedHQ;
+                tree.streamingMipmaps = true;
+                if (assetPath.EndsWith("_normal.png")) tree.textureType = TextureImporterType.NormalMap;
+                if (assetPath.EndsWith("_leaf.png"))
+                {
+                    tree.alphaIsTransparency = true;
+                    tree.mipMapsPreserveCoverage = true;
+                    tree.alphaTestReferenceValue = .43f;
+                }
+                return;
+            }
             if (assetPath.StartsWith("Assets/Resources/Sky/"))
             {   // Poly Haven lat-long HDRIs → cubemaps for the HDRI sky
                 var si = (TextureImporter)assetImporter; si.textureShape = TextureImporterShape.TextureCube; si.generateCubemap = TextureImporterGenerateCubemap.Cylindrical;

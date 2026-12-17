@@ -17,9 +17,11 @@ namespace Reclaim
         {
             var root = new GameObject("Expressways").transform; root.SetParent(parent, false);
             con = K.M("Wall_concrete"); dark = K.M("Dark"); metal = K.M("Metal"); asphalt = K.M("Asphalt"); white = K.M("PaintWhite"); yellow = K.M("PaintYellow"); leaves = K.M("Leaves"); lamp = K.M("Lamp");
-            Deck(c, root, r, new Vector3(10 * P, 0, -2600), new Vector3(10 * P, 0, c.SizeZ + 2600), 31f);
+            // in open country the old expressways end in broken spans just past the apron
+            float reach = NightShift.Wilds.World.Planned != null ? 330 : 2600;
+            Deck(c, root, r, new Vector3(10 * P, 0, -reach), new Vector3(10 * P, 0, c.SizeZ + reach), 31f);
             yield return null;
-            Deck(c, root, r, new Vector3(-2600, 0, 9 * P), new Vector3(c.SizeX + 2600, 0, 9 * P), 21f);
+            Deck(c, root, r, new Vector3(-reach, 0, 9 * P), new Vector3(c.SizeX + reach, 0, 9 * P), 21f);
             yield return null;
         }
 
@@ -66,7 +68,11 @@ namespace Reclaim
                 Vector3 lo = p - side * .9f - dir * 1.3f, hi = p + side * .9f + dir * 1.3f + Vector3.up * (y - 4.6f);
                 Bx(mb, con, lo, hi);
                 Bx(mb, con, p - side * (Half * .75f) - dir * 1.4f + Vector3.up * (y - 4.9f), p + side * (Half * .75f) + dir * 1.4f + Vector3.up * (y - 3.4f));
-                if (inside) K.Collider(root, Vector3.Min(lo, hi), Vector3.Max(lo, hi) + Vector3.up * 1.2f, "Pier");
+                if (inside)
+                {
+                    K.Collider(root, Vector3.Min(lo, hi), Vector3.Max(lo, hi), "Expressway pier");
+                    Solid(s-1.4f,s+1.4f,-Half*.75f,Half*.75f,y-4.9f,y-3.4f,"Expressway pier cap");
+                }
                 // the Bloom climbing the pier, and weeds round its foot
                 if (r.Chance(.75f)) vines.Ivy(p + side * .92f, side, dir, 2.2f, r.Range(5f, y - 5));
                 if (r.Chance(.6f)) vines.Ivy(p - side * .92f, -side, -dir, 2.2f, r.Range(5f, y - 5));
@@ -103,7 +109,16 @@ namespace Reclaim
             }
             K.Flush(mb, "Expressway", root, true); K.Flush(glow, "ExpresswayLamps", root, false); K.Flush(leaf, "ExpresswayWeeds", root, false);
             if (vines.Verts > 0) vines.Bake(root, "Bloom");
-            K.Collider(root, Vector3.Min(W(0, -Half, y - 1.1f), W(len, Half, y)), Vector3.Max(W(0, -Half, y - 1.1f), W(len, Half, y + 1.15f)), "Deck");
+            void Solid(float start,float end,float left,float right,float bottom,float top,string name)
+            {
+                var a0=W(start,left,bottom); var b0=W(end,right,top);
+                K.Collider(root,Vector3.Min(a0,b0),Vector3.Max(a0,b0),name);
+            }
+            Solid(0,len,-Half,Half,y-1.1f,y+.06f,"Expressway road surface");
+            Solid(0,len,-Half*.55f,Half*.55f,y-3.4f,y-1.1f,"Expressway girder");
+            Solid(0,len,-Half,-Half+.45f,y,y+1.15f,"Expressway west parapet");
+            Solid(0,len,Half-.45f,Half,y,y+1.15f,"Expressway east parapet");
+            Solid(0,len,-.3f,.3f,y,y+.85f,"Expressway median");
         }
     }
 }

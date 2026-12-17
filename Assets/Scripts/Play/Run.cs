@@ -19,7 +19,7 @@ namespace NightShift
         public float clock, shiftLen = 270, shiftNow; public bool quotaMet, gateOpen, driving, over;
         public string clockStr = "22:00", leftStr = "4:30", endingKind; public int Quota => S.Quota();
         public Finale finale; readonly HashSet<string> radioDone = new(); float quietT = 25, lastDmg = -9; bool dawnWarned, lowBark, highBark;
-        public bool talking; public Fare talkFare; public float talkT; readonly Rng r = new(System.Environment.TickCount);
+        public bool talking; public Fare talkFare; public float talkT; Rng r = new(System.Environment.TickCount);
         readonly HashSet<TrafficCar> nearCool = new(); float nearScan;
         public string ThemeId => S.Theme;
 
@@ -32,11 +32,21 @@ namespace NightShift
         }
 
         // ------------------------------------------------------------------ the night
-        public void StartRun(int from) => StartCoroutine(StartRunCo(from));
+        bool skylineStart, depotStart;
+        public void StartRun(int from, bool onSkyline = false)
+        {
+            skylineStart = from == 0 && onSkyline;
+            depotStart = from == 0 && !onSkyline && !Capture.Requested(out _);
+            StartCoroutine(StartRunCo(from));
+        }
         IEnumerator StartRunCo(int from)
         {
             Crash.I?.Repair();
+            // tonight's seed: the shared daily Night Code, or a fresh one. Same seed, same night.
+            int seed = NightCode.Pending ?? Random.Range(100000, 999999); bool daily = NightCode.Pending.HasValue; NightCode.Pending = null;
+            Random.InitState(seed); r = new Rng(seed);
             S = new RunState();
+            Shift.Begin(this, seed, daily);
             var mods = new List<Mod>(Catalog.Modifiers); Shuffle(mods); S.modPool = mods;
             S.planMods[0] = mods[0].id; S.planMods[3] = mods[3 % mods.Count].id;
             var cp = Save.D.chapterPlan;
@@ -46,12 +56,19 @@ namespace NightShift
             if (from == 0) { Save.D.SetFlags(new Dictionary<string, string>()); Save.Write(); }
             if (S.crewId == "nana") S.AddMod(Catalog.Mods[r.Range(0, Catalog.Mods.Count)]);
             for (int k = 0; k < from; k++) { var pool = Catalog.Mods.FindAll(m => !S.mods.Contains(m)); S.AddMod(pool[r.Range(0, pool.Count)]); }
-            if (from == 0)
+            if (from == 0 && !skylineStart && !depotStart)
             {
                 bool done = false; Game.I.state = Game.State.Menu;
-                Screens.I.Scene(D.Scene("intro"), "Chapter 1 · Moss & Daughters · 21:58", () => done = true);
+                Screens.I.Scene(D.Scene("intro"), "Chapter 1 · Moss & Daughters · 23:58", () => done = true);
                 while (!done) yield return null;
                 Save.D.seenIntro = true; Save.Write();
+            }
+            // Moss's plate press: tonight's face
+            if (!Capture.Requested(out _) && !depotStart)
+            {
+                bool picked = false; Game.I.state = Game.State.Menu;
+                PlatePress.Open(p => { Shift.I.plate = p; Shift.I.log.plate = p.name; picked = true; });
+                while (!picked) yield return null;
             }
             StartDistrict(from);
         }
@@ -68,51 +85,208 @@ namespace NightShift
             Screens.I.Loading(D.ThemeName(th), D.ThemeKana(th), D.ThemeBlurb(th));
             yield return null; yield return null;
             int districtSeed=1000+i*77+r.Range(0,999);
-            if(i==0 && Game.I.prepared && City.I && City.Th.key==th){
+            if(i==0 && Game.I.prepared && City.I && City.Th.key==th && !(Shift.I && Shift.I.daily)){
                 Game.I.prepared=false;
                 DispatchLoad.Step(1,"READY");
                 Debug.Log("[Build] Reused opening district");
             }else yield return Game.I.BuildWorld(districtSeed,City.ThemeOf(th));
             yield return null;
             Look.I.Mood(th);
-            S.ApplyStats(car); car.lift = 1; car.boost = S.crewId == "soo" ? 1 : .45f;
+            S.ApplyStats(car); Shift.I?.ApplyCar(car); car.lift = 1; car.boost = S.crewId == "soo" ? 1 : .45f;
             S.masks = S.masksBase + (int)S.Mod("masks", 0) + (int)S.Deal("masks", 0); S.catUsed = false; S.cash = 0;
             shiftNow = shiftLen + S.Deal("clock", 0);
-            heat.Reset(); if (S.Mod("startHeat", 0) > 0) heat.heat = S.Mod("startHeat", 0) + .01f;
+            heat.Reset(); if (S.Mod("startHeat", 0) > 0) heat.heat = S.Mod("startHeat", 0) + .01f; if (Shift.I?.plate?.id == "corporate" && heat.heat < 1) heat.heat = 1.01f;
             clock = 0; quotaMet = false; S.finale = th == "spire"; dawnWarned = false; lowBark = false;
             var start = new Vector3(1 * City.P - City.Road * .35f, 0, 1 * City.P + 16);
-            car.Place(start, Vector3.forward); car.control = false; car.frozen = false;
+            bool elevatedDispatch = skylineStart && i == 0 && City.I.HasSkyline;
+            if (elevatedDispatch) start = City.SkylineWest + Vector3.left * 12;
+            bool atDepot = !elevatedDispatch && City.I.DepotBoard != null;
+            if (atDepot) car.Place(City.I.DepotCabSpot, City.I.DepotCabFacing);
+            else car.Place(start, elevatedDispatch ? Vector3.right : Vector3.forward);
+            car.control = false; car.frozen = false;
             ChaseCam.I.orbit = false; ChaseCam.I.Snap();
             Spire.I?.Cleanup();
             if (th == "spire") Gate.I.Hide();
             else { var c = City.I; Gate.I.Place(new Vector3((c.nx - 1) * City.P, 0, (c.nz - .5f) * City.P), Vector3.forward); }
-            fares.Build(City.I, S, Random.Range(1, 1 << 20));
+            fares.Build(City.I, S, Random.Range(1, 1 << 20), elevatedDispatch);
             yield return new WaitForSeconds(.3f);
             Screens.I.Loaded();
             bool done = false;
             var sc = D.Scene(th);
-            if (sc.Length > 0) { Screens.I.Scene(sc, $"Chapter {i + 1} · {D.ThemeName(th)}", () => done = true); while (!done) yield return null; }
-            if (th != "spire") { done = false; Screens.I.DistrictCard(th, i, S.Quota(), S.modifier, () => done = true); while (!done) yield return null; }
+            if (atDepot && i == 0 && depotStart) { depotStart = false; yield return DepotShift(th, sc); yield break; }
+            if (!elevatedDispatch && sc.Length > 0) { Screens.I.Scene(sc, $"Chapter {i + 1} · {D.ThemeName(th)}", () => done = true); while (!done) yield return null; }
+            if (!elevatedDispatch && th != "spire") { done = false; Screens.I.DistrictCard(th, i, S.Quota(), S.modifier, () => done = true); while (!done) yield return null; }
             if (th == "spire") { Spire.Build(City.I); finale = new Finale(this); }
             Go();
+            Shift.I?.OnDistrictStart(i, th);
+            if (elevatedDispatch) Hud.I.Voice("DOLORES", "West court. Our passenger’s waiting by the bay. East court is through the tower.", true);
             Bark("start");
-            if (i == 0) StartCoroutine(Later(2.5f, () => Hud.I.Voice("DOLORES", "WASD to drive. SPACE to drift. E to lift off, SPACE and C to climb and dive. Shift to boost. F swaps your holo-mask.", true)));
+            if (i == 0) StartCoroutine(Later(2.5f, () => Hud.I.Voice("DOLORES", "WASD to drive. SPACE to drift. E to lift off, SPACE and C to climb and dive. Shift to boost. F swaps your plates when nobody is watching.", true)));
         }
+        /// <summary>
+        /// The opening of a night on foot, in Moss &amp; Daughters Dispatch. Vell runs the counter, Moss is under the cab on
+        /// the lift, two drivers are on their break by the vending machine and one is smoking by the door. Talk to Vell:
+        /// she explains the night (the flood line, the quota, the cases) and offers tonight's three contracts. Pick one,
+        /// walk out to bay three, get in.
+        /// </summary>
+        IEnumerator DepotShift(string th, (string, string)[] chapterLines)
+        {
+            var c = City.I; Game.I.state = Game.State.OnFoot; Hud.I.Show(false);
+            Screens.I.Loaded(); Screens.I.ClearAll();
+            bool briefed = false, inCab = false, talking = false;
+            var cast = new List<GameObject>();
+            // ---- the people
+            int Body(string key) { var p = Peds.I; if (!p) return 0; for (int k = 0; k < p.BodyCount; k++) if (p.BodyName(k).Contains(key)) return k; return 0; }
+            GameObject Person(string mark, string body, string anim, int seed, string who, string prompt, Color? tint = null)
+            {
+                if (!Peds.I || !c.DepotMarks.TryGetValue(mark, out var m)) return null;
+                var go = Peds.I.Actor(Body(body), seed, anim, m.pos, m.yaw, c.DepotRoot, tint); if (!go) return null;
+                cast.Add(go);
+                var col = go.AddComponent<CapsuleCollider>(); col.center = Vector3.up * .9f; col.height = 1.8f; col.radius = .35f; col.isTrigger = true;
+                var it = go.AddComponent<Interactable>(); it.prompt = prompt; it.who = who; return go;
+            }
+            var vell = Person("vell", "claudia", "Idle", 11, "vell", "Talk to Vell  ·  Dispatch");
+            var moss = Person("moss", "eric", "Shrug", 23, "moss", "Talk to Moss  ·  Mechanic");
+            var drA = Person("driverA", "carla", "Talk", 37, "driver", "Talk to Ines  ·  Driver");
+            var drB = Person("driverB", "mike", "Idle", 41, "driver2", "Talk to Teodor  ·  Driver");
+            var smk = Person("smoker", "carla", "Lean", 53, "smoker", "Talk to Yusra  ·  Driver");
+            // K-7, the workshop android, holding the inspection lamp under the lift
+            if (Peds.I && c.DepotMarks.TryGetValue("moss", out var km)) { var k7 = Peds.I.CastActor(Resources.Load<GameObject>("Cast/MechanicRobot") ? "MechanicRobot" : "Android", 7, "Idle", km.pos + new Vector3(3.4f, 0, .2f), -35, c.DepotRoot); if (k7) { cast.Add(k7); var col = k7.AddComponent<CapsuleCollider>(); col.center = Vector3.up * .9f; col.height = 1.8f; col.radius = .35f; col.isTrigger = true; var it = k7.AddComponent<Interactable>(); it.prompt = "Talk to K-7  ·  Workshop unit"; it.who = "k7"; if (k7.GetComponentInChildren<Animation>()) k7.AddComponent<RobotFidget>(); } }
+            // Noor, the cab tech, at the workshop terminal: she keeps the dash pads running
+            GameObject noor = null;
+            if (Peds.I && c.DepotMarks.TryGetValue("noor", out var kk) && Resources.Load<GameObject>("Cast/CyborgGirl"))
+            {
+                noor = Peds.I.CastActor("CyborgGirl", 19, "Idle", kk.pos, kk.yaw, c.DepotRoot);
+                if (noor) { cast.Add(noor); var col = noor.AddComponent<CapsuleCollider>(); col.center = Vector3.up * .9f; col.height = 1.8f; col.radius = .35f; col.isTrigger = true; var it = noor.AddComponent<Interactable>(); it.prompt = "Talk to Noor  ·  Cab tech"; it.who = "noor"; }
+            }
+            // a cab on the lift in the workshop, under repair: the spare. Seated on the pads, a front wheel off and leaning on the post.
+            if (c.DepotMarks.TryGetValue("liftCab", out var lc))
+            {
+                var spare = Nsm.Get("cab3").Spawn("Cab", c.DepotRoot); spare.name = "Spare cab on the lift";
+                spare.transform.SetPositionAndRotation(lc.pos, Quaternion.Euler(0, lc.yaw, 0));
+                var rends = spare.GetComponentsInChildren<Renderer>();
+                if (rends.Length > 0)
+                {
+                    var b = rends[0].bounds; foreach (var rr in rends) b.Encapsulate(rr.bounds);
+                    // the sills sit on the pads; the wheels hang a hand's width below them
+                    spare.transform.position += Vector3.up * (lc.pos.y - .24f - b.min.y);
+                    foreach (var rr in rends)
+                    {
+                        var n = rr.name.ToLowerInvariant(); var lp = spare.transform.InverseTransformPoint(rr.bounds.center);
+                        if (n.Contains("wheel") && lp.z > .5f && lp.x > .2f)
+                        {
+                            var wt = rr.transform; wt.SetParent(c.DepotRoot, true);
+                            wt.position = lc.pos - Vector3.up * (lc.pos.y - City.Kerb) + new Vector3(2.25f, rr.bounds.extents.y + .02f, 1.1f);
+                            wt.rotation = Quaternion.Euler(0, 90, 12) * wt.rotation; break;
+                        }
+                    }
+                    b = rends[0].bounds; foreach (var rr in rends) if (rr) b.Encapsulate(rr.bounds);
+                    var bc = spare.AddComponent<BoxCollider>(); bc.center = spare.transform.InverseTransformPoint(b.center); bc.size = spare.transform.InverseTransformVector(b.size); bc.size = new Vector3(Mathf.Abs(bc.size.x), Mathf.Abs(bc.size.y), Mathf.Abs(bc.size.z));
+                }
+                cast.Add(spare);
+            }
+
+            Transform Head(GameObject go) { if (!go) return null; var an = go.GetComponent<Animator>(); return an ? an.GetBoneTransform(HumanBodyBones.Head) : go.transform; }
+            void Anim(GameObject go, string group) { if (go && go.TryGetComponent<HumanAnim>(out var h)) h.Set(group, 1); }
+
+            // ---- a short exchange with someone; ends with an optional callback
+            void Chat(GameObject who, (string, string)[] lines, System.Action after = null)
+            {
+                if (talking || !who) return; talking = true;
+                OnFoot.I?.Focus(Head(who)); Anim(who, "Talk");
+                Screens.I.Scene(lines, null, () => { talking = false; OnFoot.I?.Focus(null); Anim(who, who == vell ? "Idle" : who == moss ? "Shrug" : "Talk"); after?.Invoke(); });
+            }
+            var mossLines = new (string, string)[] { ("moss", "Engine's warm. If the dash starts ticking again, smack it right above the meter. That's the whole repair."), ("moss", "And if someone gives you an address that isn't on the map, take them anyway. Halcyon deletes the streets it doesn't want.") };
+            var smalltalk = new System.Collections.Generic.Dictionary<string, (string, string)[]>
+            {
+                ["driver"] = new[] { ("INES", "They moved the evacuation line again. Third time this month."), ("INES", "If you're out past the market, watch the drones over the tram bridge. They sit there now.") },
+                ["driver2"] = new[] { ("TEODOR", "That's mine up on the lift. Moss says Thursday. Moss always says Thursday."), ("TEODOR", "Vell's looking for you, by the way. She's got that face on.") },
+                ["noor"] = new[] { ("NOOR", "Moss lets me use the terminal as long as I keep the dash pads running. Yours shows the jobs Halcyon tries to bury."), ("NOOR", "If a drone gets a clean look at you, break line of sight. I can scrub a plate. I can't scrub what it already saw.") },
+                ["k7"] = new[] { ("K-7", "Bay three's brake lines are new. Bay three's driver is not."), ("K-7", "Moss says I'm not allowed to drive. I have read the manual four hundred times.") },
+                ["smoker"] = new[] { ("YUSRA", "Nine days of rain. I've been counting."), ("YUSRA", "Bring back a fare that tips and I'll buy you a coffee from the bad machine.") },
+            };
+            // ---- the cab's driver door
+            var door = new GameObject("Driver door"); door.transform.SetParent(car.transform, false); door.transform.localPosition = new Vector3(0, .9f, 0);
+            var dc = door.AddComponent<BoxCollider>(); dc.isTrigger = true; dc.size = new Vector3(2.6f, 1.8f, 5.2f);
+            var di = door.AddComponent<Interactable>(); di.prompt = "Get in the cab"; di.active = true; di.reach = 3.4f; di.onUse = () => inCab = true;
+            c.DepotBoard.active = false; c.DepotBoard.prompt = "Tonight's board  ·  talk to Vell";
+
+            // ---- the briefing
+            void Brief()
+            {
+                var lines = new List<(string, string)>
+                {
+                    ("vell", "There you are. The coffee's fresh, so it's terrible. Come here, I'll run you through tonight."),
+                    ("vell", "Halcyon moves the evacuation line at dawn. Everything below the Spine floods with Bloom, and anyone still down there is stuck."),
+                    ("vell", "So, fares first. Make quota in each district before its gates lock, or you're on the wrong side of them when they do."),
+                    ("vell", "Then the job we don't write on the board. Juno's people are moving three cases across the city. If someone hands you one, you take it. You don't open it."),
+                    ("vell", "Jobs come up on the pad on your dash. Pick one, follow the gold line. If a drone gets a good look at you, break its line of sight. Bridges, awnings, steam."),
+                };
+                lines.AddRange(chapterLines);
+                lines.Add(("vell", "Three contracts came in for tonight. Pick one."));
+                Chat(vell, lines.ToArray(), () =>
+                {
+                    // tonight's contract: three of the unlocked plates, offered as Vell's jobs
+                    var pool = Plates.All.FindAll(p => p.Unlocked); Shuffle(pool); if (pool.Count > 3) pool = pool.GetRange(0, 3);
+                    var opts = pool.ConvertAll(p => $"<color={p.col}>{p.name}</color>   {p.effect}   <color=#ff8a7a>Cost: {p.cost}</color>").ToArray();
+                    OnFoot.I?.Focus(Head(vell)); talking = true;
+                    OnFoot.I?.Choose(opts, k =>
+                    {
+                        var p = pool[k]; Shift.I.plate = p; Shift.I.log.plate = p.name; Save.D.plate = p.id; Save.Write();
+                        talking = false;
+                        Chat(vell, new[] { ("vell", $"{p.name}. Good choice, probably. Bay three. Moss topped up the lift cells. Go.") }, () =>
+                        {
+                            briefed = true; di.prompt = "Get in the cab"; di.active = true; c.DepotBoard.prompt = $"Tonight: {D.ThemeName(th)}";
+                        });
+                    });
+                });
+            }
+            OnFoot.Begin(c.DepotSpawn, c.DepotSpawnYaw, it =>
+            {
+                if (talking) return;
+                if (it.who == "vell") { if (!briefed) Brief(); else Chat(vell, new[] { ("vell", "Bay three. Go on, the meter doesn't run itself.") }); }
+                else if (it.who == "moss") Chat(moss, mossLines);
+                else if (it.who != null && smalltalk.TryGetValue(it.who, out var l)) Chat(it.who == "driver" ? drA : it.who == "driver2" ? drB : it.who == "k7" || it.who == "noor" ? it.gameObject : smk, l);
+            });
+            OnFoot.I?.Mark(car.transform, "YOUR CAB");
+            Hud.I.Voice("vell", "Your cab's out in bay three. The one on the lift is Teodor's, don't touch it. Come see me at the counter first.", true);
+            Save.D.seenIntro = true; Save.Write();
+            while (!inCab) yield return null;
+            if (!briefed)
+            {
+                // skipped the counter: Vell gives you the short version over the radio, on your usual contract
+                var p = Plates.ById(Save.D.plate) ?? Plates.All[0]; Shift.I.plate = p; Shift.I.log.plate = p.name;
+                StartCoroutine(Later(2f, () => Hud.I.Voice("vell", "You walked straight past me. Fine. Fares first, make quota before the gates lock at dawn.", true)));
+                StartCoroutine(Later(7f, () => Hud.I.Voice("vell", "If anyone hands you a case tonight, take it and don't open it. Jobs are on your dash pad.", true)));
+            }
+            // climb in: a beat in the cockpit, then the shift
+            Hud.I.Flash(Color.black); Screens.I.ClearAll(); NightShift.Voice.Stop();
+            OnFoot.I?.Mark(null, null); OnFoot.I?.End(); Destroy(door);
+            ChaseCam.I.view = 3; Go(); Game.I.state = Game.State.Drive;
+            Hud.I.Banner(D.ThemeName(th).ToUpperInvariant(), $"Quota ¢{S.Quota()}  ·  the gate's open, the street's yours", "#f4e83a", 4f);
+            Shift.I?.OnDistrictStart(0, th);
+            Bark("start");
+            StartCoroutine(Later(3.2f, () => { if (ChaseCam.I.view == 3) ChaseCam.I.view = 0; }));
+            StartCoroutine(Later(4.5f, () => Hud.I.Voice("DOLORES", Controls.Connected ? "Right trigger to drive, A to drift, right bumper to boost, Y to fly. D-pad right opens the job pad." : "WASD to drive. Space to drift. Shift to boost. E to lift off. Tab opens the job pad.", true)));
+        }
+
         void Go()
         {
             car.control = true; driving = true; Time.timeScale = 1; Game.I.state = Game.State.Drive;
             ChaseCam.I.orbit = false; ChaseCam.I.cine = false; ChaseCam.I.enabled = true; ChaseCam.I.Snap();
-            Screens.I.ClearAll(); Hud.I.BuildMap(City.I); Hud.I.Show(true);
+            Screens.I.ClearAll(); Hud.I.BuildMap(City.I); Hud.I.Show(true); JobPad.Ensure();
         }
         IEnumerator Later(float t, System.Action a) { yield return new WaitForSeconds(t); a(); }
 
         public void EndDistrict() { if (!driving) return; StartCoroutine(EndDistrictCo()); }
         IEnumerator EndDistrictCo()
         {
+            bool deliveredStory=fares.DeliveredStory;
             driving = false; car.Release(); Game.I.state = Game.State.Menu; Hud.I.Show(false); Hud.I.CloseHail(); fares.Clear(); heat.Reset();
             if (S.crewId == "moss") S.hull = Mathf.Min(S.hullMax, S.hull + 1);
             Sfx.Play("chime");
             var th = S.Theme; var end = new List<(string, string)>(D.Scene(th + "_end"));
+            if (!deliveredStory) end.InsertRange(0,D.Scene(th+"_handoff"));
             if (th == "stacks") { S.flags["kikiCode"] = "1"; var f = Save.D.Flags(); f["kikiCode"] = "1"; Save.D.SetFlags(f); Save.Write(); }
             if (S.di == 2) end.AddRange(D.Scene("cases_done"));
             if (end.Count > 0) { bool done = false; Screens.I.Scene(end.ToArray(), $"End of chapter {S.di + 1} · {D.ThemeName(th)}", () => done = true); while (!done) yield return null; }
@@ -143,6 +317,7 @@ namespace NightShift
         public void EndRun(string kind) { if (over) return; StartCoroutine(EndRunCo(kind)); }
         IEnumerator EndRunCo(string kind)
         {
+            DawnWave.Stop(); OnFoot.I?.End();
             over = true; driving = false; car.Release(); Game.I.state = Game.State.Menu; Hud.I.Show(false); Hud.I.CloseHail(); enc.Abort(); fares.Clear(); heat.Reset();
             Sfx.Play(kind == "dawn" ? "chime" : "boom");
             bool done = false;
@@ -161,6 +336,8 @@ namespace NightShift
             if (kind == "dawn") { sv.dawns++; sv.chapter = 0; sv.chapterPlan.Clear(); }
             sv.bestCash = Mathf.Max(sv.bestCash, S.total); sv.best = Mathf.Max(sv.best, S.di); Save.Write();
             Spire.I?.Cleanup();
+            yield return ShiftReceipt.Show(kind, S);
+            DarkHours.End(); NightRiders.Reset(); if (Shift.I != null) Destroy(Shift.I.gameObject);
             Screens.I.Results(kind, S, scrap, rep, () => Game.I.EndNight());
         }
 
@@ -169,11 +346,13 @@ namespace NightShift
         {
             if (!driving || over || car == null || Game.I.state != Game.State.Drive) return;
             float dt = Time.deltaTime;
-            if (Input.GetKeyDown(KeyCode.F)) UseMask();
-            if (heat.hail != null) { for (int k = 0; k < 3; k++) if (Input.GetKeyDown(KeyCode.Alpha1 + k)) heat.Answer(k, S); Hud.I.HailTimer(heat.hail != null ? heat.hail.t / 11 : 0); }
-            else if (talking) { for (int k = 0; k < 2; k++) if (Input.GetKeyDown(KeyCode.Alpha1 + k)) AnswerTalk(k); talkT -= dt; Hud.I.HailTimer(talkT / 12); if (talking && talkT <= 0) { talking = false; Hud.I.CloseHail(); } }
+            if (Controls.Mask) UseMask();
+            int pick = Controls.Choice; if (heat.hail != null) { for (int k = 0; k < 3; k++) if (Input.GetKeyDown(KeyCode.Alpha1 + k) || pick == k) heat.Answer(k, S); Hud.I.HailTimer(heat.hail != null ? heat.hail.t / 11 : 0); }
+            else if (talking) { for (int k = 0; k < 2; k++) if (Input.GetKeyDown(KeyCode.Alpha1 + k) || (pick == 0 && k == 0) || (pick == 2 && k == 1)) AnswerTalk(k); talkT -= dt; Hud.I.HailTimer(talkT / 12); if (talking && talkT <= 0) { talking = false; Hud.I.CloseHail(); } }
+            Controls.Tick(car.drifting ? .12f + .25f * Mathf.Clamp01(car.driftCharge) : 0, heat.Level > 0 ? (Mathf.Repeat(Time.time * 2, 1) < .5f ? new Color(1, 0, .05f) : new Color(0, .1f, 1)) : new Color(.37f, .95f, 1f));
             bool encOn = enc.Tick(dt);
             if (!encOn) { fares.Tick(dt, car); heat.Tick(dt, car, S); }
+            if (!encOn && Shift.I != null) { Shift.I.Tick(dt); }
             if (S.Mod("boostRegen", 0) > 0) car.boost = Mathf.Min(1, car.boost + dt * .02f * S.Deal("boostFill", 1));
             if (S.Mod("freeClimb", 0) > 0 && car.flying && car.climbIn) car.lift = Mathf.Min(1, car.lift + dt * .03f);
             if (S.Deal("minHeat", 0) > 0 && heat.heat < 1) heat.heat = 1.01f;
@@ -193,10 +372,12 @@ namespace NightShift
             }
             if (!encOn) clock += dt;
             float left = Mathf.Max(0, shiftNow - clock);
-            float night = (S.di + clock / shiftNow) / 4f; float mins = 22 * 60 + night * (7 * 60 + 52);
-            clockStr = $"{(int)(mins / 60) % 24:00}:{(int)(mins % 60):00}";
+            // the Dark Hours: 00:00 at the first kerb, 05:00 when the Dawn Wave lands on the Spire
+            float prog = S.finale ? 1 - (finale?.t ?? 0) / Mathf.Max(1, finale?.total ?? 180) : clock / Mathf.Max(1, shiftNow);
+            float night = Shift.NightK(S.di, prog);
+            clockStr = Shift.Clock(Shift.Minutes(S.di, prog));
             leftStr = S.finale ? T(finale?.t ?? 0) : T(left);
-            Look.I.Night(Mathf.Clamp01(night));
+            Look.I.Night(Mathf.Clamp01(night / .9f));
             if (!S.finale)
             {
                 if (S.cash >= S.Quota() && !quotaMet)
@@ -206,7 +387,7 @@ namespace NightShift
                     else Hud.I.Voice("juno", "You've made quota, so come and get me. I'm in the Saint's head, and I'm not walking to the Spire.", true);
                     Hud.I.Banner("QUOTA MET", "The bridge north is open. Keep earning, or leave whenever you like.", "#7affb0", 4.2f); Sfx.Play("chime"); Bark("quota");
                 }
-                if (left < 45 && !dawnWarned) { dawnWarned = true; Hud.I.Banner("THE BLOOM IS WAKING", quotaMet ? "Get to the bridge." : "Make quota before it closes.", "#7affb0"); Bark("dawnSoon"); }
+                if (left < 45 && !dawnWarned) { dawnWarned = true; Hud.I.Banner("THE GATES ARE CLOSING", quotaMet ? "Get to the bridge north." : "Make quota before the district locks down.", "#FFC857"); Bark("dawnSoon"); }
                 if (gateOpen && Gate.I.Reached(car.transform.position) && car.transform.position.y < 40)
                 {
                     if (fares.active != null && fares.active.dest.gate) { int pay = Mathf.RoundToInt(fares.active.pay); S.cash += pay; S.total += pay; fares.active = null; }
@@ -249,11 +430,11 @@ namespace NightShift
             if (!driving) return;
             switch (e)
             {
-                case "land":
+                case "land": Controls.Rumble(Mathf.Clamp01(k * .03f), Mathf.Clamp01(k * .02f), .15f);
                     if (S.Mod("roofRat", 0) > 0 && car.transform.position.y > 6) { car.lift = Mathf.Min(1, car.lift + .25f); car.boost = Mathf.Min(1, car.boost + .25f); Hud.I.Pop("ROOF RAT", "LIFT + BOOST", "#4af0ff"); }
                     CamShake.Kick(Mathf.Min(.8f, k * .04f));
                     if (car.lastAir > .6f) Style(Mathf.RoundToInt(car.lastAir * 40), $"AIR {car.lastAir:0.0}s", "#4af0ff");
-                    if (k > 23 && S.Mod("feather", 0) <= 0) Damage(1, "landing");
+                    if (k > 30 && S.Mod("feather", 0) <= 0) Damage(1, "landing");
                     if (S.Mod("feather", 0) > 0) car.boost = Mathf.Min(1, car.boost + .1f);
                     if (car.lastAir > 1.2f && Random.value < .4f) Bark("air");
                     break;
@@ -268,23 +449,46 @@ namespace NightShift
                         fares.Note("drift", t); break;
                     }
                 case "liftOn": Hud.I.Banner("FLYING", "SPACE climb · C descend · E land", "#4af0ff", 3.2f); if (Random.value < .5f) Bark("liftOn"); fares.Note("air", .3f); break;
+                case "liftOff": Hud.I.Banner("LANDING", "E to abort the approach", "#4af0ff", 2.3f); break;
+                case "wallride": if (k < .6f) Hud.I.Pop("WALL RIDE", "", "#f4e83a"); Style(18, "", "#f4e83a", true); Controls.Rumble(0, .2f, .5f); break;
+                case "wallrideEnd": Style(Mathf.RoundToInt(k * 40), $"WALL {k:0.0}s", "#f4e83a"); break;
                 case "noCharge": Sfx.Play("hit", .4f, 1.5f); Bark("noCharge"); break;
                 case "chargeOut": Sfx.Play("hit", .4f, 1.5f); Bark("chargeOut"); break;
             }
         }
+        float pedLine = -99;
         public void OnImpact(Crash.Hit h, Collision c)
         {
             if (!driving || over || car.frozen) return;
+            if (car.wallRiding || c.collider.GetComponentInParent<WallRide>() != null) return;   // riding walls never cost hull
             var tc = c.rigidbody != null ? c.rigidbody.GetComponent<TrafficCar>() : null;
             if (tc != null)
             {
-                float kk = h.closing; fares.Note("hit"); heat.Add(kk > 8 ? .45f : .15f, "traffic");
+                float kk = h.closing;
+                // takedown: hit a car hard enough while you're moving fast and it's theirs to lose, not yours
+                if (kk > 9 && car.Speed > 14 && Vector3.Dot(car.rb.linearVelocity.normalized, -h.normal) > .35f)
+                {
+                    tc.Hit(4); var push = (c.rigidbody.worldCenterOfMass - car.rb.worldCenterOfMass).normalized + Vector3.up * .35f;
+                    c.rigidbody.AddForce(push * kk * c.rigidbody.mass * .55f, ForceMode.Impulse);
+                    c.rigidbody.AddTorque(Random.onUnitSphere * c.rigidbody.mass * 4, ForceMode.Impulse);
+                    Crash.I?.HitStop(.14f); CamShake.Kick(1f); Controls.Rumble(.9f, .6f, .3f);
+                    Style(120, "TAKEDOWN", "#ff5c50"); Sfx.Play("boom", .5f, 1.2f);
+                    if (heat.Witnessed(car.transform.position)) heat.Add(.6f, "traffic");
+                    return;
+                }
+                fares.Note("hit"); heat.Add(kk > 8 ? .45f : .15f, "traffic");
                 int pips = Crash.Pips(h); if (S.Mod("shuntSafe", 0) > 0) pips = Mathf.Max(0, pips - 1);
                 if (pips > 0 && S.Mod("bull", 0) <= 0) Damage(pips, "traffic"); else if (kk > 4) Style(15, "SHUNT", "#ff5ec4");
                 return;
             }
             if (c.gameObject.layer == 12) { Sfx.Play("hit", .5f, 1.3f); Style(10, "SMASH", "#efe6d8"); heat.Add(.06f, "smash"); if (S.Mod("bull", 0) > 0) S.cash += 5; if (S.Mod("scav", 0) > 0) { S.cash += (int)S.Mod("scav", 0); S.total += (int)S.Mod("scav", 0); } return; }
-            if (c.gameObject.layer == 11) { heat.Add(1.2f, "ped"); Hud.I.Voice("INSOMNIA", "They got back up, and now they're shouting. Shouting is a good sign, medically."); return; }
+            if (c.gameObject.layer == 11)
+            {
+                // only a crime if Halcyon saw it
+                if (heat.Witnessed(c.transform.position)) { heat.Add(1.2f, "ped"); Hud.I.Pop("WITNESSED", "HEAT +1", "#ff2a6d"); Hud.I.Voice("METER", "A drone saw that. Get out of its sight."); }
+                else if (Time.time - pedLine > 20) { pedLine = Time.time; Hud.I.Voice("INSOMNIA", "They got back up, and now they're shouting. No drone saw it."); }
+                return;
+            }
             if (h.severity > 3) fares.Note("hit");
             int p = Crash.Pips(h); if (S.Mod("tough", 0) > 0) p = Mathf.Max(0, p - 1); if (p > 0 && S.Deal("crash2", 0) > 0) p++;
             if (p > 0) { Damage(p, "crash"); BreakCombo(); if (Random.value < .4f) Bark("crash"); }
@@ -295,7 +499,7 @@ namespace NightShift
         {
             if (S.Mod("boostShield", 0) > 0 && car.boosting) { Hud.I.Pop("REDLINE", "NO DAMAGE", "#ff5ec4"); return; }
             if (S.streak > 0) { S.streak = 0; Hud.I.Pop("STREAK LOST", "", "#ff2a6d"); }
-            if (Time.time - lastDmg < .45f) return; lastDmg = Time.time;
+            if (Time.time - lastDmg < .9f) return; lastDmg = Time.time;
             S.hull = Mathf.Max(0, S.hull - k); fares.Note("hit"); Sfx.Play("hit", Mathf.Clamp01(.45f + k * .2f)); CamShake.Kick(.5f + k * .25f); Hud.I.Hurt(k);
             Crash.I?.SetHealth(S.hull / (float)Mathf.Max(1, S.hullMax));
             if (S.hull <= 0)
@@ -309,7 +513,50 @@ namespace NightShift
             // see it happen: the engine dies and the cab rolls to a stop under its own physics, smoking and burning
             driving = false; car.Release(); Hud.I.CloseHail();
             if (Crash.I != null) yield return Crash.I.Wreck();
-            driving = true; EndRun("wreck");
+            // the night goes on: a recovery truck rights the cab where it died and Moss docks the tow from your takings
+            yield return Recover();
+        }
+
+        /// <summary>Puts the totalled cab back on its wheels at (or right beside) the wreck, repaired, for a tow fee.</summary>
+        IEnumerator Recover()
+        {
+            var at = car.transform.position; var fw = car.transform.forward; fw.y = 0; if (fw.sqrMagnitude < .01f) fw = Vector3.forward; fw.Normalize();
+            Hud.I.Flash(Color.black);
+            yield return new WaitForSecondsRealtime(.35f);
+            Vector3 spot; Vector3 dir;
+            if (!Drivable(at, fw, out spot)) { RoadNear(at, out spot, out dir); fw = dir; }
+            Crash.I?.Repair();
+            car.Place(spot, fw); car.control = true; car.frozen = false;
+            int fee = Mathf.Min(S.cash, 35 + S.di * 15); S.cash -= fee; S.hull = S.hullMax; S.wrecks++;
+            heat.heat = Mathf.Max(0, heat.heat - 1); BreakCombo();
+            ChaseCam.I.Snap(); driving = true;
+            Hud.I.Banner("RECOVERED", fee > 0 ? $"Tow and patch-up: ¢{fee}" : "Moss put the tow on your tab.", "#5ef4ff", 3f);
+            Bark("recovered", .8f);
+        }
+        static bool Drivable(Vector3 at, Vector3 fw, out Vector3 spot)
+        {
+            spot = at;
+            if (!Physics.Raycast(at + Vector3.up * 2.5f, Vector3.down, out var hit, 8, ~(1 << 8 | 1 << 13 | 1 << 11 | 1 << 2), QueryTriggerInteraction.Ignore)) return false;
+            if (hit.normal.y < .9f) return false;
+            spot = hit.point + Vector3.up * .05f;
+            var rot = Quaternion.LookRotation(fw);
+            return !Physics.CheckBox(spot + Vector3.up * 1.1f, new Vector3(1.1f, .7f, 2.6f), rot, ~(1 << 8 | 1 << 13 | 1 << 11 | 1 << 2 | 1 << 9), QueryTriggerInteraction.Ignore);
+        }
+        /// <summary>The nearest lane on the street grid, stepped along until it is clear.</summary>
+        static void RoadNear(Vector3 at, out Vector3 spot, out Vector3 dir)
+        {
+            float P = City.P, lane = City.Road * .35f;
+            float gx = Mathf.Round(at.x / P) * P, gz = Mathf.Round(at.z / P) * P;
+            bool alongZ = Mathf.Abs(at.x - gx) < Mathf.Abs(at.z - gz);
+            dir = alongZ ? Vector3.forward : Vector3.right;
+            var basePt = alongZ ? new Vector3(gx - lane, 0, at.z) : new Vector3(at.x, 0, gz + lane);
+            spot = basePt;
+            for (int k = 0; k < 24; k++)
+            {
+                var p = basePt + dir * (k % 2 == 0 ? k * 3 : -k * 3);
+                if (Drivable(new Vector3(p.x, 3, p.z), dir, out var s)) { spot = s; return; }
+            }
+            spot = new Vector3(basePt.x, .05f, basePt.z);
         }
         public void Style(float pts, string label, string col, bool silent = false)
         {
@@ -325,21 +572,28 @@ namespace NightShift
             S.combo = 0; S.mult = 1;
         }
         public void BreakCombo() { if (S.combo > 0) { S.combo = 0; S.mult = 1; Hud.I.Pop("COMBO LOST", "", "#ff2a6d"); } }
-        public void Bark(string kind, float prob = 1) { if (Random.value > prob) return; var (who, text) = D.Bark(kind, r); if (who != null) Hud.I.Voice(who, text); }
+        public void Bark(string kind, float prob = 1)
+        {
+            if (Random.value > prob) return;
+            // the Dash Parliament takes most of the lines now; the original voices still get theirs
+            if (Parliament.Has(kind) && Random.value < .62f) { Parliament.Say(kind); return; }
+            var (who, text) = D.Bark(kind, r); if (who != null) Hud.I.Voice(who, text);
+        }
 
         public void UseMask()
         {
             if (S.masks <= 0 && S.wares.Contains("plates")) { S.DropWare("plates"); S.masks++; Hud.I.Pop("SPARE PLATES", "from the trunk", "#ffb000"); }
             heat.UseMask(car, S);
         }
-        public void StartTalk(Fare f) { talking = true; talkFare = f; talkT = 12; Sfx.Play("chime", .5f, 1.5f); Hud.I.Talk(f, S, AnswerTalk); }
+        public void StartTalk(Fare f) { if (Cab.I != null && Cab.I.cockpit != null) ChaseCam.I.Force(3, 13); talking = true; talkFare = f; talkT = 12; Sfx.Play("chime", .5f, 1.5f); Hud.I.Talk(f, S, AnswerTalk); }
         public void AnswerTalk(int i)
         {
             if (!talking) return; talking = false; var f = talkFare;
-            var a = D.L(D.G(f.pax.talk, "a")); if (a == null || i >= a.Count) return;
-            var opt = D.L(a[i]); string reply = (string)opt[1]; string sk = ((string)opt[2]).ToUpperInvariant(); int diff = 8 + (i > 0 ? 2 : 0);
+            var a = D.L(D.G(f.pax.talk, "a")); if (a == null || i < 0 || i >= a.Count) return;
+            var opt = D.L(a[i]); string sk = ((string)opt[2]).ToUpperInvariant(); int diff = 8 + (i > 0 ? 2 : 0);
             int d1 = Random.Range(1, 7), d2 = Random.Range(1, 7); int k = S.Skill(sk);
             bool win = d1 + d2 == 12 || (d1 + d2 != 2 && d1 + d2 + k >= diff);
+            string reply=win?(string)opt[1]:opt.Count>3&&opt[3] is string failure?failure:"The passenger lets the question pass and looks back out at the street.";
             f.talkGood = win; Hud.I.TalkResult(reply, new Roll { skill = sk, d1 = d1, d2 = d2, sk = k, diff = diff, win = win });
         }
 
@@ -349,9 +603,11 @@ namespace NightShift
             if (f.dest.gate && quotaMet) OpenGate();
             Sfx.Play("chime", .6f, 1.2f); Hud.I.PaxCard(f, "board", 0, 0, false); Bark("pickup", .35f); S.passengerSkill = null;
             if (f.pax.trait == "wanted") heat.Add(2, "wanted");
+            Shift.I?.OnBoard(f);
         }
         public void OnDeliver(Fare f, int total, int stars, bool good)
         {
+            if (Shift.I != null) total = Shift.I.OnDeliver(f, total, stars);
             if (S.Mod("streak", 0) > 0) { if (S.streak > 0) total += Mathf.RoundToInt(total * .1f * S.streak); S.streak++; if (S.streak > 1) Hud.I.Banner($"HOT STREAK ×{S.streak}", $"+{(S.streak - 1) * 10}% on the next fare", "#ffb000", 1.8f); }
             Sfx.Play("coin"); S.cash += total; S.total += total; S.fares++; S.stars += stars;
             Hud.I.PaxCard(f, "deliver", total, stars, good); BankCombo(f);
@@ -366,8 +622,13 @@ namespace NightShift
     /// <summary>The finale: fly Juno through three relay rings climbing the Spire, then land on the irrigation crown.</summary>
     public class Finale
     {
-        readonly Run run; public float t = 180; public int stage; bool talked;
-        public Finale(Run r) { run = r; Run.I.heat.heat = 3; r.car.lift = 1; Hud.I.Voice("juno", "Fly us through the relay rings, then set us down on the crown and I'll do the rest.", true); }
+        readonly Run run; public float t = 180, total = 180; public int stage; bool talked;
+        public Finale(Run r)
+        {
+            run = r; Run.I.heat.heat = 3; r.car.lift = 1; Hud.I.Voice("juno", "Fly us through the relay rings, then set us down on the crown and I'll do the rest.", true);
+            // the Dawn Wave: how long you have depends on whether you took One More Fare (and on a FLEET plate)
+            t = total = Shift.I != null ? Shift.I.FinaleTime(180) : 180; DawnWave.Begin(total);
+        }
         public void Tick(float dt)
         {
             var car = run.car; var sp = Spire.I; if (sp == null) return;
@@ -382,13 +643,14 @@ namespace NightShift
                     if (stage >= 3) sp.OpenCrown();
                 }
             }
-            float k = Mathf.Clamp01((car.transform.position.y - 200) / 160f); Look.I.Dawn(.15f + k * .85f);
+            float k = Mathf.Clamp01((car.transform.position.y - 200) / 160f), wave = 1 - Mathf.Clamp01(t / Mathf.Max(1, total));
+            Look.I.Dawn(Mathf.Max(.15f + k * .85f, .1f + wave * .9f));
             if (!talked && stage >= 3 && !car.flying && car.transform.position.y > sp.crownY - 4 && car.Speed < 4)
             {
                 talked = true; run.enc.BeginScene(D.R["FINAL_TALK"], how => { run.endingKind = how; run.EndRun("dawn"); });
                 return;
             }
-            if (t <= 0) run.EndRun("bloom");
+            if (t <= 0) { Hud.I.Banner("05:00 · CLAIMED", "The Dawn Wave caught you on a live street.", "#FF8FA3", 4f); run.EndRun("bloom"); }
         }
     }
 

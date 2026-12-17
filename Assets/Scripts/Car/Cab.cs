@@ -23,7 +23,7 @@ namespace NightShift
         Transform shell; readonly Transform[] wheelMesh = new Transform[4]; GameObject brake;
         Vector3 lastLv, accS; float bob;
         /// <summary>Driver's eye in cab space (right-hand drive), matching the cockpit model.</summary>
-        public static readonly Vector3 Eye = new(.22f, .91f, -.06f);
+        public static readonly Vector3 Eye = new(.35f, 1.16f, -.40f);
         public GameObject cockpit; Renderer[] exterior = new Renderer[0]; bool inside;
         /// <summary>First-person: show the cockpit and hide the shell (it still casts its shadow).</summary>
         public void Interior(bool on)
@@ -49,13 +49,10 @@ namespace NightShift
             }
             foreach (var t in shell.GetComponentsInChildren<Transform>(true)) if (t.name == "Brake") { brake = t.gameObject; brake.SetActive(false); }
             Coachwork();
+            BuildWorkshopParts();
             exterior = body.GetComponentsInChildren<Renderer>(true);
-            if (Resources.Load<TextAsset>("Models/cockpit") != null)
-            {
-                cockpit = Nsm.Get("cockpit").Spawn("Cockpit", body);
-                foreach (var r in cockpit.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                cockpit.SetActive(false);
-            }
+            cockpit=BuildFlightDeck();
+            cockpit.SetActive(false);
             for (int i = 0; i < 4; i++)
             {
                 wheelPivot[i] = new GameObject("Wheel" + i).transform; wheelPivot[i].SetParent(body, false); wheelPivot[i].localPosition = WheelPos[i];
@@ -102,6 +99,31 @@ namespace NightShift
             l.type = LightType.Point; l.color = c; l.lightUnit = LightUnit.Lumen; l.intensity = lm; l.range = range; l.shadows = LightShadows.None;
             g.GetComponent<HDAdditionalLightData>().volumetricDimmer = n.Contains("Fill") ? 0f : .35f;   // presentation fills never light the fog
             return l;
+        }
+
+        internal void SetWorkshopWheelContact(Vehicle vehicle,float deck)
+        {
+            Visual(vehicle,0,false,0);
+            shell.localRotation=Quaternion.identity;
+            shell.localPosition=Vector3.zero;
+            for(int i=0;i<wheelPivot.Length;i++)
+            {
+                var pivot=wheelPivot[i];
+                pivot.localPosition=WheelPos[i];
+                steer[i].localRotation=spin[i].localRotation=Quaternion.identity;
+                float low=WorkshopTireBottom(i);
+                if(float.IsFinite(low)) pivot.position+=Vector3.up*(deck+.001f-low);
+            }
+        }
+
+        internal float WorkshopTireBottom(int tire)
+        {
+            float low=float.PositiveInfinity;
+            var mesh=wheelMesh[tire];
+            if(mesh)
+                foreach(var renderer in mesh.GetComponentsInChildren<MeshRenderer>())
+                    low=Mathf.Min(low,renderer.bounds.min.y);
+            return low;
         }
 
         public void Visual(Vehicle v, float fold, bool braking, float thrust)

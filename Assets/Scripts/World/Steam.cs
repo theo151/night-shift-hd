@@ -16,27 +16,46 @@ namespace NightShift
             var ts = ps.textureSheetAnimation; ts.enabled = true; ts.mode = ParticleSystemAnimationMode.Grid; ts.numTilesX = 8; ts.numTilesY = 1;
             ts.animation = ParticleSystemAnimationType.WholeSheet; ts.frameOverTime = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, 0, 1, .999f));
             var r = go.GetComponent<ParticleSystemRenderer>(); r.sharedMaterial = Mats.City("Puff"); r.renderMode = ParticleSystemRenderMode.Billboard; r.sortMode = ParticleSystemSortMode.Distance;
+            r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; r.minParticleSize = 0; r.maxParticleSize = 4;
             return ps;
         }
 
-        /// <summary>A slow column from a manhole or grate.</summary>
-        public static float Density = .22f;   // most vents are cold: only about one in five still breathes
+        public static float Density = .36f;
         public static void Spawn(Vector3 pos, Transform parent)
         {
-            uint h = (uint)(Mathf.RoundToInt(pos.x * 7.3f) * 73856093 ^ Mathf.RoundToInt(pos.z * 5.1f) * 19349663); if ((h % 1000) / 1000f > Density) return;
-            var ps = Make(parent, parent.InverseTransformPoint(pos + Vector3.up * .45f), Quaternion.Euler(-90, 0, 0), "Steam");
-            var main = ps.main; main.loop = true; main.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 5.5f); main.startSpeed = new ParticleSystem.MinMaxCurve(.5f, 1.0f);
-            main.startSize = new ParticleSystem.MinMaxCurve(.5f, .9f); main.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
-            main.maxParticles = 80; main.simulationSpace = ParticleSystemSimulationSpace.World; main.prewarm = true; main.gravityModifier = -.02f;
-            var em = ps.emission; em.rateOverTime = 4;
-            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = .25f;
-            var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.EaseInOut(0, .6f, 1, 3.4f));
-            var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
-            vel.x = new ParticleSystem.MinMaxCurve(.1f, .45f); vel.y = new ParticleSystem.MinMaxCurve(.05f, .2f); vel.z = new ParticleSystem.MinMaxCurve(-.15f, .15f);
-            var no = ps.noise; no.enabled = true; no.strength = .25f; no.frequency = .35f; no.scrollSpeed = .2f;
-            var rot = ps.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-.4f, .4f);
-            ps.Play();
+            uint hash = (uint)(Mathf.RoundToInt(pos.x * 7.3f) * 73856093 ^ Mathf.RoundToInt(pos.z * 5.1f) * 19349663);
+            if ((hash % 1000) / 1000f <= Density) Vent(pos + Vector3.up * .06f, parent, Vector3.up, 1.25f);
+        }
+
+        public static void Vent(Vector3 pos, Transform parent, Vector3 direction, float width, bool pressure = false)
+        {
+            var city = City.I;
+            var owner = city ? city.gameObject : parent.gameObject;
+            if (!owner.TryGetComponent<VaporField>(out var field)) field = owner.AddComponent<VaporField>();
+            field.Add(pos, direction, width, pressure);
+        }
+
+        public static ParticleSystem TyreSpray(Transform car)
+        {
+            var particles = Make(car, Vector3.zero, Quaternion.identity, "Tyre spray");
+            var main = particles.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(.29f, .53f);
+            main.maxParticles = 72;
+            main.startSpeed = 0;
+            main.gravityModifier = .2f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var shape = particles.shape; shape.enabled = false;
+            var emission = particles.emission; emission.enabled = false;
+            var size = particles.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, .65f, 1, 2.75f));
+            var renderer = particles.GetComponent<ParticleSystemRenderer>();
+            var block = new MaterialPropertyBlock();
+            block.SetColor("_UnlitColor", new Color(.67f, .78f, .84f, .32f));
+            renderer.SetPropertyBlock(block);
+            particles.Play();
+            return particles;
         }
 
         /// <summary>Exhaust vapour: short puffs behind a car that thicken with throttle (driven by <see cref="ExhaustDriver"/>).</summary>

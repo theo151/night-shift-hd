@@ -56,6 +56,7 @@ namespace NightShift
         }
         bool Reserve(Vector3 p,float radius)
         {
+            if(InDepotDrive(p,radius)) return false;   // the depot driveway stays clear
             int x=Mathf.FloorToInt(p.x/6),z=Mathf.FloorToInt(p.z/6);
             for(int i=x-1;i<=x+1;i++) for(int j=z-1;j<=z+1;j++)
                 if(furniture.TryGetValue(new(i,j),out var list))

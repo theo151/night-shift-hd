@@ -8,7 +8,7 @@ namespace NightShift
         static readonly Dictionary<string,Texture2D[]> surfaces=new();
         public static Material Finish(string name,string stock,Color tint,float metal,float low,float high,float repeat,float strength)
         {
-            if(!surfaces.TryGetValue(stock,out var maps))
+            if(!surfaces.TryGetValue(stock,out var maps)||!maps[0]||!maps[1]||!maps[2])
             {
                 var bytes=File.ReadAllBytes(Path.Combine(Application.streamingAssetsPath,stock+".pbr"));
                 int size=Mathf.RoundToInt(Mathf.Sqrt(bytes.Length/12f));
@@ -20,7 +20,7 @@ namespace NightShift
                     var tex=new Texture2D(size,size,TextureFormat.RGBA32,true,true){name=stock+i,anisoLevel=6};
                     tex.SetPixelData(plane,0);tex.Apply(true,true);maps[i]=tex;
                 }
-                surfaces.Add(stock,maps);
+                surfaces[stock]=maps;
             }
             var m=new Material(City("Wall_metal")){name=name};
             m.SetTexture("_NormalMap",maps[0]);m.SetTexture("_MaskMap",maps[1]);m.SetTexture("_BaseColorMap",maps[2]);
@@ -39,8 +39,8 @@ namespace NightShift
                 cache[path]=Finish(old.name,stock,old.GetColor("_BaseColor"),metal,lo,hi,repeat,scale);
             }
             foreach(string k in new[]{"Frame","Metal","TrainBody","Fascia","Trim"})Apply("City/"+k,"Alloy",k=="Frame"?.72f:.42f,.32f,.86f,.65f,.56f);
-            cache["City/Asphalt"]=Finish("Rainstone","Cloudburst",new Color(.245f,.259f,.269f),0,.52f,.992f,1f/22,.39f);
-            cache["City/Wall_concrete"]=Finish("Board formed","Precast",new Color(.52f,.505f,.485f),0,.18f,.63f,1f/11,.61f);
+            cache["City/Asphalt"]=Finish("Rainstone","Cloudburst",new Color(.225f,.24f,.25f),0,.34f,.955f,1f/17,.53f);
+            cache["City/Wall_concrete"]=Finish("Board formed","Precast",new Color(.58f,.555f,.515f),0,.17f,.56f,1f/9,.81f);
             cache["City/Kerb"]=Finish("Edge","Precast",new Color(.43f,.41f,.39f),0,.26f,.78f,1f/6,.55f);
             Apply("City/Curtain","WetGlass",.21f,.65f,.99f,1,.78f);
             Apply("City/Cloth","Twill",0,.1f,.54f,2,1);

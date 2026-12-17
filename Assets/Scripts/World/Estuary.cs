@@ -163,8 +163,37 @@ namespace NightShift {
     Slab(o+new Vector3(15,8.4f,-6),19,40,39,1);
     Slab(o+new Vector3(9,8.4f,22),18,10,15,2);
     var corner=o+new Vector3(-27.84f,10,-14.83f);
-    Print(corner+Vector3.forward*4,corner,11.7f,15);
-    Cube(rim,corner+new Vector3(.27f,5.85f,2),.43f,12,4.15f);
+    // The old tide gauge doubles as a wayfinding landmark, facing the opening approach.
+    var gauge=o+new Vector3(-21,13.7f,-26.5f);
+    var face = new Vector3(-.77f,0,-.64f).normalized;
+    var across = Vector3.Cross(face,up);
+    Vector3 Dial(float a,float r,float depth) =>
+     gauge + (up * Mathf.Cos(a) + across * Mathf.Sin(a)) * r + face * depth;
+    Cube(cast,gauge-up*3.1f+Vector3.right*.8f,3.6f,4.7f,3.4f,true);
+    for(int k=0;k<48;k++){
+     float a=k*Mathf.PI/24,b=(k+1)*Mathf.PI/24;
+     mesh.QuadW(black,gauge+face*.19f,Dial(b,2.35f,.19f),Dial(a,2.35f,.19f),gauge+face*.19f);
+     mesh.QuadW(steel,Dial(b,2.35f,.27f),Dial(b,2.60f,.27f),Dial(a,2.60f,.27f),Dial(a,2.35f,.27f));
+     mesh.QuadW(rim,Dial(a,2.60f,.27f),Dial(a,2.60f,-.54f),Dial(b,2.60f,-.54f),Dial(b,2.60f,.27f));
+     if(k>=5 && k<=40)
+      Line(k%4==0?gold:ice,Dial(a,k%4==0?1.94f:2.15f,.30f),Dial(a,2.28f,.30f),k%4==0?.029f:.016f);
+    }
+    Line(gold,Dial(1.8f,.38f,.36f),Dial(4.68f,1.88f,.36f),.051f);
+    Line(steel,Dial(4.68f,.18f,.37f),Dial(1.8f,.70f,.37f),.11f);
+    WallWash(gauge-up*2.5f+face*1.05f,up,new Color(.95f,.65f,.36f),7,1250,94);
+    StreetSound.Add(root, "market", center+new Vector3(-5,2,-8), .48f, 41);
+    StreetSound.Add(root, "market", o+new Vector3(-25,2,12), .33f, 30, .87f);
+    for(int k=0;k<6;k++){
+     var planter=o+new Vector3(-23+8.4f*k,8.78f,-25.8f);
+     Cube(cast,planter,6.4f,.78f,2.4f);
+     Cube(rim,planter+up*.39f,6.52f,.12f,2.52f);
+     Cube(black,planter+up*.457f,6.2f,.02f,2.19f);
+     vines.Curtain(planter+up*.45f+new Vector3(-2.8f,0,-1.2f),planter+up*.45f+new Vector3(2.8f,0,-1.2f),1.55f,Vector3.back,.95f);
+    }
+    for(int k=0;k<3;k++){
+     var drain=corner+Vector3.forward*(6+7*k)+Vector3.left*.16f;
+     Line(steel,drain-up*6,drain+up*3,.095f);
+    }
    }
    if(i==1&&j==1)Market();
    if(i==0&&j==1){
@@ -238,6 +267,28 @@ namespace NightShift {
     float y=i==1?118:148;
     Slab(o+up*17.9f,34,38,y,1);
     Slab(o+new Vector3(i==0?6:-7,y+18.8f,0),17,32,34,2);
+    // Pump galleries break the two tower silhouettes into inhabited terraces.
+    float side=i==0?1:-1;
+    for(int tier=0;tier<4;tier++){
+     float height=34+tier*22;
+     float depth=tier%2==0?-5:4;
+     var terrace=o+new Vector3(side*17,height,depth);
+     Cube(cast,terrace+new Vector3(side*2.55f,0,0),6.1f,1.15f,27,true);
+     Cube(steel,terrace+new Vector3(side*5.66f,.61f,0),.25f,.25f,27.2f);
+     Cube(black,terrace-up*.77f+Vector3.right*(side*3),5.1f,.38f,26.8f);
+     for(int bayIndex=-2;bayIndex<=2;bayIndex++){
+      float z=bayIndex*5.2f;
+      var edge=terrace+new Vector3(side*5.28f,.74f,z);
+      Cube(cast,edge,1.12f,.52f,4.85f);
+      var start=edge+Vector3.right*(side*.58f)+up*.24f;
+      var end=start+Vector3.forward*2.16f;
+      vines.Curtain(start-Vector3.forward*2.16f,end,3.4f,Vector3.right*side,.8f);
+      var knee=terrace+Vector3.forward*z;
+      Line(steel,knee-up*3.7f,knee+new Vector3(side*4.9f,-.55f,0),.16f);
+      if((bayIndex+tier)%2==0)
+       Cube(gold,knee+new Vector3(side*5.7f,-.1f,0),.07f,.075f,1.44f);
+     }
+    }
    }
    if(i==0){
     // District heating main with an inspection walk and suspension hangers.
@@ -246,6 +297,29 @@ namespace NightShift {
     var mid=p+Vector3.forward*((start+end)*.5f);float len=end-start;
     Cube(cast,mid,5,1.34f,len,true);
     Cube(steel,mid-up*.87f,3.65f,.41f,len);
+    var plant=p+new Vector3(.6f,-8.4f,-12);
+    var boiler=M("Wall_metal");var copper=M("Wall_brick");var footing=M("Wall_concrete");
+    Cube(footing,plant-up*2.26f,3.1f,.34f,6.2f,true);
+    Cube(boiler,plant-up*1.18f,2.32f,2.08f,5.12f,true);
+    for(int vent=-1;vent<=1;vent++){
+     var joint=plant+Vector3.forward*(vent*1.6f);
+     Cube(steel,joint-up*.12f,1.94f,.31f,1.17f);
+     for(int blade=0;blade<6;blade++)
+      Cube(black,joint+new Vector3(1.178f,-1.92f+blade*.246f,0),.093f,.092f,1.22f);
+     var mouth=joint+Vector3.right*1.26f+up*1.42f;
+     mesh.Tube(copper,new[]{joint-up*.4f,joint+up*.68f,joint+Vector3.right*.27f+up*1.1f,mouth},.196f,14);
+     mesh.Tube(rim,new[]{mouth-Vector3.right*.19f-up*.055f,mouth},.264f,15);
+     var outlet=new Vector3(.92f,.68f,.18f*vent).normalized;
+     if (vent != 0) Steam.Vent(mouth, root, outlet, 2.3f, true);
+    }
+    for(int bolt=-2;bolt<=2;bolt++){
+     var anchor=plant+new Vector3(1.18f,-.33f,bolt*.93f);
+     Cube(steel,anchor,.14f,.16f,.16f);
+    }
+    Cube(gold,plant+new Vector3(1.24f,-.54f,2.15f),.032f,.10f,.30f);
+    WallWash(plant+new Vector3(1.05f,2.52f,-1.8f),new Vector3(.76f,.10f,.5f),new Color(.73f,.84f,1),14,4200,94);
+    SpillLight(plant+new Vector3(1.63f,1.2f,2.1f),new Color(1,.58f,.29f),8,710);
+    StreetSound.Add(root, "plant", plant, .49f, 47, .86f+j*.052f);
     for(int t=-1;t<=1;t++){
      var a=p+new Vector3(1.36f*t,1.28f,start);var z=a+Vector3.forward*len;
      Line(steel,a,z,.55f);

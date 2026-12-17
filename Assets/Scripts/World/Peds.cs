@@ -17,19 +17,43 @@ namespace NightShift
             public Vector3[] path; public int seg; public float s, speed; public bool walker; public string kind;
             public Ped friend; public float wait, pause, next, sociability; public int localId; public Vector3 destination; public bool bound; public int stop; public bool local; public Quaternion rest; public float phase;
             public Transform gaze,lids; public float turn; public Transform shade; public Quaternion tilt;
-            public bool down; public float downT; public Rigidbody rb;
+            public bool down; public float downT; public Rigidbody rb; public float ground = float.NaN; public HumanAnim human; public Vector3 lastPos; public float vs, lastT;
         }
-        readonly List<Ped> peds = new(); Nsm nsm; Rng r; City city;
+        readonly List<Ped> peds = new(); Nsm nsm; Rng r; City city; int spawned;
         readonly Dictionary<string, GameObject> templates = new(); Transform tplRoot;
         public static readonly string[] Walkers = { "pedA", "pedB", "pedC", "pedD", "pedE", "pedF" };
         public static readonly string[] Passengers = { "kiki", "juno", "fence", "vip", "exec", "monk", "android", "guard", "inspector", "moss", "pedA", "pedC", "pedE" };
         const float Scale = .985f;
 
-        public static Peds Create(City c, int walkers, int idlers) { var go = new GameObject("Peds"); I = go.AddComponent<Peds>(); I.Build(c, walkers, idlers); return I; }
+        public static Peds Create(City c, int walkers, int idlers) { var go = new GameObject("Peds"); I = go.AddComponent<Peds>(); I.Build(c, walkers, idlers); I.Wardens(c, 6); return I; }
+
+        /// <summary>Halcyon's wardens: armoured guards standing in pairs on street corners. They count as eyes: a
+        /// pedestrian hit in a warden's sight is witnessed.</summary>
+        public readonly List<Transform> wardens = new();
+        void Wardens(City c, int pairs)
+        {
+            bool kit = Resources.Load<GameObject>("Cast/CyborgRigged") && Resources.Load<GameObject>("Cast/AndroidRigged");
+            if (!kit && !Resources.Load<GameObject>("Cast/Guard")) return;
+            var rr = new Rng(c.nx * 977 + c.nz * 31 + pairs);
+            for (int k = 0; k < pairs; k++)
+            {
+                int i = rr.Range(1, c.nx - 1), j = rr.Range(1, c.nz - 1); if (new Vector2Int(i, j) == City.DepotBlock || City.Reserved(i, j)) continue;
+                float sx = rr.Chance(.5f) ? 1 : -1, sz = rr.Chance(.5f) ? 1 : -1;
+                var corner = new Vector3(i * City.P + sx * (City.Road + 1.4f), City.Kerb, j * City.P + sz * (City.Road + 1.4f));
+                float face = Mathf.Atan2(-sx, -sz) * Mathf.Rad2Deg;
+                for (int g = 0; g < 2; g++)
+                {
+                    var p = corner + new Vector3(g * sx * 1.3f, 0, -g * sz * .9f);
+                    if (Physics.Raycast(p + Vector3.up * 3, Vector3.down, out var hit, 6, ~(1 << 11 | 1 << 2 | 1 << 8), QueryTriggerInteraction.Ignore)) p.y = hit.point.y;
+                    var w = CastActor(kit ? (g == 0 ? "CyborgRigged" : "AndroidRigged") : "Guard", k * 7 + g, "Guard", p, face + (g == 0 ? -15 : 20), transform);
+                    if (w) { w.name = "Halcyon warden"; wardens.Add(w.transform); }
+                }
+            }
+        }
 
         GameObject Template(string kind)
         {
-            if (templates.TryGetValue(kind, out var t)) return t;
+            if (templates.TryGetValue(kind, out var t) && t) return t;
             if (tplRoot == null) { var g = new GameObject("[ped templates]"); g.SetActive(false); g.transform.SetParent(transform); tplRoot = g.transform; }
             t = nsm.Spawn("Puppets", tplRoot); t.name = kind;
             foreach (var mf in t.GetComponentsInChildren<MeshFilter>(true)) DestroyImmediate(mf.gameObject);
@@ -37,30 +61,61 @@ namespace NightShift
             templates[kind] = t; return t;
         }
 
-        public Ped Spawn(string kind, Vector3 pos, Quaternion rot)
+        public Ped Spawn(string kind, Vector3 pos, Quaternion rot, bool solid = true)
         {
-            var go = Instantiate(Template(kind), transform); go.name = kind; go.SetActive(true);
-            go.transform.SetPositionAndRotation(pos, rot); go.transform.localScale = Vector3.one * Scale;
-            var map = new Dictionary<string, Transform>(); foreach (var tr in go.GetComponentsInChildren<Transform>(true)) map[tr.name] = tr;
-            var clip = nsm.clips["Idle"]; var bones = new Transform[clip.bones.Length];
-            for (int i = 0; i < bones.Length; i++) map.TryGetValue(clip.bones[i], out bones[i]);
-            var p = new Ped { t = go.transform, bones = bones, gaze=map["head"], lids=map.TryGetValue("Lids",out var lids)?lids:null, kind = kind, time = r.Range(0f, 5f) };
+            Ped p; GameObject go;
+            if (Humans)
+            {
+                // a scanned person with motion-captured movement
+                go = HumanBody(kind, spawned++, out var head); go.transform.SetPositionAndRotation(pos, rot);
+                p = new Ped { t = go.transform, bones = new Transform[0], gaze = head ? head : go.transform, lids = null, kind = kind, time = r.Range(0f, 5f), human = go.GetComponent<HumanAnim>() };
+            }
+            else
+            {
+                go = Instantiate(Template(kind), transform); go.name = kind;
+                go.transform.SetPositionAndRotation(pos, rot); go.transform.localScale = Vector3.one * Scale;
+                var map = new Dictionary<string, Transform>(); foreach (var tr in go.GetComponentsInChildren<Transform>(true)) map[tr.name] = tr;
+                var clip = nsm.clips["Idle"]; var bones = new Transform[clip.bones.Length];
+                for (int i = 0; i < bones.Length; i++) map.TryGetValue(clip.bones[i], out bones[i]);
+                p = new Ped { t = go.transform, bones = bones, gaze=map["head"], lids=map.TryGetValue("Lids",out var lids)?lids:null, kind = kind, time = r.Range(0f, 5f) };
+            }
             foreach (var tr in go.GetComponentsInChildren<Transform>(true)) tr.gameObject.layer = 11;
-            foreach (var mr in go.GetComponentsInChildren<Renderer>(true)) mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;   // hundreds of moving parts: keep them out of the RT scene
-            var cap = go.AddComponent<CapsuleCollider>(); cap.center = new Vector3(0, 1.0f, 0); cap.height = 2.0f; cap.radius = .32f;
-            p.rb = go.AddComponent<Rigidbody>(); p.rb.isKinematic = true; p.rb.mass = 75; p.rb.interpolation = RigidbodyInterpolation.Interpolate;
+            foreach (var mr in go.GetComponentsInChildren<Renderer>(true)) { mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off; mr.motionVectorGenerationMode = MotionVectorGenerationMode.Object; }   // per-object motion vectors: TAA must not smear the moving parts   // hundreds of moving parts: keep them out of the RT scene
+            if (solid)
+            {
+                var cap = go.AddComponent<CapsuleCollider>();
+                cap.center = new Vector3(0, 1.0f, 0); cap.height = 2.0f; cap.radius = .32f;
+                p.rb = go.AddComponent<Rigidbody>();
+                p.rb.isKinematic = true; p.rb.mass = 75; p.rb.interpolation = RigidbodyInterpolation.None;   // moved by hand while kinematic: interpolation would fight every frame and shake the body
+                go.AddComponent<PedBody>().ped = p;
+            }
             var lod=go.AddComponent<LODGroup>();
             lod.SetLODs(new[]{new LOD(.014f,go.GetComponentsInChildren<Renderer>(true))});lod.RecalculateBounds();
-            go.AddComponent<PedBody>().ped = p;
-            peds.Add(p); return p;
+            go.SetActive(true);
+            Ground(p); peds.Add(p); if (!solid) Loose.Add(p); return p;
         }
-        public void Remove(Ped p) { peds.Remove(p); if (p.t != null) Destroy(p.t.gameObject); }
+        static readonly int GroundMask = ~((1 << 11) | (1 << 2));
+        /// <summary>Puts a standing or walking figure's feet on the first solid surface under its hips.</summary>
+        static void Ground(Ped p)
+        {
+            var o = p.t.position + Vector3.up * 1.1f;
+            if (Physics.Raycast(o, Vector3.down, out var hit, 2.6f, GroundMask, QueryTriggerInteraction.Ignore) && !hit.collider.attachedRigidbody) { p.ground = hit.point.y; var q = p.t.position; q.y = hit.point.y; p.t.position = q; }
+        }
+        public void Remove(Ped p) { peds.Remove(p); Loose.Remove(p); if (p.t != null) Destroy(p.t.gameObject); }
+        /// <summary>People with no collider (event actors, waiting fares): traffic watches for them by position instead.</summary>
+        public static readonly List<Ped> Loose = new();
 
         static readonly Color[] coats = {
             new(.085f,.22f,.245f), new(.48f,.14f,.076f), new(.17f,.12f,.29f),
             new(.54f,.32f,.052f), new(.065f,.08f,.12f), new(.31f,.042f,.098f),
             new(.165f,.28f,.17f), new(.51f,.45f,.37f)
         };
+        internal static void VaryEncounterWardrobe(Ped ped, int look)
+        {
+            Mats.TintNamed(ped.t.gameObject,"Jacket",coats[look % coats.Length]);
+            ped.t.localScale *= .956f + look * .013f;
+        }
+
         void Dress(Ped p, int index)
         {
             p.localId=index;p.sociability=Mathf.Repeat(p.time*.761f,1);p.next=3+p.time*4;p.local=true; p.rest=p.t.rotation; p.phase=p.time*2.79f;
@@ -73,6 +128,7 @@ namespace NightShift
         void Build(City c, int walkers, int idlers)
         {
             city = c; r = new Rng(91); nsm = Nsm.Get("chars");
+            if (Humans) { walkers = Mathf.Min(walkers, 170); idlers = Mathf.Min(idlers, 90); }   // scanned people cost more than puppets: fewer, kept near the camera
             for (int k = 0; k < walkers; k++)
             {
                 int bi = r.Range(0, c.nx), bj = r.Range(0, c.nz);
@@ -84,7 +140,7 @@ namespace NightShift
                 var a = path[seg]; var b = path[(seg + 1) % 4];
                 var ped = Spawn(Walkers[r.Range(0, Walkers.Length)], Vector3.Lerp(a, b, s), Quaternion.LookRotation(b - a));
                 Dress(ped,k); ped.walker = true; ped.path = path; ped.seg = seg; ped.s = s * Vector3.Distance(a, b); ped.speed = r.Range(1.1f, 1.6f); ped.clip = "Walk"; ped.rate = ped.speed / 1.35f;
-                if (r.Chance(.45f)) Umbrella(ped, r.Chance(.5f));
+                if (!ped.human && r.Chance(.45f)) Umbrella(ped, r.Chance(.5f));
             }
             foreach(var station in c.platforms)
             {
@@ -120,7 +176,7 @@ namespace NightShift
                         pal.clip=ped.clip="Idle";
                     }
                 }
-                if(ped.friend==null && r.Chance(.3f)) Umbrella(ped, r.Chance(.5f));
+                if(ped.friend==null && !ped.human && r.Chance(.3f)) Umbrella(ped, r.Chance(.5f));
             }
         }
 
@@ -166,7 +222,7 @@ namespace NightShift
         public static void Knock(Ped p, Vector3 impulse)
         {
             if (p.down) return;
-            p.down = true; p.downT = 7f; p.rb.isKinematic = false;
+            p.down = true; p.downT = 7f; p.rb.isKinematic = false; p.rb.interpolation = RigidbodyInterpolation.Interpolate;
             p.rb.AddForce(impulse + Vector3.up * impulse.magnitude * .35f, ForceMode.Impulse);
             p.rb.AddTorque(Random.onUnitSphere * impulse.magnitude * 1.5f, ForceMode.Impulse);
             Sfx.PlayAt("bump", p.t.position, .5f);
@@ -222,7 +278,7 @@ namespace NightShift
                 if (p.down)
                 {
                     p.downT -= dt;
-                    if (p.downT <= 0) { p.down = false; p.rb.isKinematic = true; var e = p.t.eulerAngles; p.t.rotation = Quaternion.Euler(0, e.y, 0); var q = p.t.position; q.y = p.walker ? City.Kerb : Mathf.Max(q.y, 0); p.t.position = q; if (p.walker) p.t.position = Vector3.Lerp(p.path[p.seg], p.path[(p.seg + 1) % 4], .5f); }
+                    if (p.downT <= 0) { p.down = false; p.rb.isKinematic = true; p.rb.interpolation = RigidbodyInterpolation.None; var e = p.t.eulerAngles; p.t.rotation = Quaternion.Euler(0, e.y, 0); var q = p.t.position; q.y = p.walker ? City.Kerb : Mathf.Max(q.y, 0); p.t.position = q; if (p.walker) p.t.position = Vector3.Lerp(p.path[p.seg], p.path[(p.seg + 1) % 4], .5f); }
                     continue;
                 }
                 // keep the crowd where the player is: walkers far from the camera re-enter the pavements of nearby blocks
@@ -276,6 +332,7 @@ namespace NightShift
                     var lane=Vector3.Lerp(a,b,p.s/len);
                     var clear=city.ClearLane(lane,(b-a).normalized);
                     p.t.position=(clear-p.t.position).sqrMagnitude>4?clear:Vector3.MoveTowards(p.t.position,clear,dt*stride*1.35f);
+                    if(!float.IsNaN(p.ground)){var gp=p.t.position;gp.y=p.ground;p.t.position=gp;}
                     p.t.rotation = Quaternion.Slerp(p.t.rotation, Quaternion.LookRotation(b - a), dt * 6);
                 }
                 if (p.walker)
@@ -290,10 +347,21 @@ namespace NightShift
                     }
                     else p.clip="Walk";
                 }
+                // stand on whatever is underneath (pavement, car park slab, ramp), re-checked a few times a second
+                if ((p.rb == null || p.rb.isKinematic) && (frame + i) % 12 == 0) Ground(p);
                 p.time += dt * p.rate;
                 float d2 = (p.t.position - cp).sqrMagnitude;
                 if (d2 > 90 * 90 && (frame + i) % 6 != 0) continue;
-                if (nsm.clips.TryGetValue(p.clip, out var clip)) Nsm.Sample(clip, p.bones, p.time);
+                if (p.human)
+                {
+                    // match the stride to how far the body actually moved this frame, so feet don't skate
+                    float span = Mathf.Max(Time.time - p.lastT, 1e-4f); float moved = span > .5f ? p.vs : new Vector2(p.t.position.x - p.lastPos.x, p.t.position.z - p.lastPos.z).magnitude / span;
+                    p.lastPos = p.t.position; p.lastT = Time.time; p.vs = Mathf.Lerp(p.vs, Mathf.Min(moved, 6), 1 - Mathf.Exp(-dt * 8));
+                    if (p.clip == "Walk" && p.vs < .3f) p.clip = "Idle";
+                    p.human.groundY = float.IsNaN(p.ground) ? p.t.position.y : p.ground;
+                    p.human.Set(p.clip, p.clip == "Walk" || p.clip == "Run" ? p.vs / p.human.NaturalSpeed(p.clip) : 1);
+                }
+                else if (nsm.clips.TryGetValue(p.clip, out var clip)) Nsm.Sample(clip, p.bones, p.time);
                 if(p.lids){
                     float phase=Mathf.Repeat(p.time+p.phase,3.45f+.22f*(p.localId%9));
                     float openness=Mathf.SmoothStep(.04f,1,Mathf.Clamp01(Mathf.Abs(phase-.11f)/.096f));

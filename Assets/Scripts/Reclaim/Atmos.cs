@@ -64,8 +64,8 @@ namespace Reclaim
             smh.midtones.Override(new Vector4(.98f, 1.0f, 1.01f, 0f));
             smh.highlights.Override(new Vector4(1.05f, 1.0f, .94f, 0f));
             var vig = Add<Vignette>(prof); vig.intensity.Override(.3f); vig.smoothness.Override(.45f);
-            var grain = Add<FilmGrain>(prof); grain.type.Override(FilmGrainLookup.Medium3); grain.intensity.Override(.16f); grain.response.Override(.75f);
-            var ab = Add<ChromaticAberration>(prof); ab.intensity.Override(.06f);
+            var grain = Add<FilmGrain>(prof); grain.type.Override(FilmGrainLookup.Thin2); grain.intensity.Override(.094f); grain.response.Override(.82f);
+            var ab = Add<ChromaticAberration>(prof); ab.intensity.Override(.012f);
             var il = Add<IndirectLightingController>(prof); il.indirectDiffuseLightingMultiplier.Override(2.2f);
             var ao = Add<ScreenSpaceAmbientOcclusion>(prof); ao.intensity.Override(1.3f); ao.radius.Override(1.8f);
             // rain-soaked streets: screen-space reflections of every lamp, sign and window in the wet asphalt
@@ -74,9 +74,9 @@ namespace Reclaim
             ssr.minSmoothness = .35f; ssr.smoothnessFadeStart = .45f; ssr.reflectSky.Override(true);
             ssr.screenFadeDistance.Override(.08f); ssr.depthBufferThickness.Override(.06f);
             var cs = Add<ContactShadows>(prof); cs.enable.Override(true); cs.length.Override(.35f); cs.opacity.Override(.9f);
-            var sh = Add<HDShadowSettings>(prof); sh.maxShadowDistance.Override(380f);
+            var sh = Add<HDShadowSettings>(prof); sh.maxShadowDistance.Override(210f);
 
-            Letterbox(!Entry.Arg("-noletterbox"));
+            Letterbox(Entry.Arg("-letterbox") && !Entry.Arg("-noletterbox"));
         }
 
         /// <summary>Per district: re-key the light and the lamps (the game builds lamps per city).</summary>
@@ -95,7 +95,14 @@ namespace Reclaim
             Wet("Asphalt", .66f); Wet("Paving", .5f); Wet("Kerb", .45f); Wet("Gutter", .85f); Wet("PaintWhite", .55f); Wet("PaintYellow", .55f);
             // sodium city: three in four lamps burn orange
             int k = 0;
-            foreach (var l in c.lamps) { if (l == null) continue; bool cool = (k++ % 4) == 3; l.color = cool ? new Color(.7f, .82f, 1f) : new Color(1f, .5f, .18f); l.intensity = cool ? 7000 : 9500; }
+            foreach (var l in c.lamps)
+            {
+                if (!l) continue;
+                bool cool = (k++ % 4) == 3;
+                l.color = cool ? new Color(.59f, .77f, 1f) : new Color(1f, .61f, .32f);
+                l.intensity = cool ? 5300 : 7400;
+                if (l.TryGetComponent<HDAdditionalLightData>(out var hd)) hd.volumetricDimmer = .75f;
+            }
             var lm = Mats.City("Lamp"); var e = lm.GetColor("_EmissiveColor"); lm.SetColor("_EmissiveColor", new Color(1f, .5f, .18f) * Mathf.Max(e.r, Mathf.Max(e.g, e.b)));
             GroundMist(c, root);
         }
@@ -125,7 +132,7 @@ namespace Reclaim
             var f = go.AddComponent<LocalVolumetricFog>();
             var p = f.parameters;
             p.albedo = new Color(.78f, .84f, .86f);
-            p.meanFreePath = 28f;
+            p.meanFreePath = 45f;
             p.size = new Vector3(c.SizeX + 700, 8f, c.SizeZ + 700);
             p.positiveFade = new Vector3(0, .9f, 0); p.negativeFade = new Vector3(0, .05f, 0);
             p.distanceFadeStart = 160; p.distanceFadeEnd = 240;
@@ -135,7 +142,7 @@ namespace Reclaim
 
         public static void Tick()
         {
-            if (!graded || key == null || Tune.Get("sun.elev") != null) return;
+            if (!graded || key == null || Tune.Get("sun.elev") != null || NightShift.Wilds.World.Active) return;
             // low cold key from behind the towers: long shafts through the haze
             key.transform.rotation = Quaternion.Euler(17f, -24f, 0);
             if (Mathf.Abs(key.intensity - 9f) > .01f) key.intensity = 9f;

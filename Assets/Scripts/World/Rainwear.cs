@@ -53,7 +53,11 @@ namespace NightShift
                             var other=upper.MultiplyPoint3x4(v+new Vector3(0,0,hinge))+delta;
                             p=Vector3.Lerp(p,other,f);
                         }
-                        pts.Add(p);weights.Add(new BoneWeight{boneIndex0=a,boneIndex1=b,weight0=1-f,weight1=f});
+                        // Unity expects the strongest influence in slot zero.
+                        pts.Add(p);
+                        weights.Add(f > .5f
+                            ? new BoneWeight { boneIndex0 = b, boneIndex1 = a, weight0 = f, weight1 = 1 - f }
+                            : new BoneWeight { boneIndex0 = a, boneIndex1 = b, weight0 = 1 - f, weight1 = f });
                         uv.Add(new Vector2((float)k/n,h*(torso?1:1.85f)));
                         if(j==0||k==0)continue;
                         int mat=torso||arm?0:1;

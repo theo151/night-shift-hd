@@ -46,8 +46,10 @@ namespace NightShift
         {
             var joints=new Dictionary<string,Transform>();
             foreach(var t in puppet.GetComponentsInChildren<Transform>(true))joints[t.name]=t;
+            bool carjacker = kind.StartsWith("jacker");
             int style=kind switch {"pedA"=>0,"pedB"=>1,"pedC"=>2,"pedD"=>3,"pedE"=>4,"pedF"=>5,
-                "moss"=>6,"kiki"=>7,"android"=>8,"guard"=>9,"juno"=>10,"monk"=>11,"vip"=>12,"exec"=>13,"inspector"=>14,_=>15};
+                "moss"=>6,"kiki"=>7,"android"=>8,"guard"=>9,"juno"=>10,"monk"=>11,"vip"=>12,"exec"=>13,"inspector"=>14,
+                "jacker0"=>4,"jacker1"=>3,"jacker2"=>5,"jacker3"=>1,_=>15};
             Material Dye(string name,Color color,float gloss=.32f)
             {
                 var m=Mats.Finish(name,name=="Skin"||name=="Lip"?"Hide":"Twill",color,0,.13f,gloss+.31f,2.5f,name=="Skin"?.43f:.86f);wardrobe.Add(m);return m;
@@ -145,6 +147,11 @@ namespace NightShift
                     b.Oval(boot,0,.096f,.161f,.112f,.081f,.012f,16);
                 }
                 else if(style%3==2)b.Oval(hair,0,-.118f,.203f,.067f,.06f,.066f);
+            }
+            if (carjacker)
+            {
+                b.Box(boot,new(-.092f,.099f,-.131f),new(.092f,.127f,-.098f));
+                b.Box(Mats.City("SigRed"),new(-.081f,.128f,-.123f),new(.081f,.133f,-.108f));
             }
             Sew("head");
             if(!helmet){

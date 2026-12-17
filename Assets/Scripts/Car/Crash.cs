@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace NightShift
 {
@@ -16,19 +18,117 @@ namespace NightShift
         public static Crash I;
         CabController cc; Rigidbody rb;
         readonly List<(MeshFilter mf, Vector3[] rest, Vector3[] cur)> panels = new();
-        ParticleSystem sparks, smoke, fire; float scrapeT;
+        ParticleSystem sparks, smoke, fire, embers, fireTips;
+        Material sparkMaterial, smokeMaterial, fireMaterial, debrisMaterial; ParticleSystem debris;
+        Material plumeMaterial;
+        MeshRenderer plume;
+        float smokeAmount, fuelAmount, slipstream;
+        Light fireLight;
+        AudioSource crackle;
+        float firePower;
 
         public static Crash Attach(CabController c) { var x = c.gameObject.GetComponent<Crash>() ?? c.gameObject.AddComponent<Crash>(); x.cc = c; x.rb = c.GetComponent<Rigidbody>(); I = x; return x; }
 
         void Start()
         {
-            sparks = Fx("Sparks", Mats.City("NeonOrange") ?? Mats.City("Lamp"), true);
-            smoke = Fx("DamageSmoke", Mats.City("Puff"), false);
-            fire = Fx("DamageFire", Mats.City("NeonOrange") ?? Mats.City("Lamp"), false);
-            var sm = smoke.main; sm.startColor = new Color(.16f, .16f, .17f, .85f); sm.startSize = new ParticleSystem.MinMaxCurve(.5f, 1.1f); sm.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 3f); sm.startSpeed = new ParticleSystem.MinMaxCurve(.6f, 1.6f); sm.gravityModifier = -.12f;
-            var fm = fire.main; fm.startSize = new ParticleSystem.MinMaxCurve(.12f, .3f); fm.startLifetime = new ParticleSystem.MinMaxCurve(.25f, .55f); fm.startSpeed = new ParticleSystem.MinMaxCurve(1f, 2.4f); fm.gravityModifier = -.4f;
-            smoke.transform.localPosition = fire.transform.localPosition = new Vector3(0, .95f, 1.4f);
-            smoke.transform.localRotation = fire.transform.localRotation = Quaternion.LookRotation(Vector3.up);
+            sparkMaterial = new Material(Mats.City("Rain"));
+            sparkMaterial.SetColor("_UnlitColor", new Color(2.9f, 1.37f, .42f, 1));
+            sparks = Fx("Sparks", sparkMaterial, true);
+            debrisMaterial = new Material(Mats.City("Rain"));
+            debrisMaterial.SetColor("_UnlitColor", new Color(.9f, 1.1f, 1.3f, 1) * 3);
+            debris = Fx("Glass and trim", debrisMaterial, true);
+            { var dm = debris.main; dm.startSpeed = new ParticleSystem.MinMaxCurve(2.5f, 7f); dm.startLifetime = new ParticleSystem.MinMaxCurve(.6f, 1.4f); dm.startSize = new ParticleSystem.MinMaxCurve(.02f, .07f); dm.gravityModifier = 1.6f; dm.startRotation = new ParticleSystem.MinMaxCurve(0, 6.28f);
+              var dr = debris.GetComponent<ParticleSystemRenderer>(); dr.renderMode = ParticleSystemRenderMode.Billboard;
+              var dc = debris.collision; dc.enabled = true; dc.type = ParticleSystemCollisionType.World; dc.bounce = .35f; dc.dampen = .4f; dc.quality = ParticleSystemCollisionQuality.Low;
+              var rot = debris.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-12, 12); }
+
+            smokeMaterial = new Material(Mats.City("Puff"));
+            smoke = Fx("DamageSmoke", smokeMaterial, false);
+            AnimateSheet(smoke, 8, 1);
+            var sm = smoke.main;
+            sm.startSize = new ParticleSystem.MinMaxCurve(.42f, .78f);
+            sm.startLifetime = new ParticleSystem.MinMaxCurve(1.5f, 3.2f);
+            sm.startSpeed = new ParticleSystem.MinMaxCurve(.55f, 1.05f);
+            sm.startRotation = new ParticleSystem.MinMaxCurve(0, Mathf.PI * 2);
+            sm.gravityModifier = -.08f;
+
+            fireMaterial = new Material(Mats.City("Puff"));
+            fireMaterial.SetTexture("_UnlitColorMap", Resources.Load<Texture2D>("DamageFlame"));
+            fireMaterial.SetColor("_UnlitColor", new Color(1.85f, 1.55f, 1.25f, 1));
+            fire = Fx("DamageFire", fireMaterial, false);
+            AnimateSheet(fire, 4, 4);
+            var fm = fire.main;
+            fm.startSize = new ParticleSystem.MinMaxCurve(.36f, .64f);
+            fm.startLifetime = new ParticleSystem.MinMaxCurve(.36f, .67f);
+            fm.startSpeed = new ParticleSystem.MinMaxCurve(.4f, 1.15f);
+            fm.startRotation = new ParticleSystem.MinMaxCurve(-.17f, .17f);
+            var flameSize = fire.sizeOverLifetime;
+            flameSize.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, .85f, 1, 1.35f));
+            var turbulence = fire.noise; turbulence.strength = .19f;
+            fireTips = Fx("Flame tongues", fireMaterial, false);
+            AnimateSheet(fireTips, 4, 4);
+            var tips = fireTips.main;
+            tips.startSize = new ParticleSystem.MinMaxCurve(.14f, .39f);
+            tips.startSpeed = new ParticleSystem.MinMaxCurve(1.25f, 2.35f);
+            tips.startLifetime = new ParticleSystem.MinMaxCurve(.22f, .49f);
+            tips.startRotation = new ParticleSystem.MinMaxCurve(-.53f, .53f);
+            var tipSize = fireTips.sizeOverLifetime;
+            tipSize.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, .75f, 1, 1.42f));
+            embers = Fx("Rising embers", sparkMaterial, true);
+            var embersMain = embers.main;
+            embersMain.loop = true;
+            embersMain.startLifetime = new ParticleSystem.MinMaxCurve(.43f, 1.09f);
+            embersMain.startSpeed = new ParticleSystem.MinMaxCurve(.75f, 2.35f);
+            embersMain.startSize = new ParticleSystem.MinMaxCurve(.009f, .028f);
+            embersMain.gravityModifier = -.3f;
+            smoke.transform.localPosition = fire.transform.localPosition = new Vector3(0, .85f, 1.45f);
+            fireTips.transform.localPosition = new Vector3(-.24f, .82f, 1.63f);
+            embers.transform.localPosition = new Vector3(.11f, .9f, 1.51f);
+            smoke.transform.localRotation = fire.transform.localRotation = Quaternion.Euler(-90, 0, 0);
+            fireTips.transform.localRotation = embers.transform.localRotation = fire.transform.localRotation;
+            embers.Play();
+            crackle = Sfx.AmbientSource(fire.transform, "fireBed", 1.07f, 16);
+
+            var lamp = new GameObject("Firelight");
+            lamp.transform.SetParent(fire.transform, false);
+            lamp.transform.localPosition = Vector3.forward * .28f;
+            fireLight = lamp.AddComponent<Light>();
+            lamp.AddHDLight(LightType.Point);
+            fireLight.lightUnit = LightUnit.Lumen;
+            fireLight.color = new Color(1, .34f, .075f);
+            fireLight.range = 5.5f;
+            InstallPlume();
+            SetHealth(1);
+        }
+
+        void InstallPlume()
+        {
+            var shader = Resources.Load<Shader>("EnginePlume");
+            if (!shader || !shader.isSupported) return;
+            var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = "Engine fire volume";
+            box.transform.SetParent(transform,false);
+            box.transform.localPosition = new Vector3(0,1.86f,.66f);
+            box.transform.localScale = new Vector3(1.86f,2.46f,3.55f);
+            var collider=box.GetComponent<Collider>();
+            collider.enabled=false;
+            Destroy(collider);
+            plume=box.GetComponent<MeshRenderer>();
+            plumeMaterial=new Material(shader);
+            plumeMaterial.SetTexture("_DensityMask",VaporField.DensityMask);
+            plume.sharedMaterial=plumeMaterial;
+            plume.shadowCastingMode=ShadowCastingMode.Off;
+            plume.receiveShadows=false;
+            plume.rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+        }
+
+        static void AnimateSheet(ParticleSystem ps, int columns, int rows)
+        {
+            var sheet = ps.textureSheetAnimation;
+            sheet.enabled = true;
+            sheet.numTilesX = columns;
+            sheet.numTilesY = rows;
+            sheet.frameOverTime = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, 0, 1, .999f));
         }
 
         ParticleSystem Fx(string name, Material m, bool burst)
@@ -39,6 +139,10 @@ namespace NightShift
             var em = ps.emission; em.rateOverTime = 0;
             var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = burst ? 55 : 14; sh.radius = burst ? .05f : .25f;
             var r = go.GetComponent<ParticleSystemRenderer>(); r.sharedMaterial = m;
+            r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.sortMode = ParticleSystemSortMode.Distance;
+            r.minParticleSize = 0; r.maxParticleSize = 1;
             if (burst) { r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = .06f; r.lengthScale = 1.5f; }
             else { r.renderMode = ParticleSystemRenderMode.Billboard; var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.EaseInOut(0, .6f, 1, 3.2f)); var no = ps.noise; no.enabled = true; no.strength = .5f; no.frequency = .6f; }
             ps.Play(); return ps;
@@ -65,7 +169,7 @@ namespace NightShift
         }
 
         /// <summary>Hull pips lost for a hit: nothing for knocks and scrapes, one for a solid hit, up to three for a big one.</summary>
-        public static int Pips(Hit h) => h.severity < 7.5f ? 0 : h.severity < 14 ? 1 : h.severity < 21 ? 2 : 3;
+        public static int Pips(Hit h) => h.severity < 13f ? 0 : h.severity < 21 ? 1 : h.severity < 30 ? 2 : 3;
 
         public void Feel(Hit h)
         {
@@ -76,7 +180,37 @@ namespace NightShift
                 sparks.transform.SetPositionAndRotation(h.point + h.normal * .05f, Quaternion.LookRotation(Vector3.Lerp(h.normal, Vector3.up, .35f)));
                 sparks.Emit(n);
             }
+            if (h.severity > 3) Controls.Rumble(Mathf.Clamp01(h.severity / 25f), Mathf.Clamp01(h.severity / 35f), .12f + Mathf.Min(.3f, h.severity * .01f));
+            else if (h.scrape > 6) Controls.Rumble(0, .25f, .08f);
             if (h.severity > 3) Dent(h.point, -h.normal, Mathf.Clamp(h.severity * .011f, 0, .2f));
+            if (h.severity > 9)
+            {
+                // the hit lands: a beat of hit-stop, glass and trim flying off, and the body thrown into a spin off the corner it took
+                HitStop(Mathf.Lerp(.05f, .16f, Mathf.InverseLerp(9, 30, h.severity)));
+                if (debris) { debris.transform.SetPositionAndRotation(h.point + h.normal * .1f, Quaternion.LookRotation(Vector3.Lerp(h.normal, Vector3.up, .5f))); debris.Emit(Mathf.RoundToInt(Mathf.Clamp(h.severity * 1.6f, 10, 60))); }
+                if (rb && !h.immovable)
+                {
+                    var arm = h.point - rb.worldCenterOfMass; float side = Vector3.Dot(Vector3.Cross(arm, -h.normal), Vector3.up);
+                    rb.AddTorque(Vector3.up * Mathf.Clamp(side, -1.5f, 1.5f) * h.severity * 260, ForceMode.Impulse);
+                }
+                CamShake.Kick(Mathf.Clamp(h.severity * .05f, .4f, 1.4f));
+            }
+        }
+
+        static float stopUntil; static bool stopping;
+        /// <summary>A short freeze-frame on impact (real time), then straight back to speed.</summary>
+        public void HitStop(float seconds)
+        {
+            if (Time.timeScale < .99f && !stopping) return;   // a slow-mo is already running (wreck, cinematic)
+            stopUntil = Mathf.Max(stopUntil, Time.unscaledTime + seconds);
+            if (!stopping) StartCoroutine(HitStopCo());
+        }
+        System.Collections.IEnumerator HitStopCo()
+        {
+            stopping = true; Time.timeScale = .06f;
+            while (Time.unscaledTime < stopUntil) yield return null;
+            float ts = .25f; while (ts < 1) { ts = Mathf.MoveTowards(ts, 1, Time.unscaledDeltaTime * 4.5f); Time.timeScale = ts; yield return null; }
+            Time.timeScale = 1; stopping = false;
         }
 
         // ------------------------------------------------------------------ dents
@@ -87,6 +221,8 @@ namespace NightShift
             {
                 var nm = mf.name.ToLowerInvariant(); if (nm.Contains("wheel") || nm.Contains("tyre") || nm.Contains("tire") || nm.Contains("rim") || nm.Contains("glow") || nm.Contains("cockpit")) continue;
                 if (mf.sharedMesh == null || !mf.sharedMesh.isReadable || mf.sharedMesh.vertexCount > 40000) continue;
+                if (mf.TryGetComponent<MeshRenderer>(out var renderer))
+                    renderer.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 var m = Instantiate(mf.sharedMesh); m.MarkDynamic(); mf.sharedMesh = m; var v = m.vertices; panels.Add((mf, (Vector3[])v.Clone(), v));
             }
         }
@@ -95,36 +231,90 @@ namespace NightShift
             Collect(); const float R = .85f, MaxDent = .22f;
             foreach (var (mf, rest, cur) in panels)
             {
-                if (mf == null) continue; var t = mf.transform; var lp = t.InverseTransformPoint(worldPoint); var ld = t.InverseTransformDirection(worldDir).normalized;
-                float sc = t.lossyScale.x; float r = R / Mathf.Max(.01f, sc), md = MaxDent / Mathf.Max(.01f, sc), dd = depth / Mathf.Max(.01f, sc);
+                if (mf == null) continue; var t = mf.transform; var lp = t.InverseTransformPoint(worldPoint);
                 bool any = false;
                 for (int i = 0; i < cur.Length; i++)
                 {
-                    float d = (rest[i] - lp).magnitude; if (d > r) continue;
-                    float f = 1 - d / r; f *= f * (3 - 2 * f);                               // smooth falloff
-                    var nv = cur[i] + ld * dd * f + new Vector3(Mathf.Sin(i * 12.9898f), Mathf.Sin(i * 78.233f), Mathf.Sin(i * 37.719f)) * dd * .08f * f;   // a little crumple
-                    var off = nv - rest[i]; if (off.magnitude > md) nv = rest[i] + off.normalized * md;
-                    cur[i] = nv; any = true;
+                    float d = t.TransformVector(rest[i] - lp).magnitude; if (d >= R) continue;
+                    float f = 1 - d / R; f *= f * (3 - 2 * f);
+                    var currentOffset = t.TransformVector(cur[i] - rest[i]);
+                    // Identical source positions must stay welded across UV and material seams.
+                    var offset = Vector3.ClampMagnitude(currentOffset + worldDir * (depth * f), MaxDent);
+                    cur[i] = rest[i] + t.InverseTransformVector(offset); any = true;
                 }
                 if (any) { var m = mf.sharedMesh; m.vertices = cur; m.RecalculateNormals(); m.RecalculateBounds(); }
             }
         }
-        public void Repair() { foreach (var (mf, rest, cur) in panels) { if (mf == null) continue; System.Array.Copy(rest, cur, rest.Length); var m = mf.sharedMesh; m.vertices = cur; m.RecalculateNormals(); } SetHealth(1); }
+        public void Repair()
+        {
+            foreach (var (mf, rest, cur) in panels)
+            {
+                if (!mf) continue;
+                System.Array.Copy(rest, cur, rest.Length);
+                var mesh = mf.sharedMesh;
+                mesh.vertices = cur; mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            }
+            SetHealth(1);
+            if (smoke) { smoke.Clear(); fire.Clear(); sparks.Clear(); fireTips.Clear(); embers.Clear(); }
+        }
+
+        void OnDestroy()
+        {
+            foreach (var (mf, _, _) in panels) if (mf) Destroy(mf.sharedMesh);
+            if (plumeMaterial) Destroy(plumeMaterial);
+            if (fireMaterial) Destroy(fireMaterial);
+            if (smokeMaterial) Destroy(smokeMaterial);
+            if (sparkMaterial) Destroy(sparkMaterial);
+            if (debrisMaterial) Destroy(debrisMaterial);
+        }
 
         // ------------------------------------------------------------------ condition
         /// <summary>k = hull fraction left. Under half the bonnet smokes; on the last pip it smokes black and flickers flame.</summary>
         public void SetHealth(float k)
         {
             if (smoke == null) return;
-            var se = smoke.emission; se.rateOverTime = k > .5f ? 0 : k > .2f ? 6 : 16;
-            var sm = smoke.main; sm.startColor = k > .2f ? new Color(.42f, .42f, .43f, .55f) : new Color(.1f, .1f, .1f, .85f);
-            var fe = fire.emission; fe.rateOverTime = k > .2f ? 0 : 22;
+            smokeAmount = k > .5f ? 0 : k > .2f ? .66f : 1.37f;
+            fuelAmount = k > .2f ? 0 : 1.4f;
+            if (plume) plume.enabled = smokeAmount > 0;
+            var se = smoke.emission; se.rateOverTime = plume || k > .5f ? 0 : k > .2f ? 6 : 16;
+            smokeMaterial.SetColor("_UnlitColor", k > .2f ? new Color(.65f, .66f, .69f, .62f) : new Color(.29f, .28f, .29f, .92f));
+            var fe = fire.emission; fe.rateOverTime = plume || k > .2f ? 0 : 34;
+            var tips = fireTips.emission; tips.rateOverTime = plume || k > .2f ? 0 : 17;
+            var hot = embers.emission; hot.rateOverTime = k > .2f ? 0 : 21;
+            firePower = k > .2f ? 0 : 175;
+            fireLight.enabled = firePower > 0;
+            if (crackle)
+            {
+                if (firePower > 0 && !crackle.isPlaying) crackle.Play();
+                if (firePower == 0) crackle.Stop();
+            }
+        }
+
+        void LateUpdate()
+        {
+            if (plume && plume.enabled)
+            {
+                slipstream = Mathf.MoveTowards(slipstream,Mathf.Clamp01(Vector3.Dot(rb.linearVelocity,transform.forward)/27),Time.deltaTime*3f);
+                plumeMaterial.SetFloat("_Wind",slipstream);
+                plumeMaterial.SetFloat("_Fuel",fuelAmount);
+                plumeMaterial.SetFloat("_Smoke",smokeAmount);
+            }
+            if (fireLight && fireLight.enabled)
+            {
+                float flicker = Mathf.PerlinNoise(Time.time * 8.9f, 1.7f);
+                fireLight.intensity = firePower * Mathf.Lerp(.43f, 1.5f, flicker);
+                if (crackle) crackle.volume = Mathf.Lerp(.38f, .63f, flicker) * Save.D.volume;
+            }
         }
 
         /// <summary>The wreck: the engine dies, it rolls to a stop on its own physics, smoke and fire take over, the camera drifts.</summary>
         public System.Collections.IEnumerator Wreck()
         {
-            SetHealth(0); var fe = fire.emission; fe.rateOverTime = 60; var se = smoke.emission; se.rateOverTime = 30;
+            while (stopping) yield return null;
+            SetHealth(0);
+            if (plume) { fuelAmount = 2f; smokeAmount = 2.15f; }
+            else { var fe = fire.emission; fe.rateOverTime = 68; var se = smoke.emission; se.rateOverTime = 25; }
+            firePower = 325;
             sparks?.Emit(80); CamShake.Kick(1.4f); Sfx.Play("boom", .9f);
             Time.timeScale = .35f; float t = 0;
             while (t < 1.1f) { t += Time.unscaledDeltaTime; yield return null; }

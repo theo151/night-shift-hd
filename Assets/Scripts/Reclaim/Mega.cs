@@ -14,6 +14,7 @@ namespace Reclaim
     /// </summary>
     public static class Mega
     {
+        static readonly Dictionary<int,Mesh> collisionPrisms = new();
         static Material con, dark, trim, metal, glass, shop, leaves, beacon, roof, brick, render;
         static Material[] wins;
         static Material[] ads = new Material[6];
@@ -34,7 +35,7 @@ namespace Reclaim
             int style = r.Range(0, 3);
             foreach (var b in picks)
             {
-                if (b.x >= c.nx || b.y >= c.nz) continue;
+                if (b.x >= c.nx || b.y >= c.nz || c.SkylineParcel(b.x, b.y) || City.Reserved(b.x, b.y) || b == City.DepotBlock) continue;
                 ClearBlock(b.x, b.y);
                 var center = new Vector3((b.x + .5f) * P, 0, (b.y + .5f) * P);
                 float lotHalf = P * .5f - Road - Walk;
@@ -45,7 +46,7 @@ namespace Reclaim
             // --- the ring beyond the edge: towers flanking every avenue's vanishing point, then fill
             var placed = new List<Vector3>();
             bool Free(Vector3 p, float rad) { foreach (var q in placed) if ((q - p).sqrMagnitude < rad * rad) return false; return true; }
-            bool OffLines(float lateral) { foreach (float L in new[] { 2 * P, 7 * P, 3 * P, 6 * P, 10 * P, 9 * P }) if (Mathf.Abs(lateral - L) < 34) return false; return true; }
+            bool OffLines(float lateral) { foreach (float L in new[] { 2 * P, 7 * P, 3 * P, 6 * P, 10 * P, 9 * P, City.SpineLine * P }) if (Mathf.Abs(lateral - L) < 34) return false; return true; }
             for (int side = 0; side < 4; side++)
             {
                 int n = side % 2 == 0 ? c.nx : c.nz; float far = side % 2 == 0 ? c.SizeZ : c.SizeX;
@@ -55,7 +56,7 @@ namespace Reclaim
                     {
                         float lateral = a * P + (k == 0 ? -1 : 1) * r.Range(48f, 80f);
                         if (!OffLines(lateral)) continue;
-                        float d = r.Range(150f, 820f);
+                        float d = NightShift.Wilds.World.Planned != null ? r.Range(120f, 200f) : r.Range(150f, 820f);
                         Vector3 p = side switch
                         {
                             0 => new Vector3(lateral, 0, far + d),
@@ -163,6 +164,28 @@ namespace Reclaim
         }
 
         /// <summary>Box block with facades on all four sides (centre c on the floor, half sizes hx/hz).</summary>
+        static void PrismCollider(Vector3 c,float radius,float bottom,float top,int sides)
+        {
+            if (!collisionPrisms.TryGetValue(sides,out var mesh) || !mesh)
+            {
+                var shape=new MeshBuilder();
+                K.Prism(shape,con,Vector3.zero,1,0,1,sides);
+                var proxy=shape.Bake("Tower collision profile",root,false,true);
+                mesh=proxy.GetComponent<MeshFilter>().sharedMesh;
+                proxy.GetComponent<MeshRenderer>().enabled=false;
+                UnityEngine.Object.Destroy(proxy);
+                collisionPrisms.Add(sides,mesh);
+            }
+            var solid=new GameObject("Tower prism");
+            solid.layer=10;
+            solid.transform.SetParent(root,false);
+            solid.transform.localPosition=new Vector3(c.x,bottom,c.z);
+            solid.transform.localScale=new Vector3(radius,top-bottom,radius);
+            var collision=solid.AddComponent<MeshCollider>();
+            collision.convex=true;
+            collision.sharedMesh=mesh;
+        }
+
         static void Block(Vector3 c, float hx, float hz, float y0, float y1, float lit, bool detail, Material wall = null)
         {
             mb.Box(wall ?? con, new Vector3(c.x - hx, y0, c.z - hz), new Vector3(c.x + hx, y1, c.z + hz));
@@ -294,6 +317,7 @@ namespace Reclaim
                 {
                     float seg = r.Range(18f, 34f); seg = Mathf.Min(seg, H - y + 8);
                     Block(c, hx, hz, y, y + seg, .09f, near);
+                    if(near) K.Collider(root,new Vector3(c.x-hx,y,c.z-hz),new Vector3(c.x+hx,y+seg,c.z+hz),"Tower core segment");
                     if (r.Chance(.12f)) Billboard(new Vector3(c.x, y + seg * .5f, c.z - hz), Vector3.back, Mathf.Min(hx * 1.5f, 34));
                     y += seg;
                     if (y > H - 10) break;
@@ -309,7 +333,7 @@ namespace Reclaim
                     hx *= r.Range(.9f, 1.02f); hz *= r.Range(.9f, 1.02f);
                 }
                 Crown(c, y, hx);
-                if (near) K.Collider(root, new Vector3(c.x - core, 0, c.z - core), new Vector3(c.x + core, H, c.z + core), "Core");
+
             }
             else if (style == 1)
             {
@@ -320,6 +344,7 @@ namespace Reclaim
                 {
                     float seg = Mathf.Min(r.Range(40f, 90f), H - y);
                     Block(c, hx, hz, y, y + seg, .12f, true, r.Chance(.25f) ? render : con);
+                    if(near) K.Collider(root,new Vector3(c.x-hx,y,c.z-hz),new Vector3(c.x+hx,y+seg,c.z+hz),"Tower slab segment");
                     if (r.Chance(.35f)) vines.Curtain(new Vector3(c.x - hx, y + seg, c.z - hz - .3f), new Vector3(c.x + hx, y + seg, c.z - hz - .3f), r.Range(8f, near ? 30f : 18f), Vector3.back, near ? .5f : .2f);
                     if (r.Chance(.2f)) Billboard(new Vector3(c.x, y + seg * .5f, c.z + hz), Vector3.forward, Mathf.Min(hx * 1.4f, 40));
                     y += seg; if (y >= H - 2) break;
@@ -329,7 +354,7 @@ namespace Reclaim
                 // broken crown: half-built floors, exposed columns
                 for (int k = 0; k < 8; k++) { var p = new Vector3(c.x + r.Range(-hx, hx), y, c.z + r.Range(-hz, hz)); mb.Box(con, p - new Vector3(.6f, 0, .6f), p + new Vector3(.6f, r.Range(3f, 12f), .6f)); }
                 Garden(c, hx, hz, y, near);
-                if (near) K.Collider(root, new Vector3(c.x - hx, 0, c.z - hz), new Vector3(c.x + hx, H, c.z + hz), "Slab");
+
             }
             else
             {
@@ -346,6 +371,7 @@ namespace Reclaim
                 {
                     float pr = rad + r.Range(6f, 14f), ph = r.Range(6f, 11f);
                     K.Prism(mb, con, c, pr, py, py + ph, 12);
+                    if(near) PrismCollider(c,pr,py,py+ph,12);
                     K.Prism(mb, dark, c, pr + .05f, py + ph * .3f, py + ph * .7f, 12, false);
                     for (int k = 0; k < 12; k++) if (r.Chance(.5f))
                     {
@@ -357,7 +383,7 @@ namespace Reclaim
                 }
                 Crown(c, H, rad * .8f);
                 glow.Box(K.M("LampCool"), new Vector3(c.x - rad * .5f, H + 2, c.z - rad * .5f), new Vector3(c.x + rad * .5f, H + 2.6f, c.z + rad * .5f));
-                if (near) K.Collider(root, new Vector3(c.x - rad, 0, c.z - rad), new Vector3(c.x + rad, H, c.z + rad), "Spire");
+                if(near) PrismCollider(c,rad,y,H,8);
             }
             if (near) city.SpillLight(c + new Vector3(0, 24, -lotHalf - 6), new Color(1f, .55f, .3f), 40, 30000);
         }

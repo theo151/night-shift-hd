@@ -13,9 +13,12 @@ namespace NightShift
         static readonly MaterialPropertyBlock mpb = new();
         public static readonly int BaseColor = Shader.PropertyToID("_BaseColor"), EmissiveColor = Shader.PropertyToID("_EmissiveColor"), BaseMapST = Shader.PropertyToID("_BaseColorMap_ST");
 
+        /// <summary>Start a session from the material assets again. With domain reload off, the Editor keeps this cache
+        /// between play sessions while destroying the runtime materials in it, so each session must rebuild its own.</summary>
+        public static void Reset() => cache.Clear();
         public static Material Load(string path)
         {
-            if (cache.TryGetValue(path, out var m)) return m;
+            if (cache.TryGetValue(path, out var m) && (m || path == "Default")) return m;
             m = Resources.Load<Material>("Mats/" + path);
             if (m == null) { if (path != "Default") Debug.LogWarning("[NightShift] missing material " + path); m = path == "Default" ? null : Load("Default"); }
             cache[path] = m; return m;

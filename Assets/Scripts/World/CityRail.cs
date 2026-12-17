@@ -61,8 +61,8 @@ namespace NightShift
                 foreach (float o in new[] { -(Road + .5f), Road + .5f })
                 {
                     var c = p + side * o; Box(mb, con, c - side * .45f - dir * .55f, c + side * .45f + dir * .55f + Vector3.up * (y - 1.6f));
-                    var go = new GameObject("Pier"); go.layer = 10; go.transform.SetParent(root, false); go.transform.position = c + Vector3.up * (y / 2);
-                    var bc = go.AddComponent<BoxCollider>(); bc.size = new Vector3(1.2f, y, 1.2f);
+                    var go = new GameObject("Pier"); go.layer = 10; go.transform.SetParent(root, false); go.transform.position = c + Vector3.up * ((y-1.6f) / 2);
+                    var bc = go.AddComponent<BoxCollider>(); bc.size = Abs(side)*.9f + Abs(dir)*1.1f + Vector3.up*(y-1.6f);
                 }
                 Box(mb, con, p + side * -(Road + 1f) + Vector3.up * (y - 2.6f) - dir * .6f, p + side * (Road + 1f) + Vector3.up * (y - 1.6f) + dir * .6f);   // cross beam
                 // catenary mast with an arm over both tracks
@@ -113,8 +113,14 @@ namespace NightShift
                 }
             }
             var deck = mb.Bake("Viaduct", root); deck.layer = 10;
-            var col = new GameObject("ViaductDeck"); col.layer = 10; col.transform.SetParent(root, false); col.transform.position = (a + b) / 2 + Vector3.up * (y - .6f);
-            col.transform.rotation = Quaternion.LookRotation(dir); var dbc = col.AddComponent<BoxCollider>(); dbc.size = new Vector3(half * 2, 2.4f, len);
+            var col = new GameObject("ViaductDeck"); col.layer = 10; col.transform.SetParent(root, false); col.transform.position = (a + b) / 2 + Vector3.up * (y - .8f);
+            col.transform.rotation = Quaternion.LookRotation(dir); var dbc = col.AddComponent<BoxCollider>(); dbc.size = new Vector3(half * 2, 1.6f, len);
+            foreach(int edge in new[]{-1,1})
+            {
+                var rail=col.AddComponent<BoxCollider>();
+                rail.center=new Vector3(edge*(half-.15f),1.4f,0);
+                rail.size=new Vector3(.3f,1.2f,len);
+            }
             // trains, one per track, opposite directions
             for (int k = 0; k < 2; k++)
             {
@@ -138,6 +144,7 @@ namespace NightShift
         {
             var go = new GameObject("Train"); go.layer = 9; go.transform.SetParent(c.transform, false);
             var t = go.AddComponent<Train>(); t.dir = dir; t.len = len; t.s = s0; t.speed = 20; t.NextStop();
+            StreetSound.Add(go.transform, "rail", new Vector3(0, -.5f, 0), .55f, 74, .91f + Mathf.Repeat(s0, 18) * .01f);
             t.start = dir.x + dir.z > 0 ? lineStart : lineStart - dir * len;
             var mb = new MeshBuilder();
             var body = Mats.City("TrainBody"); var win=c.RailGlass(); var winW=win; var dark = Mats.City("Dark"); var band = Mats.City(alt ? "LampCool" : "Lantern");

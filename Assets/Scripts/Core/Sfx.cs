@@ -3,12 +3,18 @@ using UnityEngine;
 
 namespace NightShift
 {
-    /// <summary>Synthesised sound: rain bed, distant city hum, the cab's electric whine (pitch follows speed, thrusters
-    /// add a roar when flying), and one-shots (lift, land, turbo, bump, fare chime). No audio files needed.</summary>
-    public class Sfx : MonoBehaviour
+    /// <summary>Builds and mixes the original score, interface cues and layered vehicle and city sound.</summary>
+    public partial class Sfx : MonoBehaviour
     {
-        static Sfx I; AudioSource rain, hum, engine, thrust, music; readonly AudioSource[] pool = new AudioSource[8]; int poolI; readonly Dictionary<string, AudioClip> clips = new(); AudioSource one;
+        /// <summary>The getaway cooldown: the music cuts and the rain comes up.</summary>
+        public static bool Silence;
+        static Sfx I; AudioSource rain, hum, engine, thrust, music; readonly AudioSource[] pool = new AudioSource[16]; int poolI; readonly Dictionary<string, AudioClip> clips = new(); readonly Dictionary<string,float> lastCue = new(); AudioLowPassFilter cabinRain;
         const int SR = 44100;
+        AudioSource streetVoice;
+        AudioClip[] streetPhrases;
+        float streetVoiceEnd;
+        int streetVoiceVariant = -1;
+        readonly System.Random streetVoiceRandom = new();
 
         public static void Create() { var go = new GameObject("Sfx"); DontDestroyOnLoad(go); I = go.AddComponent<Sfx>(); I.Build(); }
 
@@ -23,16 +29,39 @@ namespace NightShift
 
         void Build()
         {
-            var rnd = new System.Random(3); float lp = 0, lp2 = 0, br = 0;
-            clips["rain"] = Make("rain", 4, t => { float w = (float)rnd.NextDouble() * 2 - 1; lp += (w - lp) * .35f; lp2 += (lp - lp2) * .2f; return (lp - lp2) * .6f; }, true);   // no random impulses: they read as pops
+            var rnd = new System.Random(3);
+            clips["rain"] = Resources.Load<AudioClip>("StreetAudio/RainLoop");
+            if (!clips["rain"])
+            {
+                float lp = 0, lp2 = 0;
+                clips["rain"] = Make("rain", 4, t =>
+                {
+                    float white=(float)rnd.NextDouble()*2-1;
+                    lp += (white-lp)*.35f;
+                    lp2 += (lp-lp2)*.2f;
+                    return (lp-lp2)*.6f;
+                },true);
+            }
+            var dialogue = new GameObject("Street dialogue");
+            dialogue.transform.SetParent(transform,false);
+            streetVoice=dialogue.AddComponent<AudioSource>();
+            streetVoice.playOnAwake=false;
+            streetVoice.spatialBlend=.40f;
+            streetVoice.rolloffMode=AudioRolloffMode.Linear;
+            streetVoice.minDistance=3;
+            streetVoice.maxDistance=19;
+            streetVoice.dopplerLevel=0;
+            streetVoice.priority=90;
+            streetPhrases=new[]
+            {
+                Resources.Load<AudioClip>("StreetAudio/StreetVoice1"),
+                Resources.Load<AudioClip>("StreetAudio/StreetVoice2"),
+                Resources.Load<AudioClip>("StreetAudio/StreetVoice3")
+            };
+            if (Capture.Requested(out _))
+                Debug.Log($"[Street audio QA] rain {clips["rain"].length:F3}s, {System.Array.FindAll(streetPhrases, clip => clip).Length} dialogue clips");
             float h1 = 0;
             clips["hum"] = Make("hum", 6, t => { float w = (float)rnd.NextDouble() * 2 - 1; h1 += (w - h1) * .01f; return h1 * 2.5f + Mathf.Sin(t * 2 * Mathf.PI * 55) * .02f; }, true);
-            clips["engine"] = Make("engine", 2, t => Mathf.Sin(t * 2 * Mathf.PI * 110) * .35f + Mathf.Sin(t * 2 * Mathf.PI * 220.5f) * .18f + Mathf.Sin(t * 2 * Mathf.PI * 331) * .08f, true);
-            float n1 = 0;
-            clips["thrust"] = Make("thrust", 3, t => { float w = (float)rnd.NextDouble() * 2 - 1; n1 += (w - n1) * .08f; return n1 * 1.6f; }, true);
-            clips["lift"] = Make("lift", .9f, t => Mathf.Sin(2 * Mathf.PI * (180 + 500 * t) * t) * Mathf.Exp(-t * 2.5f) * .5f);
-            clips["land"] = Make("land", .7f, t => Mathf.Sin(2 * Mathf.PI * (520 - 380 * t) * t) * Mathf.Exp(-t * 3) * .5f);
-            clips["turbo"] = Make("turbo", .8f, t => ((float)rnd.NextDouble() * 2 - 1) * Mathf.Exp(-t * 4) * .5f + Mathf.Sin(2 * Mathf.PI * 300 * t * (1 + t)) * Mathf.Exp(-t * 3) * .3f);
             clips["bump"] = Make("bump", .5f, t => (((float)rnd.NextDouble() * 2 - 1) * .6f + Mathf.Sin(2 * Mathf.PI * 60 * t)) * Mathf.Exp(-t * 9));
             clips["chime"] = Make("chime", 1.4f, t => (Mathf.Sin(2 * Mathf.PI * 880 * t) * Mathf.Exp(-t * 3) + Mathf.Sin(2 * Mathf.PI * 1318.5f * Mathf.Max(0, t - .12f)) * Mathf.Exp(-Mathf.Max(0, t - .12f) * 3) * (t > .12f ? 1 : 0)) * .3f);
             clips["coin"] = Make("coin", .6f, t => (Mathf.Sin(2 * Mathf.PI * 1567 * t) + Mathf.Sin(2 * Mathf.PI * 2093 * t) * (t > .08f ? 1 : 0)) * Mathf.Exp(-t * 6) * .25f);
@@ -42,29 +71,85 @@ namespace NightShift
             float wl = 0; clips["whoosh"] = Make("whoosh", .55f, t => { float w = (float)rnd.NextDouble() * 2 - 1; wl += (w - wl) * (.05f + .4f * t); return wl * Mathf.Sin(Mathf.PI * t / .55f) * .9f; });
             float bl = 0; clips["boom"] = Make("boom", 1.4f, t => { float w = (float)rnd.NextDouble() * 2 - 1; bl += (w - bl) * .06f; return (bl * 2.2f * Mathf.Exp(-t * 3) + Mathf.Sin(2 * Mathf.PI * (55 - 25 * t) * t) * Mathf.Exp(-t * 2.5f)) * .6f; });
             clips["music"] = Make("music", 32, Music, true);
-            var rg = new GameObject("RainBed"); rg.transform.SetParent(transform, false); rain = rg.AddComponent<AudioSource>(); rain.clip = clips["rain"]; rain.loop = true; rain.volume = 0; rain.Play(); rg.AddComponent<AudioLowPassFilter>().cutoffFrequency = 2600; hum = Loop(clips["hum"], 0); engine = Loop(clips["engine"], 0); thrust = Loop(clips["thrust"], 0);
-            one = gameObject.AddComponent<AudioSource>();
+            BuildStreetClips();
+            BuildSignatureClips();
+            var rg = new GameObject("RainBed"); rg.transform.SetParent(transform, false); rain = rg.AddComponent<AudioSource>(); rain.clip = clips["rain"]; rain.loop = true; rain.volume = 0; rain.Play(); cabinRain=rg.AddComponent<AudioLowPassFilter>(); cabinRain.cutoffFrequency = 4200; hum = Loop(clips["hum"], 0); engine = Loop(clips["driveMotor"], 0); thrust = Loop(clips["liftField"], 0);
+            BuildVehicleLayers();
+            if (Capture.Requested(out _))
+            {
+                ReportLoop(engine.clip);
+                ReportLoop(thrust.clip);
+            }
             for (int i = 0; i < pool.Length; i++) pool[i] = gameObject.AddComponent<AudioSource>();
             music = Loop(clips["music"], .22f);
+        }
+
+        static void ReportLoop(AudioClip clip)
+        {
+            var samples=new float[clip.samples];
+            if (!clip.GetData(samples,0)) return;
+            int period=clip.frequency/4;
+            float low=float.PositiveInfinity, high=0;
+            for (int start=0;start+period<=samples.Length;start+=period)
+            {
+                double sum=0;
+                for (int i=start;i<start+period;i++) sum+=samples[i]*samples[i];
+                float rms=Mathf.Sqrt((float)(sum/period));
+                low=Mathf.Min(low,rms);
+                high=Mathf.Max(high,rms);
+            }
+            float seam=Mathf.Abs(samples[0]-samples[samples.Length-1]);
+            Debug.Log($"[Glassline audio QA] {clip.name}, quarter-second RMS spread={(high-low):F6}, wrap delta={seam:F6}");
         }
 
         /// <summary>World sound: fades out with distance from the camera (traffic knocks, pedestrians), never heard across the city.</summary>
         public static void PlayAt(string n, Vector3 pos, float vol = 1, float pitch = 1, float range = 35)
         {
-            var cam = Camera.main; if (cam == null) return;
-            float k = 1 - Vector3.Distance(cam.transform.position, pos) / range; if (k <= .03f) return;
-            Play(n, vol * k * k, pitch);
+            if (I != null) I.WorldOneShot(n, pos, vol, pitch, range);
         }
-        static float lastAt; static string lastN;
-        public static void Play(string n, float vol = 1, float pitch = 1)
+        public static void Play(string name, float volume = 1, float pitch = 1)
         {
-            if (n == lastN && Time.unscaledTime - lastAt < .06f) return;   // stacked copies of one clip pop
-            lastN = n; lastAt = Time.unscaledTime;
-            if (I == null || !I.clips.TryGetValue(n, out var c)) return;
-            float v = vol * Save.D.volume;
-            if (Mathf.Approximately(pitch, 1)) { I.one.PlayOneShot(c, v); return; }
-            var a = I.pool[I.poolI = (I.poolI + 1) % I.pool.Length]; a.pitch = pitch; a.PlayOneShot(c, v);
+            if (!I || !I.clips.TryGetValue(name,out var clip)) return;
+            float now=Time.unscaledTime;
+            if (I.lastCue.TryGetValue(name,out var last) && now-last<.044f) return;
+            I.lastCue[name]=now;
+            for(int attempt=0;attempt<I.pool.Length;attempt++)
+            {
+                var source=I.pool[I.poolI++ % I.pool.Length];
+                if(source.isPlaying) continue;
+                source.pitch=pitch;
+                source.clip=clip;
+                source.volume=Mathf.Clamp01(volume*Save.D.volume*.78f);
+                source.Play();
+                return;
+            }
         }
+        internal static void PlayStreetDialogue(Vector3 speaker, float length)
+        {
+            if (!I) return;
+            int choices = I.streetPhrases.Length;
+            int variant = I.streetVoiceVariant < 0
+                ? I.streetVoiceRandom.Next(choices)
+                : (I.streetVoiceVariant + I.streetVoiceRandom.Next(1,choices)) % choices;
+            var phrase = I.streetPhrases[variant];
+            if (!phrase) return;
+            I.streetVoiceVariant = variant;
+            I.streetVoice.Stop();
+            I.streetVoice.transform.position = speaker;
+            I.streetVoice.clip = phrase;
+            I.streetVoice.pitch = .93f + .13f * (float)I.streetVoiceRandom.NextDouble();
+            I.streetVoice.volume = 0;
+            I.streetVoice.timeSamples = 0;
+            I.streetVoiceEnd = Time.unscaledTime + Mathf.Min(length,phrase.length/I.streetVoice.pitch) - .05f;
+            I.streetVoice.Play();
+            if (Capture.Requested(out _)) Debug.Log($"[Street audio QA] random dialogue uses {phrase.name}");
+        }
+
+        internal static void EndStreetDialogue()
+        {
+            if (I) I.streetVoiceEnd = 0;
+        }
+
         public static void MusicVolume(float k) { if (I != null) I.music.volume = .22f * k; }
 
         // a slow minor synthwave loop: pads, sub bass on the beat, a soft arpeggio, gently pumped (8 bars, 32 s)
@@ -85,16 +170,25 @@ namespace NightShift
 
         void Update()
         {
-            var c = Cab.I != null ? Cab.I.GetComponent<CabController>() : null;
-            MusicVolume(Save.D.music ? Save.D.volume : 0);
-            // ambience follows the master volume; rain is a soft bed, louder only while driving
-            float mv = Save.D.volume; bool drv = Game.I != null && Game.I.state == Game.State.Drive;
-            rain.volume = Mathf.Lerp(rain.volume, (drv ? .06f : .025f) * mv, Time.deltaTime * 2); hum.volume = Mathf.Lerp(hum.volume, (drv ? .08f : .04f) * mv, Time.deltaTime * 2);
-            if (c == null || Game.I == null || Game.I.state != Game.State.Drive) { engine.volume = 0; thrust.volume = 0; return; }
-            float s = Mathf.Clamp01(c.Speed / 50);
-            engine.pitch = .6f + s * 1.6f + (c.boosting ? .3f : 0); engine.volume = Mathf.Lerp(engine.volume, (.06f + s * .1f) * Save.D.volume, Time.deltaTime * 4);
-            thrust.volume = Mathf.Lerp(thrust.volume, c.fold * (.04f + (c.climbIn ? .05f : 0) + s * .04f) * Save.D.volume, Time.deltaTime * 3);
-            thrust.pitch = .7f + s * .6f;
+            var cab = Game.I ? Game.I.car : null;
+
+            float dt = Time.unscaledDeltaTime;
+            float mv = Save.D.volume;
+            bool driving = Game.I && Game.I.state == Game.State.Drive;
+            SetLayer(rain, (driving ? .26f * (Rain.I ? .35f + .65f * Rain.I.Exposed : 1) : 0) * mv * (Silence ? 1.8f : 1), 1, dt, driving ? 2 : 6);   // silent in menus
+            if (streetVoice.isPlaying)
+            {
+                bool speak = Time.unscaledTime < streetVoiceEnd && driving;
+                SetLayer(streetVoice, speak ? .53f * mv : 0, streetVoice.pitch, dt, speak ? 28 : 42);
+                if (!speak && streetVoice.volume < .002f) streetVoice.Stop();
+            }
+            SetLayer(hum, (driving ? .11f : .055f) * mv, 1, dt, 2);
+            bool interior=ChaseCam.I && (ChaseCam.I.view==3 || ChaseCam.I.cine);
+            bool dialogue=Encounters.I && Encounters.I.active!=null;
+            cabinRain.cutoffFrequency=Mathf.Lerp(cabinRain.cutoffFrequency,interior?980:4600,1-Mathf.Exp(-dt*4));
+            SetLayer(music,Save.D.music && !Silence?mv*(dialogue?.067f:driving?.14f:.22f):0,1,dt,Silence?.8f:3);
+            MixVehicle(cab, driving ? mv*(dialogue?.24f:1) : 0, dt);
+            MixTraffic(cab, mv * WorldGain, dt);
         }
     }
 }

@@ -13,7 +13,7 @@ namespace NightShift
     {
         public Vehicle veh; public Rigidbody rb; Traffic mgr;
         public int ai, aj, bi, bj; public readonly List<Vector3> path = new();
-        public float cruise = 12, stunned; float stuckT, honkT;
+        public float cruise = 12, stunned; public bool speeder; float stuckT, honkT;
         public Vector3 halfExtents = new(.9f, .7f, 2.2f);
 
         public void Init(Traffic m, Vehicle v) { mgr = m; veh = v; rb = v.rb; }
@@ -52,6 +52,17 @@ namespace NightShift
             {
                 want = Mathf.Min(want, Mathf.Max(0, (hit.distance - 2.5f) * 1.3f));
                 if (hit.distance < 6 && hit.collider.gameObject.layer == 8 && (honkT -= dt) < 0) { honkT = 4; Sfx.PlayAt("horn", transform.position, .25f); }
+            }
+            // people from events and fares have no collider: stop for anyone standing in the lane ahead
+            for (int q = Peds.Loose.Count - 1; q >= 0; q--)
+            {
+                var lp = Peds.Loose[q]; if (lp == null || lp.t == null) { Peds.Loose.RemoveAt(q); continue; }
+                if (!lp.t.gameObject.activeInHierarchy) continue;
+                var d = lp.t.position - transform.position; if (d.sqrMagnitude > 22 * 22 || Mathf.Abs(d.y) > 2.5f) continue;
+                float ahead = Vector3.Dot(d, fwd) - halfExtents.z, lat = Vector3.Dot(d, transform.right);
+                if (ahead < -.5f || ahead > 18 || Mathf.Abs(lat) > halfExtents.x + 1.1f) continue;
+                want = Mathf.Min(want, Mathf.Max(0, (ahead - 2.2f) * 1.3f));
+                if (ahead < 7 && (honkT -= dt) < 0) { honkT = 5; Sfx.PlayAt("horn", transform.position, .2f); }
             }
             float err = want - v;
             veh.throttle = Mathf.Clamp(err * .35f, 0, 1); veh.brakeIn = err < -1.5f ? Mathf.Clamp01(-err * .25f) : 0; veh.handbrake = want < .5f && Mathf.Abs(v) < .6f;

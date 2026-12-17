@@ -16,8 +16,29 @@ namespace NightShift
     public partial class City : MonoBehaviour
     {
         public static City I;
+        /// <summary>Things standing on roofs: (x, roof height, z, radius). Landing pads keep clear of them.</summary>
+        public readonly List<Vector4> roofClutter = new();
+        /// <summary>A spot on a roof (bounds top) with a clear disc of radius r, or null.</summary>
+        public Vector3? ClearRoofSpot(Bounds b, float rad)
+        {
+            float H = b.max.y; Vector3? best = null; float bestD = float.MaxValue; var c = b.center;
+            for (float x = b.min.x + rad + 1.2f; x <= b.max.x - rad - 1.2f + .01f; x += 1.5f)
+                for (float z = b.min.z + rad + 1.2f; z <= b.max.z - rad - 1.2f + .01f; z += 1.5f)
+                {
+                    bool ok = true;
+                    foreach (var q in roofClutter)
+                    {
+                        if (Mathf.Abs(q.y - H) > 2.5f) continue;
+                        float dx = q.x - x, dz = q.z - z, rr = rad + q.w; if (dx * dx + dz * dz < rr * rr) { ok = false; break; }
+                    }
+                    if (!ok) continue;
+                    float d = (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z); if (d < bestD) { bestD = d; best = new Vector3(x, H, z); }
+                }
+            return best;
+        }
         public const float P = 86f, Road = 9.5f, Walk = 3.5f, Kerb = .18f;   // grid pitch, half road width, sidewalk width, kerb height
         public int nx = 12, nz = 12;
+        public Collider Pavement { get; private set; }
         
         public float SizeX => nx * P; public float SizeZ => nz * P;
         public readonly List<Bounds> buildings = new();
@@ -82,7 +103,7 @@ namespace NightShift
             bld = Nsm.Get("buildings"); kit = Nsm.Get("props");
             DispatchLoad.Step(.06f,"SURVEYING THE DISTRICT"); yield return null;
             LoadSlots(); vines = new Vines(new Rng(seed + 5));
-            LoadRetail(); Transit(); BuildGround();
+            LoadRetail(); Transit(); DepotLayout(); BuildGround();
             M("ShopGlass").SetColor("_EmissiveColor",new Color(9,7,5));
             M("WinLit").SetColor("_EmissiveColor",new Color(14,12,10));
             M("WinLitCool").SetColor("_EmissiveColor",new Color(7,10,14));
@@ -105,21 +126,25 @@ namespace NightShift
                 if(frames.VertexCount>0){frames.Bake("SignFrames",root,false);frames.Clear();}
                 parcel++;
                 DispatchLoad.Step(.21f+.61f*parcel/order.Count,"BUILDING BLOCKS    "+parcel+" / "+order.Count);
-                if(parcel==28 && DispatchLoad.active && Capture.Requested(out var loadDir)){
-                    Look.I.cam.enabled=true;int saved=Look.I.cam.cullingMask;Look.I.cam.cullingMask=1<<5;
-                    DispatchLoad.active.GetComponent<Canvas>().gameObject.layer=5;
-                    foreach(var child in DispatchLoad.active.GetComponentsInChildren<Transform>())child.gameObject.layer=5;
-                    yield return Capture.CanvasView("Loading",DispatchLoad.active.GetComponent<Canvas>());
-                    Look.I.cam.cullingMask=saved;Look.I.cam.enabled=false;
+                if (parcel == 108 && DispatchLoad.active && Capture.Requested(out var loadDir)
+                    && !System.IO.File.Exists(System.IO.Path.Combine(loadDir, "Loading.png")))
+                {
+                    yield return new WaitForEndOfFrame();
+                    ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(loadDir, "Loading.png"));
+                    yield return null;
                 }
                 if(parcel%2==0)yield return null;
             }
             DispatchLoad.Step(.84f,"TESTING THE NIGHT LINE");yield return null;
-            Festival(); BuildRail();
+            Festival(); BuildRail(); BuildSkyline(); BuildRelay();
+            BuildSpine();
+            BuildRing();
             BuildOuter();
             // Advertising is mounted on buildings to keep flight corridors clear.
             // the city never moves: static acceleration structures (no per-frame BLAS updates when ray tracing is on)
-            foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true)) if (mr.GetComponentInParent<Train>() == null) mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Static;
+            foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true))
+                if (mr.GetComponentInParent<Train>() == null && !mr.TryGetComponent<SkylineShuttle>(out _))
+                    mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Static;
             WeatherStations();
             BuildLightPool();enabled=true;IndexScenery();
             Debug.Log($"[NightShift] city: {buildings.Count} buildings, {lightCount} lights");
@@ -136,6 +161,15 @@ namespace NightShift
             {
                 float x0 = i * P + Road, x1 = (i + 1) * P - Road, z0 = j * P + Road, z1 = (j + 1) * P - Road;
                 const float ks = .32f;   // kerbstone width
+                if (new Vector2Int(i, j) == DepotBlock)
+                {
+                    // the depot lays its own yard slab: pave only the pavement ring so the two never share a plane
+                    float w = Walk + .02f;
+                    void Pave(float ax, float az, float bx, float bz) => mb.QuadW(M("Paving"), new Vector3(ax, Kerb, az), new Vector3(bx, Kerb, az), new Vector3(bx, Kerb, bz), new Vector3(ax, Kerb, bz), x0, z0);
+                    Pave(x0 + ks, z0 + ks, x1 - ks, z0 + w); Pave(x0 + ks, z1 - w, x1 - ks, z1 - ks);
+                    Pave(x0 + ks, z0 + w, x0 + w, z1 - w); Pave(x1 - w, z0 + w, x1 - ks, z1 - w);
+                }
+                else
                 mb.QuadW(M("Paving"), new Vector3(x0 + ks, Kerb, z0 + ks), new Vector3(x1 - ks, Kerb, z0 + ks), new Vector3(x1 - ks, Kerb, z1 - ks), new Vector3(x0 + ks, Kerb, z1 - ks), x0, z0);
                 // granite kerbstones all round, a hair proud of the paving, and a dark wet gutter on the road side
                 mb.Box(M("Kerb"), new Vector3(x0, 0, z0), new Vector3(x1, Kerb + .012f, z0 + ks), 4);
@@ -153,11 +187,31 @@ namespace NightShift
             for (int i = 0; i <= nx; i++) for (int j = 0; j < nz; j++) StreetPaint(paint, white, yellow, new Vector3(i * P, y, j * P), Vector3.forward, y);
             for (int j = 0; j <= nz; j++) for (int i = 0; i < nx; i++) StreetPaint(paint, white, yellow, new Vector3(i * P, y, j * P), Vector3.right, y);
             var g = mb.Bake("Ground", root); g.layer = 10; AddBox(g, new Vector3(SizeX / 2, -.5f, SizeZ / 2), new Vector3(SizeX + 2 * m, 1, SizeZ + 2 * m));
+            var pavement = new MeshBuilder();
+            var surface = M("Paving");
             for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++)
             {
                 float x0 = i * P + Road, x1 = (i + 1) * P - Road, z0 = j * P + Road, z1 = (j + 1) * P - Road;
-                AddBox(g, new Vector3((x0 + x1) / 2, Kerb / 2, (z0 + z1) / 2), new Vector3(x1 - x0, Kerb, z1 - z0));
+                const float approach = 1.48f;
+                var nw = new Vector3(x0, Kerb, z1); var ne = new Vector3(x1, Kerb, z1);
+                var sw = new Vector3(x0, Kerb, z0); var se = new Vector3(x1, Kerb, z0);
+                var nwRoad = new Vector3(x0 - approach, -.008f, z1 + approach);
+                var neRoad = new Vector3(x1 + approach, -.008f, z1 + approach);
+                var swRoad = new Vector3(x0 - approach, -.008f, z0 - approach);
+                var seRoad = new Vector3(x1 + approach, -.008f, z0 - approach);
+                pavement.QuadW(surface, sw, se, ne, nw);
+                pavement.QuadW(surface, swRoad, seRoad, se, sw);
+                pavement.QuadW(surface, seRoad, neRoad, ne, se);
+                pavement.QuadW(surface, neRoad, nwRoad, nw, ne);
+                pavement.QuadW(surface, nwRoad, swRoad, sw, nw);
             }
+            var walk = pavement.Bake("Driveable pavement", root, false, true);
+            walk.layer = 10;
+            walk.AddComponent<PavementSurface>();
+            var pavementCollider = walk.AddComponent<MeshCollider>();
+            pavementCollider.sharedMesh = walk.GetComponent<MeshFilter>().sharedMesh;
+            Pavement = pavementCollider;
+            walk.GetComponent<MeshRenderer>().enabled = false;
             paint.Bake("Paint", root, false);
             RoadDecals();
         }
@@ -239,8 +293,11 @@ namespace NightShift
 
         void BuildBlock(int i, int j)
         {
+            if (SkylineParcel(i, j) || Reserved(i, j)) return;
             float x0 = i * P + Road + Walk, x1 = (i + 1) * P - Road - Walk, z0 = j * P + Road + Walk, z1 = (j + 1) * P - Road - Walk;
             if (Th.key == "spire" && i == nx / 2 && j == nz / 2) { SpirePlaza(x0, x1, z0, z1); return; }
+            if (new Vector2Int(i, j) == DepotBlock) { Depot(i, j); return; }
+            if (LandmarkAt(i, j, out var lm)) { Landmark(i, j, lm.kit, lm.yaw); return; }
             if(i<=1 && j>=1 && j<=3 && Th.key=="lantern"){Estuary(i,j);return;}
             if(i==0 && j==1){Meridian(i,j,true);return;}
             if(i>=9 || j>=9){Meridian(i,j,false);return;}
@@ -386,7 +443,7 @@ namespace NightShift
             bool ground = startFloor == 0;
             // floors are not all alike: renovated floors, bricked-up floors, a later office conversion, a closed-up storey
             var alt = new Dictionary<int, string>();
-            if (style != Style.Office) for (int f = startFloor; f < floors; f++) if (r.Chance(.16f)) alt[f] = r.Pick("U_plain", "U_strip", "U_win1", "U_vent", "U_brick", "U_win2", "U_shack", "U_garden", "U_screen", "U_pipes", "U_balbox", "U_tech", "U_port", "U_louvre", "U_cage", "U_shut");
+            if (style != Style.Office) for (int f = startFloor; f < floors; f++) if (r.Chance(.06f)) alt[f] = r.Pick("U_plain", "U_strip", "U_win1", "U_vent", "U_brick", "U_win2", "U_shack", "U_garden", "U_screen", "U_pipes", "U_balbox", "U_tech", "U_port", "U_louvre", "U_cage", "U_shut");
             for (int c = 0; c < cols; c++)
             {
                 float uc = start + 2 + c * 4;
@@ -405,8 +462,8 @@ namespace NightShift
                 for (int f = Mathf.Max(0, startFloor - 1); f < floors; f++)
                 {
                     float y = 4.4f + f * 3.2f; var p = basePos + Vector3.up * y;
-                    string mod = col; if (style == Style.Hive && r.Chance(.35f)) mod = upper[r.Range(0, upper.Length)];
-                    if (alt.TryGetValue(f, out var am)) mod = am; else if (style != Style.Office && r.Chance(.09f)) mod = r.Pick("U_plain", "U_vent", "U_win1", "U_shack", "U_cage", "U_balbox", "U_shut", "U_screen");
+                    string mod = col; if (style == Style.Hive && r.Chance(.15f)) mod = upper[r.Range(0, upper.Length)];   // a facade reads as one building: variation by column, rarely by cell
+                    if (alt.TryGetValue(f, out var am)) mod = am; else if (style != Style.Office && r.Chance(.03f)) mod = r.Pick("U_plain", "U_vent", "U_win1", "U_shack", "U_cage", "U_balbox", "U_shut", "U_screen");
                     if(reserved && f<4){PutModule(mb,"U_plain",p,rot,C,-1);continue;}
                     PutModule(mb, mod, p, rot, C, -1);
                     bool flat = style != Style.Office;
@@ -591,8 +648,14 @@ namespace NightShift
         {
             var side = new Vector3(dir.z, 0, -dir.x);
             if(dir.z>0 && i==1 && j>0 && j<6){
-                Steam.Spawn(a+dir*(19+j*4)+side*((j%2==0?1:-1)*(Road-.29f)),root);
-                Steam.Spawn(a+dir*(61-j*2)+side*((j%2==0?-1:1)*(Road+2.8f))+Vector3.up*(6+j),root);
+                var grate = a + dir * (19 + j * 4) + side * ((j % 2 == 0 ? 1 : -1) * (Road - .29f));
+                furn.Box(M("Frame"), grate - new Vector3(.27f, 0, .42f), grate + new Vector3(.27f, .012f, .42f));
+                for (int bar = -3; bar <= 3; bar++)
+                {
+                    var slot = grate + dir * (bar * .105f);
+                    furn.Box(M("Metal"), slot - new Vector3(.24f, -.014f, .019f), slot + new Vector3(.24f, .026f, .019f));
+                }
+                Steam.Vent(grate + Vector3.up * .025f, root, Vector3.up, 1.55f);
             }
             // Low wayfinding lanterns along the station approach. Keep crossings clear.
             if(dir.z>0 && i==5 && j%3!=0){
@@ -624,6 +687,7 @@ namespace NightShift
             {
                 int k = ((int)(s / 26) + i + j) % 2 == 0 ? 1 : -1;
                 var basep = a + dir * s + side * k * (Road + .55f) + Vector3.up * Kerb;
+                if (InDepotDrive(basep, 2f)) continue;
                 var rot = Quaternion.LookRotation(-side * k, Vector3.up);
                 PutKit(furn, "Prop_lamp", basep, rot);
                 if (s < 26 && (i+j)%2 == (dir.x==0 ? 0 : 1)) Stop(furn,basep,dir,side*k);
@@ -759,6 +823,7 @@ namespace NightShift
         /// clustered into districts, so the horizon reads as more city in every direction instead of fog slabs.</summary>
         void BuildOuter()
         {
+            if (Wilds.World.Planned != null) return;   // this knot stands in open country: the Wilds are its horizon
             var mb = new MeshBuilder(); var win = new MeshBuilder();
             var wins = new[] { M("WinLit"), M("WinLitWarm"), M("WinLitWarm"), M("WinDim"), M("WinLitCool"), M("WinNeon") };
             var cen = new Vector3(SizeX / 2, 0, SizeZ / 2); float half = Mathf.Max(SizeX, SizeZ) / 2;

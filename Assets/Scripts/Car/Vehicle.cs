@@ -23,6 +23,7 @@ namespace NightShift
         public float engine = 9800, topSpeed = 48, brake = 15000, maxSteer = 32, grip = 1.15f, rearGripHandbrake = .42f;
         public float cdA = .62f, downforce = 1.9f, rolling = 160;
         public float steerRate = 140, steerReturn = 140, steerAtSpeed = .32f, steerSpeedRef = 42;
+        public float slideGrip = 1, rearBrake = .7f;
         // inputs
         public float throttle, brakeIn, steer, boost; public bool handbrake;
         public bool enabled = true; public float gripScale = 1;
@@ -48,6 +49,17 @@ namespace NightShift
             rb.automaticCenterOfMass = false; rb.centerOfMass = com; rb.automaticInertiaTensor = false; rb.inertiaTensor = inertia; rb.inertiaTensorRotation = Quaternion.identity;
         }
 
+        public void ResetContact()
+        {
+            Grounded = 0;
+            SteerAngle = 0;
+            foreach (var wheel in wheels)
+            {
+                wheel.grounded = false;
+                wheel.compression = wheel.lastCompression = wheel.load = wheel.slip = 0;
+            }
+        }
+
         static float Tyre(float slipAngle)
         {
             // sin(C * atan(B x - E (B x - atan(B x)))): peak near 7°, gentle fall-off past it
@@ -67,12 +79,15 @@ namespace NightShift
             for (int i = 0; i < wheels.Length; i++)
             {
                 var w = wheels[i]; w.lastCompression = w.compression;
+                bool wasGrounded = w.grounded;
                 var origin = t.TransformPoint(w.mount);
                 float maxLen = rest + radius;
                 if (enabled && Physics.Raycast(origin, -up, out var hit, maxLen, m, QueryTriggerInteraction.Ignore))
                 {
                     w.grounded = true; Grounded++;
                     w.compression = Mathf.Clamp01((maxLen - hit.distance) / rest);
+                    if (!wasGrounded)
+                        w.lastCompression = Mathf.Clamp01(w.compression + Vector3.Dot(rb.GetPointVelocity(hit.point), up) * dt / rest);
                     w.contact = hit.point; w.normal = hit.normal;
                 }
                 else { w.grounded = false; w.compression = Mathf.MoveTowards(w.compression, 0, dt * 4); }
@@ -82,7 +97,7 @@ namespace NightShift
             float arR = wheels.Length >= 4 ? (wheels[2].compression - wheels[3].compression) * antiRoll : 0;
             for (int i = 0; i < wheels.Length; i++)
             {
-                var w = wheels[i]; if (!w.grounded) { w.load = 0; continue; }
+                var w = wheels[i]; if (!w.grounded) { w.load = w.slip = 0; continue; }
                 float vel = (w.compression - w.lastCompression) * rest / dt;
                 float damp = vel > 0 ? damperBump : damperRebound;
                 float f = w.compression * rest * spring + vel * damp;
@@ -94,14 +109,14 @@ namespace NightShift
                 var fwd = Vector3.ProjectOnPlane(steerRot * t.forward, w.normal).normalized; var side = Vector3.Cross(w.normal, fwd).normalized;
                 var pv = rb.GetPointVelocity(w.contact); float vf = Vector3.Dot(pv, fwd), vs = Vector3.Dot(pv, side);
                 float alpha = Mathf.Atan2(vs, Mathf.Max(Mathf.Abs(vf), 1.5f));
-                float mu = grip * gripScale * (handbrake && !w.front ? rearGripHandbrake : 1f);
+                float mu = grip * gripScale * (w.front ? 1f : handbrake ? rearGripHandbrake * slideGrip : slideGrip);
                 float fy = -Tyre(alpha) * mu * f;
                 // longitudinal: drive, brake, handbrake, rolling
                 float fx = 0;
                 if (w.driven && throttle > 0) { float share = w.front ? .4f : .6f; fx += throttle * engine * (1 + boost * .8f) * share * .5f * Mathf.Clamp01(1.15f - Mathf.Abs(vf) / (topSpeed * (1 + boost * .3f))); }
                 if (brakeIn > 0) fx += -Mathf.Sign(vf) * Mathf.Min(brake * .25f * brakeIn, Mathf.Abs(vf) * rb.mass * .25f / dt);
                 if (throttle < 0) fx += throttle * engine * .3f * (vf > -9 ? 1 : 0);      // reverse
-                if (handbrake && !w.front) fx += -Mathf.Sign(vf) * Mathf.Min(mu * f * .7f, Mathf.Abs(vf) * rb.mass * .25f / dt);
+                if (handbrake && !w.front) fx += -Mathf.Sign(vf) * Mathf.Min(mu * f * rearBrake, Mathf.Abs(vf) * rb.mass * .25f / dt);
                 fx += -Mathf.Sign(vf) * Mathf.Min(rolling * .25f + Mathf.Abs(vf) * 6, Mathf.Abs(vf) * rb.mass * .25f / dt);
                 // friction circle
                 float maxF = mu * f * 1.05f; var tf = new Vector2(fx, fy); if (tf.magnitude > maxF) { tf = tf.normalized * maxF; }

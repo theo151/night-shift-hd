@@ -50,6 +50,7 @@ namespace Reclaim
                     for (float s = 2.5f; s < len - 2.5f; s += r.Range(1.2f, 3.4f))
                     {
                         var basis = a + d * s;
+                        if (c.InDepotDrive(basis, 1.5f)) continue;
                         float dens = Mathf.PerlinNoise(seed + s * .05f, seed * 1.7f);
                         // gutter: weeds pushing up where the kerb meets the road
                         if (dens > .42f && r.Chance(.8f)) { Put(g, weeds, basis + n * r.Range(.05f, .4f), r.Range(.7f, 1.25f), r); placed++; }
@@ -59,9 +60,10 @@ namespace Reclaim
                         if (r.Chance(.035f) && trash.Length > 0) { for (int k = 0; k < r.Range(1, 4); k++) Put(g, trash, wall + d * r.Range(-.9f, .9f) + n * r.Range(0f, .5f), r.Range(.9f, 1.1f), r); placed++; }
                         // utility boxes and consoles bolted to the walls, facing the street; junk left on the pavement
                         if (r.Chance(.03f) && wallKit.Length > 0) { Put(g, wallKit, wall - n * .05f, 1, r, Quaternion.LookRotation(n)); placed++; }
-                        if (r.Chance(.025f) && junk.Length > 0) { var o = Put(g, junk, wall + n * r.Range(.3f, 1.2f) + d * r.Range(-1f, 1f), r.Range(.85f, 1.1f), r); Solid(o); placed++; }
-                        if (r.Chance(.012f) && rubble.Length > 0) { var o = Put(g, rubble, basis - n * r.Range(1.2f, 2.4f) + Vector3.up * Kerb, r.Range(.5f, .8f), r); Solid(o); placed++; }
-                        if (r.Chance(.008f) && barrier.Length > 0) { var o = Put(g, barrier, basis + n * .9f, 1, r, Quaternion.LookRotation(d)); Solid(o); placed++; }
+                        bool clearOfCorner = s >= 8 && s <= len - 8;
+                        if (r.Chance(.025f) && junk.Length > 0) { var o = Put(g, junk, wall + n * r.Range(.3f, 1.2f) + d * r.Range(-1f, 1f), r.Range(.85f, 1.1f), r); if (clearOfCorner) Solid(o); placed++; }
+                        if (r.Chance(.012f) && rubble.Length > 0) { Put(g, rubble, basis - n * r.Range(1.2f, 2.4f) + Vector3.up * Kerb, r.Range(.5f, .8f), r); placed++; }
+                        if (r.Chance(.008f) && barrier.Length > 0 && clearOfCorner) { var o = Put(g, barrier, basis + n * .9f, 1, r, Quaternion.LookRotation(d)); Solid(o); placed++; }
                     }
                 }
                 var bb = new Bounds(new Vector3((x0 + x1) / 2, 5, (z0 + z1) / 2), new Vector3(x1 - x0 + 6, 10, z1 - z0 + 6));

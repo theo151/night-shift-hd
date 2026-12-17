@@ -107,11 +107,25 @@ namespace NightShift
                 var ii = subs[k];
                 if (fix) for (int q = 0; q < ii.Length; q++) ii[q] /= 3;
                 for (int q = 0; q < ii.Length; q++) if (ii[q] >= mi.vc) ii[q] = 0;   // never hand Unity a bad index
-                m.SetTriangles(ii, k, false);
             }
+            if (file == "buildings") { Layer(subs, matNames, pv, nv); m.SetVertices(pv); }
+            for (int k = 0; k < subs.Length; k++) m.SetTriangles(subs[k], k, false);
             m.RecalculateBounds(); m.RecalculateTangents(); m.UploadMeshData(false);
             return meshes[i] = m;
         }
+        /// <summary>
+        /// The facade modules were modelled with trim, glass, shutters and frames lying exactly in the plane of the wall
+        /// behind them, so the two fought in the depth buffer and windows flickered on every building. Lift each layer a
+        /// few millimetres off the wall along its own normal, in a fixed order (wall, backing, glass, details, frames).
+        /// </summary>
+        static void Layer(int[][] subs, string[] mats, Vector3[] pv, Vector3[] nv)
+        {
+            static float Lift(string m) => m switch { "Wall" => 0, "Dark" => .003f, "Glass" => .005f, "ShopGlass" => .005f, "Frame" => .010f, _ => .008f };
+            var lift = new float[pv.Length]; var wall = new bool[pv.Length];
+            for (int k = 0; k < subs.Length; k++) { float l = Lift(mats[k]); foreach (int v in subs[k]) { if (l == 0) wall[v] = true; lift[v] = Mathf.Max(lift[v], l); } }
+            for (int v = 0; v < pv.Length; v++) if (!wall[v] && lift[v] > 0) pv[v] += nv[v].normalized * lift[v];
+        }
+
         public Mesh MeshByName(string name, out string[] matNames)
         {
             for (int i = 0; i < meshInfos.Count; i++) if (meshInfos[i].name == name) return GetMesh(i, out matNames);
@@ -123,7 +137,7 @@ namespace NightShift
         /// <summary>Clone of a root (built once as an inactive template).</summary>
         public GameObject Spawn(string rootName, Transform parent = null)
         {
-            if (!templates.TryGetValue(rootName, out var tpl))
+            if (!templates.TryGetValue(rootName, out var tpl) || !tpl)   // the Editor destroys last session's templates (domain reload is off)
             {
                 int ri = roots.Find(r => nodes[r].name == rootName);
                 if (!roots.Contains(ri) || nodes[ri].name != rootName) { Debug.LogError($"[NightShift] {file}: no root {rootName}"); return new GameObject(rootName); }

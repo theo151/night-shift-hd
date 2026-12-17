@@ -33,19 +33,33 @@ namespace NightShift
         {
             // camera
             var cgo = new GameObject("MainCamera"); cgo.tag = "MainCamera"; DontDestroyOnLoad(cgo);
-            cam = cgo.AddComponent<Camera>(); cam.nearClipPlane = .2f; cam.farClipPlane = 2500; cam.fieldOfView = 62; cam.allowHDR = true;
+            cam = cgo.AddComponent<Camera>(); cam.nearClipPlane = .3f; cam.farClipPlane = 2500; cam.fieldOfView = 62; cam.allowHDR = true;
             hdCam = cgo.AddComponent<HDAdditionalCameraData>();
             hdCam.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
             hdCam.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
             hdCam.taaSharpenStrength = .035f;
+            // anti-flicker: lean on history for thin neon, window grids and rain-wet speculars; reject it where things move
+            hdCam.taaAntiFlicker = 1f; hdCam.taaBaseBlendFactor = .92f; hdCam.taaHistorySharpening = .2f;
+            hdCam.taaAntiHistoryRinging = true; hdCam.taaMotionVectorRejection = .15f;
             // screen-space GI: neon, shop windows and lit flats bounce colour onto the walls around them
             hdCam.customRenderingSettings = true;
             var fs = hdCam.renderingPathCustomFrameSettings; fs.SetEnabled(FrameSettingsField.SSGI, true); fs.SetEnabled(FrameSettingsField.RayTracing, true); hdCam.renderingPathCustomFrameSettings = fs;
             var fm = hdCam.renderingPathCustomFrameSettingsOverrideMask; fm.mask[(uint)FrameSettingsField.SSGI] = true; fm.mask[(uint)FrameSettingsField.RayTracing] = true; hdCam.renderingPathCustomFrameSettingsOverrideMask = fm;
+            // Schedule independent light-list and fog work without changing scene content.
+            foreach (var feature in new[]{FrameSettingsField.AsyncCompute, FrameSettingsField.LightListAsync,
+                FrameSettingsField.SSRAsync, FrameSettingsField.SSAOAsync,
+                FrameSettingsField.ContactShadowsAsync, FrameSettingsField.VolumeVoxelizationsAsync})
+            {
+                fs.SetEnabled(feature,true);
+                fm.mask[(uint)feature]=true;
+            }
+            hdCam.renderingPathCustomFrameSettings=fs;
+            hdCam.renderingPathCustomFrameSettingsOverrideMask=fm;
             // DLSS (RTX): render below native and reconstruct, which pays for the ray tracing
             cam.allowDynamicResolution = true; hdCam.allowDynamicResolution = true; hdCam.allowDeepLearningSuperSampling = true;
             hdCam.clearColorMode = HDAdditionalCameraData.ClearColorMode.Sky;
             hdCam.volumeLayerMask = ~0;
+            GradeLab.Install(hdCam);
             cgo.AddComponent<AudioListener>();
 
             // volume
@@ -105,12 +119,18 @@ namespace NightShift
             ssr.enabled.Override(true);
             ssr.quality.Override((int)ScalableSettingLevelParameter.Level.High);
             ssr.reflectSky.Override(true);
+            // steady reflections: the approximation path (no noisy accumulation), only on genuinely glossy surfaces,
+            // soft edges where the screen runs out, and a clamp on hot pixels (neon) that otherwise sparkle
+            ssr.usedAlgorithm.Override(ScreenSpaceReflectionAlgorithm.Approximation);
+            ssr.minSmoothness = .55f; ssr.smoothnessFadeStart = .7f; ssr.screenFadeDistance.Override(.14f);
+            ssr.clampValue = 2.2f;   // neon in a puddle 300 m away is one hot pixel: clamp it before it sparkles
 
             ao = Add<ScreenSpaceAmbientOcclusion>(profile);
             ao.intensity.Override(.8f); ao.radius.Override(1.2f); ao.quality.Override((int)ScalableSettingLevelParameter.Level.High);
             var cs = Add<ContactShadows>(profile); cs.enable.Override(true); cs.length.Override(.25f);
             var sh = Add<HDShadowSettings>(profile); sh.maxShadowDistance.Override(160f);
             gi = Add<GlobalIllumination>(profile); gi.enable.Override(true); gi.fullResolutionSS.Override(false); gi.depthBufferThickness.Override(.25f);
+            gi.denoiseSS = true; gi.secondDenoiserPassSS = true; gi.halfResolutionDenoiserSS = false; gi.denoiserRadiusSS = .9f;
             gi.rayMiss.Override(RayMarchingFallbackHierarchy.ReflectionProbesAndSky);
             var il = Add<IndirectLightingController>(profile); il.indirectDiffuseLightingMultiplier.Override(5f); il.reflectionLightingMultiplier.Override(1f);
 
@@ -136,12 +156,13 @@ namespace NightShift
 
         public void SetQuality(int q)
         {
+            q = Mathf.Clamp(q, 0, 2);   // the ray-traced tier is off: switching RT on at runtime took the player down
             quality = q;
             planar.gameObject.SetActive(false);   // SSR handles the wet street; the planar probe re-rendered the whole city every frame
             fog.enableVolumetricFog.Override(true);
             fog.quality.Override(q >= 2 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Medium);
             ssr.quality.Override(q >= 1 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Low);
-            motion.intensity.Override(q >= 1 ? .28f : 0);
+            motion.intensity.Override(q >= 1 ? .13f : 0);
             if (gi != null) { gi.enable.Override(q >= 1); gi.quality.Override(q >= 2 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Medium); }
             // "Ray traced" on a DXR GPU: ray-traced reflections and AO; GI stays screen-space (RTGI cost ~3x for a darker result)
             rayTraced = q >= 3 && SystemInfo.supportsRayTracing;   // opt-in: "Ray traced" in Settings
@@ -190,7 +211,7 @@ namespace NightShift
             }
             sky.exposure.Override(key=="lantern"?4.15f:3.35f);
             visibility = key switch {
-                "drowned"=>44, "orchard"=>60, "stacks"=>76, "spire"=>94, _=>88 };
+                "drowned"=>82, "orchard"=>108, "stacks"=>132, "spire"=>160, _=>150 };   // v6: see down the street
             if(key=="drowned") { temp=-5; mid=new Color(.034f,.155f,.21f); fogA=new Color(.52f,.8f,.89f); moonC=new Color(.38f,.78f,1); }
             if(key=="orchard") { mid=new Color(.12f,.19f,.155f); fogA=new Color(.71f,.86f,.65f); moonC=new Color(.72f,.88f,.62f); }
             if(key=="stacks") { mid=new Color(.29f,.046f,.082f); fogA=new Color(.9f,.56f,.61f); }
@@ -198,7 +219,7 @@ namespace NightShift
             if(key=="lantern"){
                 mid=new Color(.24f,.335f,.37f); top=new Color(.14f,.19f,.23f);
                 fogA=new Color(.71f,.81f,.83f); moonC=new Color(.79f,.84f,1);
-                moonLux=6.1f; temp=1; sat=-16; ev+=.67f; visibility=115;
+                moonLux=6.1f; temp=1; sat=-16; ev+=.67f; visibility=190;
             }
             nightK=dawnK=0; horizon=mid; zenith=top; haze=fogA; startLux=moonLux; keyLight=moonC;
             fog.meanFreePath.Override(visibility);
@@ -214,6 +235,8 @@ namespace NightShift
         }
 
         Transform moonDisc;
+        /// <summary>How far out the moon disc rides (the Wilds push it beyond their mountains).</summary>
+        public float moonDistance = 1400, moonScale = 34;
         void LateUpdate()
         {
             // the moon: a disc far out along the moonlight's direction, always facing the camera, riding with it like the sky
@@ -226,7 +249,7 @@ namespace NightShift
             if (moonDisc != null && cam != null)
             {
                 var dir = -moon.transform.forward; dir.y = Mathf.Max(dir.y, .32f); dir.Normalize();
-                moonDisc.position = cam.transform.position + dir * 1400; moonDisc.rotation = Quaternion.LookRotation(-dir, Vector3.up) * Quaternion.Euler(0, 180, 0); moonDisc.localScale = Vector3.one * 34;
+                moonDisc.position = cam.transform.position + dir * moonDistance; moonDisc.rotation = Quaternion.LookRotation(-dir, Vector3.up) * Quaternion.Euler(0, 180, 0); moonDisc.localScale = Vector3.one * moonScale;
             }
             if (cam == null || planar == null) return;
             // keep the mirror plane on the street under the camera (planar probes reflect about their own transform)

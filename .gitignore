@@ -23,3 +23,12 @@ NightShift-Windows.zip
 .repo-name
 Captures_verify.ps1
 verify.log
+
+# Third-party kits (KitBash3D, facet64, rigged characters, Adam pack): too large for GitHub without LFS.
+# Rebuild them from the source packs in "E:\Night Shift V3 Project\Assets" with the scripts in ..\..\_pipeline
+# (export_blend.py, export_nec.py, pack.py, glbmats.py) and Night Shift > Build kit.
+/Assets/ThirdParty/
+/Assets/ThirdParty.meta
+/Assets/_Recovery/
+/Assets/_Recovery.meta
+/_incoming/

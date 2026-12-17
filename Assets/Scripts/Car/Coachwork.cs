@@ -38,6 +38,9 @@ namespace NightShift
                     previous=ring;
                 }
             }
+            var bodyDetails=b;
+            var originalWing=new MeshBuilder();
+            b=originalWing;
             // Laminated airfoil, raised on two narrow swept pylons.
             Panel(alloy,new(-.976f,1.319f,-2.51f),new(.976f,1.319f,-2.51f),
                 new(.911f,1.298f,-2.237f),new(-.911f,1.298f,-2.237f),Vector3.up*.022f);
@@ -46,6 +49,7 @@ namespace NightShift
             foreach(int s in new[]{-1,1})
             {
                 Vector3 V(float x,float y,float z)=>new Vector3(x*s,y,z);
+                b=originalWing;
                 Panel(alloy,V(.956f,.903f,-2.799f),V(.956f,.904f,-2.633f),V(.956f,1.33f,-2.293f),V(.956f,1.341f,-2.506f),Vector3.left*s*.045f);
                 Panel(Black,V(.927f,.885f,-2.685f),V(.927f,.89f,-2.622f),V(.927f,1.298f,-2.29f),V(.927f,1.298f,-2.347f),Vector3.left*s*.043f);
                 Panel(Black,V(.961f,.854f,-2.817f),V(.961f,.864f,-2.43f),V(.961f,.913f,-2.51f),V(.961f,.917f,-2.81f),Vector3.left*s*.144f);
@@ -54,6 +58,7 @@ namespace NightShift
                     float y=.965f+j*.046f,z=-2.679f+j*.038f;
                     b.Tube(Black,new[]{V(.957f,y,z),V(.957f,y,z+.064f)},.005f,6);
                 }
+                b=bodyDetails;
                 // Rear valance, inset grille vanes, and a continuous lower sill.
                 Panel(Black,V(0,.376f,-2.85f),V(.819f,.376f,-2.85f),V(.716f,.24f,-2.694f),V(0,.24f,-2.694f),Vector3.forward*.25f);
                 Panel(alloy,V(0,.417f,-2.858f),V(.806f,.417f,-2.858f),V(.833f,.383f,-2.852f),V(0,.383f,-2.852f),Vector3.forward*.125f);
@@ -134,6 +139,17 @@ namespace NightShift
                 b.Tube(Black,new[]{V(.866f,.941f,-.66f),V(.833f,1.104f,-.62f),roofLine[2]},.028f,8);
                 b.Tube(Black,new[]{V(.871f,.946f,.33f),V(.832f,1.067f,.381f),roofLine[5]},.016f,8);
                 b.Tube(Black,new[]{V(.755f,.96f,-1.25f),V(.865f,.95f,-.65f),V(.88f,.95f,.3f),V(.81f,.951f,.83f)},.019f,8);
+                // Cast lift-channel cooler with a folded lip, captive fasteners, and recessed fins.
+                Panel(Black,V(1.008f,.35f,-.31f),V(1.008f,.35f,.52f),V(1.008f,.47f,.43f),V(1.008f,.49f,-.34f),Vector3.left*s*.056f);
+                b.Tube(alloy,new[]{V(1.014f,.35f,-.31f),V(1.016f,.35f,.51f),V(1.013f,.465f,.43f)},.014f,8);
+                for(int vane=0;vane<9;vane++){
+                    float z=-.282f+vane*.083f;
+                    b.Tube(fin,new[]{V(1.013f,.363f,z),V(1.012f,.452f,z-.035f)},.012f,7);
+                }
+                for(int screw=0;screw<4;screw++){
+                    float z=-.305f+screw*.25f;
+                    b.Tube(alloy,new[]{V(1.010f,.478f,z),V(1.023f,.478f,z)},.019f,6);
+                }
                 // Rolled fender lip, its return and a separate inner wheel-well liner.
                 foreach(float axle in new[]{1.7f,-1.65f}){
                     Vector3 Lip(float a,float radius,float depth){
@@ -182,6 +198,13 @@ namespace NightShift
                         if(mr.name=="Ring") Mats.Emit(mr,0,new Color(2.2f,1,.21f));
                 }
             }
+            stockWing=originalWing.Bake("Original wing",shell);
+            stockSign=BuildDispatchSign();
+            bodyDetails.Bake("T42 coachwork",shell);
+
+            GameObject BuildDispatchSign()
+            {
+            b=new MeshBuilder();
             b.Box(Black,new(-.29f,1.292f,-.15f),new(.29f,1.358f,.105f));
             Panel(Black,new(-.398f,1.337f,.14f),new(.398f,1.337f,.14f),new(.337f,1.493f,.14f),new(-.337f,1.493f,.14f),Vector3.back*.287f);
             foreach(int s in new[]{-1,1})
@@ -189,9 +212,11 @@ namespace NightShift
                 Vector3 T(float x,float y)=>new(-s*x,y,s>0?.143f:-.15f);
                 b.Quad(Mats.Model("cab3","SignFace"),T(-.32f,1.362f),T(.32f,1.362f),T(.32f,1.472f),T(-.32f,1.472f),Vector2.zero,Vector2.right,Vector2.one,Vector2.up);
             }
-            var detail=b.Bake("T42 coachwork",shell);
+            var detail=b.Bake("Taxi roof sign",shell);
             var renderer=detail.GetComponent<Renderer>();
             Mats.Emit(renderer,Mats.Slot(renderer,"SignFace"),new Color(52,46,40));
+            return detail;
+            }
         }
     }
 }

@@ -138,14 +138,20 @@ namespace NightShift
                 }
         }
 
-        public GameObject Bake(string name, Transform parent, bool shadows = true)
+#if UNITY_EDITOR
+        /// <summary>Editor diagnostics (the z-fight scan) need the CPU copy of baked meshes.</summary>
+        public static bool KeepReadable;
+#else
+        const bool KeepReadable = false;
+#endif
+        public GameObject Bake(string name, Transform parent, bool shadows = true, bool readable = false)
         {
             var go = new GameObject(name); go.transform.SetParent(parent, false);
             if (P.Count == 0) return go;
             var mesh = new Mesh { name = name, indexFormat = P.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.SetVertices(P); mesh.SetNormals(N); mesh.SetUVs(0, U); mesh.subMeshCount = order.Count;
             for (int s = 0; s < order.Count; s++) mesh.SetTriangles(parts[order[s]].idx, s, false);
-            mesh.RecalculateBounds(); if(name!="Bloom" && name!="Signs" && name!="Cables" && name!="Lanterns")mesh.RecalculateTangents(); mesh.UploadMeshData(true);
+            mesh.RecalculateBounds(); if(name!="Bloom" && name!="Signs" && name!="Cables" && name!="Lanterns")mesh.RecalculateTangents(); mesh.UploadMeshData(!readable && !KeepReadable);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterials = order.ToArray();
             mr.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;

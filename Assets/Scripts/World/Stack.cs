@@ -153,7 +153,7 @@ namespace NightShift
             float sx = tmax.x - tmin.x, sz = tmax.z - tmin.z;
             int crown = r.Weighted(Htop > 60 && sx >= 13 && sz >= 13 ? 2.2f : 0, 1.4f, 1f);
             if (crown == 0) Helipad(mb, tmin, tmax, Htop);
-            else if (crown == 1) { RoofDress(mb, tmin, tmax, Htop, top.st, rot, outward); ShackPile(mb, tmin, tmax, Htop); }
+            else if (crown == 1) { RoofDress(mb, tmin, tmax, Htop, top.st, rot, outward); ShackPile(mb, tmin, tmax, Htop); roofClutter.Add(new Vector4((tmin.x + tmax.x) * .5f, Htop, (tmin.z + tmax.z) * .5f, Mathf.Max(tmax.x - tmin.x, tmax.z - tmin.z))); }
             else RoofDress(mb, tmin, tmax, Htop, top.st, rot, outward);
             if (Htop > 46) { AircraftLight(new Vector3(tmin.x + .5f, Htop + 1.5f, tmin.z + .5f)); AircraftLight(new Vector3(tmax.x - .5f, Htop + 1.5f, tmax.z - .5f)); }
             // the Bloom: ivy from the pavement, curtains off the terraces

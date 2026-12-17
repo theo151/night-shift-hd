@@ -5,7 +5,7 @@ namespace NightShift
 {
     /// <summary>
     /// Street detail: traffic signals at every junction (cycling), storm drains along the gutters, manhole covers,
-    /// dumpsters, newspaper boxes, hydrants, bollards, utility boxes and drainpipes — the clutter that makes a street read as used.
+    /// dumpsters, newspaper boxes, hydrants, bollards, utility boxes and drainpipes â€” the clutter that makes a street read as used.
     /// </summary>
     public partial class City
     {
@@ -137,9 +137,10 @@ namespace NightShift
             {
                 var d = dirs[q]; var right = new Vector3(d.z, 0, -d.x);
                 // the corner where traffic arriving along -d (heading +d) meets its far-right kerb
-                var basep = n + d * (Road + .9f) + right * (Road + .9f) + Vector3.up * Kerb;
+                var corner = n + (d + right) * Road;
+                var basep = corner + d * 5.25f + right * 2.45f + Vector3.up * Kerb;
                 Cyl(poleMb, M("Metal"), basep, .12f, 6.2f, 10);
-                var armEnd = basep + Vector3.up * 5.9f - right * 5.6f;
+                var armEnd = basep + Vector3.up * 5.9f - right * 7.5f;
                 poleMb.Tube(M("Metal"), new[] { basep + Vector3.up * 5.9f, armEnd }, .07f, 6);
                 // heads face oncoming traffic (looking along -d)
                 foreach (var hp in new[] { armEnd + right * .4f, basep + Vector3.up * 3.2f - right * .25f })
@@ -171,6 +172,13 @@ namespace NightShift
         // "a" holds axis-A reds and axis-B greens; "b" the opposite. Showing a = axis A stopped, axis B moving.
         void Update()
         {
+            // the Dark Hours: Halcyon is asleep and every signal in the city blinks amber
+            if (DarkHours.Blinking)
+            {
+                if (a.activeSelf) a.SetActive(false); if (b.activeSelf) b.SetActive(false);
+                bool on = Mathf.Repeat(Time.time + offset * .013f, 1.2f) < .6f; if (amber.activeSelf != on) amber.SetActive(on);
+                return;
+            }
             float t = Mathf.Repeat(Time.time + offset, 26f);
             bool phaseA = t < 12f, amberOn = (t > 10.5f && t < 13f) || t > 23.5f;
             if (a.activeSelf != phaseA) a.SetActive(phaseA);

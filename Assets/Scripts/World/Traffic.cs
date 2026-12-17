@@ -123,7 +123,7 @@ namespace NightShift
         GameObject FleetPart(Kind k,string part,Transform parent){
             if(k.file!="cab3"&&k.file!="kei3")return Nsm.Get(k.file).Spawn(part,parent);
             string key=k.file+"/"+part;
-            if(!shells.TryGetValue(key,out var asset)){
+            if(!shells.TryGetValue(key,out var asset)||!asset.mesh){
                 var prototype=Nsm.Get(k.file).Spawn(part,parent);
                 var batch=new MeshBuilder();
                 foreach(var mf in prototype.GetComponentsInChildren<MeshFilter>()){

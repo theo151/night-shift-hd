@@ -26,6 +26,7 @@ namespace NightShift.EditorTools
             var def = Get("Default", lit); SetBase(def, new Color(.5f, .5f, .5f)); def.SetFloat("_Smoothness", .4f); Done(def);
             foreach (var f in Directory.GetFiles("Assets/Resources/Models", "*.bytes")) ModelMats(f);
             CityMats();
+            WildsMats();
             AssetDatabase.SaveAssets();
             Debug.Log("[NightShift] materials built");
         }
@@ -39,7 +40,7 @@ namespace NightShift.EditorTools
             m.enableInstancing = true;
             return m;
         }
-        static void Done(Material m) { HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); }
+        static void Done(Material m) { AntiShimmer.Apply(m); HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); }
         static Texture2D Tex(string name) => AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Tex/" + name + ".png");
         static void SetBase(Material m, Color linear, float alpha = 1) { var g = linear.gamma; g.a = alpha; m.SetColor("_BaseColor", g); }
         static void Emissive(Material m, Color linearColor, float nits, Texture2D map = null)
@@ -217,6 +218,20 @@ namespace NightShift.EditorTools
             m.SetFloat("_DoubleSidedEnable", 1);
             m.SetFloat("_TransparentWritingMotionVec", 0);
             Done(m); return m;
+        }
+
+        /// <summary>The Wilds terrain: HDRP TerrainLit with normal and mask maps and height-based blending, so the
+        /// variant the land uses is compiled into the player (the land builds its layers at run time).</summary>
+        static void WildsMats()
+        {
+            var shader = Shader.Find("HDRP/TerrainLit"); if (shader == null) { Debug.LogError("[NightShift] HDRP/TerrainLit not found"); return; }
+            var m = Get("Wilds/Terrain", shader);
+            if (m.HasProperty("_EnableHeightBlend")) m.SetFloat("_EnableHeightBlend", 1);
+            if (m.HasProperty("_HeightTransition")) m.SetFloat("_HeightTransition", .18f);
+            if (m.HasProperty("_EnableInstancedPerPixelNormal")) m.SetFloat("_EnableInstancedPerPixelNormal", 1);
+            HDMaterial.ValidateMaterial(m);
+            foreach (var k in new[] { "_NORMALMAP", "_MASKMAP", "_TERRAIN_BLEND_HEIGHT", "_TERRAIN_INSTANCED_PERPIXEL_NORMAL" }) m.EnableKeyword(k);
+            EditorUtility.SetDirty(m);
         }
 
         static void CityMats()

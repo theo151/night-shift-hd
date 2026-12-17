@@ -19,7 +19,7 @@ namespace NightShift.EditorTools
     /// </summary>
     public static class BuildScript
     {
-        public const string Version = "4.0.0";
+        public const string Version = "5.0.0";
         const string RenderDir = "Assets/Settings";
 
         [MenuItem("Night Shift/Configure Project")]
@@ -85,7 +85,7 @@ namespace NightShift.EditorTools
             PlayerSettings.SetApiCompatibilityLevel(NamedBuildTarget.Standalone, ApiCompatibilityLevel.NET_Standard);
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { UnityEngine.Rendering.GraphicsDeviceType.Direct3D12 });
-            PlayerSettings.gpuSkinning = true;
+            PlayerSettings.meshDeformation = MeshDeformation.GPU;
             PlayerSettings.SplashScreen.show = false;
             PlayerSettings.SplashScreen.backgroundColor = new Color(.02f, .01f, .04f);
             var ps = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset").FirstOrDefault();
@@ -121,6 +121,25 @@ namespace NightShift.EditorTools
         {
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64) EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
             Configure();
+            BuildConfiguredWindows();
+        }
+
+        public static void BuildConfiguredWindows()
+        {
+            PlayerSettings.bundleVersion = Version;
+            PlayerSettings.graphicsJobs = true;
+            PlayerSettings.graphicsJobMode = GraphicsJobMode.Native;
+            var asset = AssetDatabase.LoadAssetAtPath<HDRenderPipelineAsset>(RenderDir + "/NightShiftHDRP.asset");
+            var settings = asset.currentPlatformRenderPipelineSettings;
+            var resolution = settings.dynamicResolutionSettings;
+            resolution.advancedUpscalerNames = new System.Collections.Generic.List<string> { "DLSS", "STP" };
+            resolution.DLSSPerfQualitySetting = (uint)UnityEngine.NVIDIA.DLSSQuality.MaximumQuality;
+            resolution.DLSSUseOptimalSettings = true;
+            resolution.useMipBias = true;
+            settings.dynamicResolutionSettings = resolution;
+            asset.currentPlatformRenderPipelineSettings = settings;
+            EditorUtility.SetDirty(asset);
+            AssetDatabase.SaveAssets();
             var outDir = Env("OUTPUT", "Builds/Windows");
             var opts = new BuildPlayerOptions
             {

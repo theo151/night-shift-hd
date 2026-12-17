@@ -165,8 +165,12 @@ namespace Reclaim
             // ---- ray tracing (RTX): reflections, GI and AO traced against the real scene instead of the screen
             bool rt = B("rt", false) && SystemInfo.supportsRayTracing;
             var mode = rt ? RayCastingMode.RayTracing : RayCastingMode.RayMarching;
-            ssr.tracing.Override(Get("rt.refl", "1") == "1" ? mode : RayCastingMode.RayMarching); gi.tracing.Override(Get("rt.gi", "1") == "1" ? mode : RayCastingMode.RayMarching); ao.rayTracing.Override(rt && B("rt.ao", true));
-            gi.enable.Override(true);
+            if (Has("rt"))
+            {
+                ssr.tracing.Override(B("rt.refl", true) ? mode : RayCastingMode.RayMarching);
+                gi.tracing.Override(B("rt.gi", false) ? mode : RayCastingMode.RayMarching);
+                ao.rayTracing.Override(rt && B("rt.ao", true));
+            }
             if (rt)
             {
                 ssr.mode.Override(RayTracingMode.Performance); ssr.rayLength = F("rt.refl.len", 220); ssr.minSmoothness = F("rt.refl.min", .3f); ssr.smoothnessFadeStart = F("rt.refl.fade", .4f);
@@ -179,7 +183,7 @@ namespace Reclaim
                 if (Has("rt.culling")) rts.cullingMode.Override(RTASCullingMode.Sphere); if (Has("rt.culling")) rts.cullingDistance.Override(F("rt.culling", 200));
             }
             var cam = Look.I ? Look.I.cam : null;
-            if (cam != null) { var hd = cam.GetComponent<HDAdditionalCameraData>(); if (hd) { hd.allowDeepLearningSuperSampling = rt && B("dlss", true); hd.allowDynamicResolution = rt && B("dlss", true); } }
+            if (Has("rt") && cam != null) { var hd = cam.GetComponent<HDAdditionalCameraData>(); if (hd) { hd.allowDeepLearningSuperSampling = rt && B("dlss", true); hd.allowDynamicResolution = rt && B("dlss", true); } }
             // ---- lamps
             var c = Atmos.city;
             if (c != null && Has("lamp.lumens"))
