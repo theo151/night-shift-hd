@@ -61,7 +61,7 @@ namespace Reclaim
                         // utility boxes and consoles bolted to the walls, facing the street; junk left on the pavement
                         if (r.Chance(.03f) && wallKit.Length > 0) { Put(g, wallKit, wall - n * .05f, 1, r, Quaternion.LookRotation(n)); placed++; }
                         bool clearOfCorner = s >= 8 && s <= len - 8;
-                        if (r.Chance(.025f) && junk.Length > 0) { var o = Put(g, junk, wall + n * r.Range(.3f, 1.2f) + d * r.Range(-1f, 1f), r.Range(.85f, 1.1f), r); if (clearOfCorner) Solid(o); placed++; }
+                        if (r.Chance(.025f) && junk.Length > 0) { var o = Put(g, junk, wall + n * r.Range(.3f, 1.2f) + d * r.Range(-1f, 1f), r.Range(.85f, 1.1f), r); if (clearOfCorner) Solid(o, true); placed++; }
                         if (r.Chance(.012f) && rubble.Length > 0) { Put(g, rubble, basis - n * r.Range(1.2f, 2.4f) + Vector3.up * Kerb, r.Range(.5f, .8f), r); placed++; }
                         if (r.Chance(.008f) && barrier.Length > 0 && clearOfCorner) { var o = Put(g, barrier, basis + n * .9f, 1, r, Quaternion.LookRotation(d)); Solid(o); placed++; }
                     }
@@ -79,11 +79,33 @@ namespace Reclaim
             var o = Instantiate(set[r.Range(0, set.Length)], p, rot ?? Quaternion.Euler(0, r.Range(0f, 360f), 0), g);
             o.transform.localScale *= scale; o.layer = 10; return o;
         }
-        static void Solid(GameObject o)
+        static void Solid(GameObject o, bool streetJunk = false)
         {
-            var rs = o.GetComponentsInChildren<Renderer>(); if (rs.Length == 0) return; var b = rs[0].bounds; foreach (var x in rs) b.Encapsulate(x.bounds);
-            var bc = o.AddComponent<BoxCollider>(); bc.center = o.transform.InverseTransformPoint(b.center); var s = o.transform.lossyScale;
-            bc.size = new Vector3(b.size.x / s.x, b.size.y / s.y, b.size.z / s.z) * .85f;
+            var rs = o.GetComponentsInChildren<Renderer>(); if (rs.Length == 0) return;
+            // Fit in prop space. Rotating a world AABB back onto the prop inflated angled barriers.
+            var local = new Bounds();
+            bool first = true;
+            foreach (var r in rs)
+            {
+                var m = o.transform.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                var bounds = r.localBounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var sign = new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1);
+                    var p = m.MultiplyPoint3x4(bounds.center + Vector3.Scale(bounds.extents, sign));
+                    if (first) { local = new Bounds(p, Vector3.zero); first = false; }
+                    else local.Encapsulate(p);
+                }
+            }
+            var bc = o.AddComponent<BoxCollider>();
+            bc.center = local.center;
+            bc.size = local.size * .85f;
+            if (!streetJunk || (!o.name.StartsWith("Construction_Barrel") && !o.name.StartsWith("Industrial_Construction_Sack"))) return;
+            o.layer = 12;
+            var rb = o.AddComponent<Rigidbody>();
+            rb.mass = o.name.StartsWith("Construction_Barrel") ? 24f : 38f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.Sleep();
         }
         void Update()
         {

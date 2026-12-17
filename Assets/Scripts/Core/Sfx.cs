@@ -27,6 +27,33 @@ namespace NightShift
         }
         AudioSource Loop(AudioClip c, float vol) { var s = gameObject.AddComponent<AudioSource>(); s.clip = c; s.loop = true; s.volume = vol; s.Play(); return s; }
 
+        // Independent left/right sheets of fine rain, with sparse short impacts on hard surfaces.
+        static AudioClip RainSheet()
+        {
+            const int overlap = SR / 10, frames = SR * 9;
+            var data = new float[(frames + overlap) * 2];
+            var rng = new System.Random(7421);
+            for (int channel = 0; channel < 2; channel++)
+            {
+                float fast = 0, slow = 0, drop = 0;
+                for (int i = 0; i < frames + overlap; i++)
+                {
+                    float white = (float)rng.NextDouble() * 2 - 1;
+                    fast += .58f * (white - fast);
+                    slow += .065f * (fast - slow);
+                    if (rng.NextDouble() < 48.0 / SR) drop = .09f + .20f * (float)rng.NextDouble();
+                    drop *= .994f;
+                    data[2*i + channel] = .19f * (fast - slow) + .20f * slow + drop * (white - fast);
+                }
+            }
+            for (int i = 0; i < overlap * 2; i++)
+                data[i] = Mathf.Lerp(data[frames * 2 + i], data[i], (i / 2) / (float)overlap);
+            System.Array.Resize(ref data, frames * 2);
+            var clip = AudioClip.Create("Rain on the avenue", frames, 2, SR, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
         void Build()
         {
             var rnd = new System.Random(3);
@@ -74,8 +101,8 @@ namespace NightShift
             BuildStreetClips();
             BuildSignatureClips();
             var rg = new GameObject("RainBed"); rg.transform.SetParent(transform, false); rain = rg.AddComponent<AudioSource>(); rain.clip = clips["rain"]; rain.loop = true; rain.volume = 0; rain.Play(); cabinRain=rg.AddComponent<AudioLowPassFilter>(); cabinRain.cutoffFrequency = 4200; cabinRain.lowpassResonanceQ = 1;
-            // the open-air bed: the same recording unfiltered, offset so the two layers never phase against each other
-            var ro = new GameObject("RainOpen"); ro.transform.SetParent(transform, false); rainOpen = ro.AddComponent<AudioSource>(); rainOpen.clip = clips["rain"]; rainOpen.loop = true; rainOpen.volume = 0; rainOpen.time = clips["rain"].length * .5f; rainOpen.Play(); hum = Loop(clips["hum"], 0); engine = Loop(clips["driveMotor"], 0); thrust = Loop(clips["liftField"], 0);
+            // Keep the recording behind a low-pass filter. The exposed layer is diffuse stereo rain.
+            var ro = new GameObject("RainOpen"); ro.transform.SetParent(transform, false); rainOpen = ro.AddComponent<AudioSource>(); rainOpen.clip = RainSheet(); rainOpen.loop = true; rainOpen.volume = 0; rainOpen.Play(); hum = Loop(clips["hum"], 0); engine = Loop(clips["driveMotor"], 0); thrust = Loop(clips["liftField"], 0);
             BuildVehicleLayers();
             if (Capture.Requested(out _))
             {
@@ -177,8 +204,8 @@ namespace NightShift
             float dt = Time.unscaledDeltaTime;
             float mv = Save.D.volume;
             bool driving = Game.I && Game.I.state == Game.State.Drive;
-            // ---- rain (v9): the recorded rain bed, mixed by where you are.
-            //   outside: the full recording, loud; inside a building: faint and muffled; walking towards a door it rises
+            // Rain exposure follows the sky visible from the listener.
+            //   outside: stereo rain over the recording; inside a building: faint and muffled; walking towards a door it rises
             //   smoothly (Rain.Openness counts the sky the camera can see); in the cab with the door shut: softer and
             //   muffled again, but more present than indoors. Silent in menus.
             bool onFoot = Game.I && Game.I.state == Game.State.OnFoot;
@@ -186,8 +213,8 @@ namespace NightShift
             float open = Rain.I ? Rain.I.Openness : 1;
             bool cabinShut = driving && !CarEntry.DoorOpen;
             float openGain, mufGain, cutoff;
-            if (cabinShut) { openGain = .05f * open; mufGain = .34f * (.45f + .55f * open); cutoff = 1700; }
-            else { float o = Mathf.Pow(open, 1.4f); openGain = .52f * o; mufGain = .16f * (1 - o) + .05f; cutoff = Mathf.Lerp(600, 5200, o); }
+            if (cabinShut) { openGain = .025f * open; mufGain = .035f + .12f * open; cutoff = 1150; }
+            else { float o = Mathf.SmoothStep(0, 1, open); openGain = .56f * o; mufGain = .045f + .11f * o; cutoff = Mathf.Lerp(480, 2450, o); }
             float rainK = inShift ? mv * (Silence ? 1.6f : 1) : 0;
             SetLayer(rainOpen, openGain * rainK, 1, dt, 2.5f);
             SetLayer(rain, mufGain * rainK, 1, dt, 2.5f);

@@ -149,6 +149,8 @@ namespace NightShift
             var go = new GameObject(name); go.transform.SetParent(parent, false);
             if (P.Count == 0) return go;
             var mesh = new Mesh { name = name, indexFormat = P.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            // Only the district that baked this mesh owns its lifetime. Imported prefab meshes are shared.
+            if (parent && parent.GetComponentInParent<City>(true) is City city) city.OwnBakedMesh(mesh);
             mesh.SetVertices(P); mesh.SetNormals(N); mesh.SetUVs(0, U); mesh.subMeshCount = order.Count;
             for (int s = 0; s < order.Count; s++) mesh.SetTriangles(parts[order[s]].idx, s, false);
             mesh.RecalculateBounds(); if(name!="Bloom" && name!="Signs" && name!="Cables" && name!="Lanterns")mesh.RecalculateTangents(); mesh.UploadMeshData(!readable && !KeepReadable);

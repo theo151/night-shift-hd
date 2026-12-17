@@ -5,11 +5,8 @@ namespace NightShift{
     readonly List<(MeshRenderer renderer,Bounds box,float range)> scenery=new();
     Vector3 lastEye=new(-900,0,-900);
     readonly List<Mesh> generated=new();
+    internal void OwnBakedMesh(Mesh mesh) => generated.Add(mesh);
     void IndexScenery(){
-        foreach(var mf in root.GetComponentsInChildren<MeshFilter>(true)){
-            var mesh=mf.sharedMesh;
-            if(mesh && mesh.name==mf.name && !mesh.name.Contains("/") && mesh.name!="Motion billboard")generated.Add(mesh);
-        }
         foreach(var mr in root.GetComponentsInChildren<MeshRenderer>()){
             if(mr.TryGetComponent<PavementSurface>(out _))continue;
             float range=mr.name switch{

@@ -1,0 +1,41 @@
+# Night Shift • playtest priorities
+18 December 2026 • Baseline v10-round • Theo confirmed the wet-road improvement.
+
+Check an item after testing it in play. Record the build, location and remaining issues in HANDOFF.md.
+
+## 1. Make the street trustworthy
+- [x] v11 stopped district cleanup from claiming shared prefab meshes. Same-name regression passed in the Editor.
+- [ ] Drowned Mile, open lot by the bright vending machine under the elevated roads. Identify the actual blocking collider. Cross from both streets at low speed and diagonally at speed. Preserve visible walls, pier bases and kerb feedback. Repeat after a district change.
+- [ ] Match collision to visible kit footprints and check LOD transitions. Scan North Works, Halo ramp merges and megastructure roofs for overlapping faces.
+- [ ] Give small street props weight and breakaway thresholds. Glancing blows should scatter loose objects without registering as concrete impacts. Keep structural supports fixed.
+
+## 2. Make the T-42 worth getting into
+- [ ] Replace canopy lift from scratch. Cut an opening in the right-hand body shell and livery, separate door skin, frame and side glass, model jamb, sill, inner trim, hinge and actuator. Keep windshield, roof sign and opposite glass fixed.
+- [ ] Unlatch, swing out for clearance, lift forward and upward, duck through the open aperture, settle into the seat, seal with two-stage sound and rain attenuation. Check head clearance frame by frame, skip, repeat entry and every body kit.
+- [ ] Cockpit overhaul. Layer structural panels, recessed instruments, tactile switches, illuminated labels, vents and cab equipment. Connect speed, traction, flight, damage and dispatch to physical instruments. Preserve sightlines and prevent HUD duplication.
+- [ ] Garage rebuild with authored sockets, part compatibility, paint and wear, fitted wheels, arch clearance at full lock and compression, wing and door clearance, preview and saved loadouts. Rework plates.
+
+## 3. Make driving expressive
+- [ ] Increase visible suspension travel and controlled rebound. Check braking dive, boost squat, cornering sway, landings and steady circles at multiple frame rates.
+- [ ] Make drift initiation predictable, hold angle on throttle, recover with countersteer and avoid snap grip on exit. Compare keyboard and controller braking.
+- [ ] Halo Loop. Blend wall normals across seams, preserve tangential speed, release cleanly on steering off, test all four corners in both directions. Assess which straight overpasses need new rideable geometry.
+- [ ] Make collisions playful. Separate scrapes, glancing blows and heavy impacts with directional impulses, panel deformation, debris, sparks, sound, brief camera response and quick recovery. Test traffic, props and hard landings separately.
+
+## 4. Sound and street life
+- [ ] Replace the narrow stream-like rain texture with diffuse rain and surface detail. Test outside, doorway, deep interior, open door, sealed cab and cockpit.
+- [ ] Revoice flight around thrust and air load. Reduce sustained whine. Vary tyre squeals by slip, load, surface and event. Check repeated drifts and extended flight by ear.
+- [ ] Stage random encounters with advance cues, believable approach, interruptible interaction, departure and cooldown. Suppress interruptions during entry, dialogue, crashes and critical driving.
+- [ ] Depot sitting, typing, vending and speaking clips. Check foot placement, ordinary idles and walk speed. Improve the yard.
+- [ ] Traffic following, lane changes and junction priority. Improve drone readability.
+
+## 5. Cinematic city and car
+- [ ] Compare fixed views with Time Ghost environment reference. Shape local fog under lamps, depth haze, wet highlights, puddle ripples, cabin and interior bounce. Check highlights on paint and glass, including the overbright vending machine.
+- [ ] Recheck distant reflection stability, close glass and fast movement at Ultra. Keep comparable paused and moving captures plus frame times.
+- [ ] Neo Tokyo 2 and Neo Shanghai first. Resolve glass/light materials, prefab grouping, scale, bounds, LODs and collision. Raise kit coverage from 24% toward 40% only within frame budget.
+- [ ] Integrate Cyberpunk Vehicles, Construction Vehicles, Cyberpunk Interiors and Future Slums 2. Use background Blender exports and keep licensed sources local.
+
+## 6. Longer-term systems
+- [ ] Territories, biome exits, fragile and timed deliveries, radio and trick-chain signal effects.
+- [ ] Rework dispatch, gangs and biome story using the dialogue rules. Keep one voice per character.
+- [ ] Update Archive design preferences, feedback and Design DNA. Replace Adam and verify remaining commercial licences before release.
+- [ ] Every round, review regression captures, build a Windows playtest, update the handoff, commit and tag.

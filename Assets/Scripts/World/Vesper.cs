@@ -131,7 +131,6 @@ namespace NightShift
                 mount.Tube(M("Aircraft"),new[]{Vector3.up*(deck+R*2.7f),Vector3.up*(deck+R*2.7f+.38f)},.12f);
                 var stand=mount.Bake("Weather station",root);
                 stand.transform.localPosition=roof.center;
-                stationMeshes.Add(stand.GetComponent<MeshFilter>().sharedMesh);
                 int count=Th.key switch {"orchard"=>9,"stacks"=>6,"drowned"=>3,"spire"=>5,_=>12};
                 for(int j=0;j<count;j++)
                 {
@@ -166,7 +165,6 @@ namespace NightShift
                 var rotor=wheel.Bake("Wind vanes",root,false);
                 rotor.transform.localPosition=roof.center+Vector3.up*(deck+.45f);
                 rotor.GetComponent<MeshRenderer>().rayTracingMode=UnityEngine.Experimental.Rendering.RayTracingMode.Off;
-                stationMeshes.Add(rotor.GetComponent<MeshFilter>().sharedMesh);
                 rotors.Add(rotor.transform);
             }
         }
@@ -188,9 +186,7 @@ namespace NightShift
             if(retail) Destroy(retail); if(atlas) Destroy(atlas);
             if (line) Destroy(line);
             if (diagram) Destroy(diagram);
-            foreach (var part in stationMeshes) if (part) Destroy(part);
         }
-        readonly List<Mesh> stationMeshes = new();
 
         void LateUpdate()
         {

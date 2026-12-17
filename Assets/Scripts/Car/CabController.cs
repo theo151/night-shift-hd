@@ -20,7 +20,7 @@ namespace NightShift
         public System.Action<string, float> OnEvent; public float airTime, lastAir; int driftTier; bool wasBoosting; public bool drifting; public bool Airborne => !flying && fold < .1f && veh.Grounded == 0;
         public float throttleIn, steerIn, brakeIn; public bool driftIn, boostIn, climbIn, diveIn;
         float altTarget, driftTime, driftDirection, steering, driftBoostTime, driftBoostForce;
-        bool wasDrifting, landing; float driftLatch;
+        bool wasDrifting, landing; float driftLatch, slideBlend;
         ParticleSystem spray;
         float sprayClock, curbSound;
         Collider pavement;
@@ -67,7 +67,7 @@ namespace NightShift
             flightProbeAt=0; flightClearance=100;
             veh.ResetContact();
             if (spray) spray.Clear();
-            driftTime = driftCharge = airTime = lastAir = driftDirection = steering = driftBoostTime = SlipAngle = 0;
+            slideBlend = driftTime = driftCharge = airTime = lastAir = driftDirection = steering = driftBoostTime = SlipAngle = 0;
             driftTier = 0; wasDrifting = drifting = landing = false;
         }
         public void Release() { control = false; throttleIn = steerIn = brakeIn = 0; driftIn = boostIn = climbIn = diveIn = false; }
@@ -119,34 +119,42 @@ namespace NightShift
         {
             bool on = false; Vector3 n = Vector3.zero;
             var c = rb.worldCenterOfMass; float sp = Speed;
-            if (!flying && sp > 10)
+            if (!flying && sp > (wallRiding ? 9 : 11))
             {
                 const int mask = 1 << 10;
                 // under the wheels
                 if (Physics.Raycast(c, -transform.up, out var down, 2.2f, mask, QueryTriggerInteraction.Ignore) && IsWall(down) && Vector3.Angle(down.normal, Vector3.up) > 12) { on = true; n = down.normal; }
                 // or beside the cab, if you steer into it
-                else foreach (var side in new[] { 1f, -1f })
+                else for (int side = 1; side >= -1; side -= 2)
                 {
                     if (Physics.Raycast(c, transform.right * side, out var h, 3.2f, mask, QueryTriggerInteraction.Ignore) && IsWall(h) && Vector3.Angle(h.normal, Vector3.up) > 35 && (wallRiding || steerIn * side > .2f))
                     { on = true; n = h.normal; break; }
                 }
             }
             // a short grace so a seam or a bump doesn't drop you
-            if (!on && wallRiding && wallLost < .25f && sp > 9) { wallLost += dt; on = true; n = wallN; } else if (on) wallLost = 0;
+            if (!on && !flying && wallRiding && wallLost < .14f && sp > 9) { wallLost += dt; on = true; n = wallN; } else if (on) wallLost = 0;
             if (on)
             {
-                wallN = Vector3.Slerp(wallRiding ? wallN : n, n, 1 - Mathf.Exp(-dt * 12));
+                // Sample ahead along the pipe so the body starts banking before the centre crosses a seam.
+                var lead = c + transform.forward * Mathf.Clamp(sp * .045f, .55f, 1.65f);
+                if (Physics.Raycast(lead, -n, out var next, 3.2f, 1 << 10, QueryTriggerInteraction.Ignore)
+                    && IsWall(next) && Vector3.Dot(next.normal, n) > .65f)
+                    n = Vector3.Slerp(n, next.normal, .4f);
+                wallN = Vector3.Slerp(wallRiding ? wallN : transform.up, n, 1 - Mathf.Exp(-dt * 17));
                 rb.useGravity = false;
                 rb.AddForce(-wallN * 9.81f * 1.7f, ForceMode.Acceleration);
                 // roll the cab onto the wall: its up follows the wall's normal, with damping
                 var axis = Vector3.Cross(transform.up, wallN); var w = rb.angularVelocity;
-                rb.AddTorque(axis * 18 - Vector3.ProjectOnPlane(w, transform.up) * 4, ForceMode.Acceleration);
-                // keep momentum along the wall instead of bouncing off it
-                // keep momentum along the wall: no bouncing off, and no slamming into it (the speed into the wall is
-                // turned along it, so steering in at speed carves onto the wall instead of crashing)
+                rb.AddTorque(axis * 34 - Vector3.ProjectOnPlane(w, transform.up) * 7, ForceMode.Acceleration);
+                // Limit closing speed independently of the tangential speed, even on a steep approach.
                 var v = rb.linearVelocity; float away = Vector3.Dot(v, wallN);
                 if (away > 0) v -= wallN * away * .6f;
-                else if (away < -1.5f) { float mag = v.magnitude; v = Vector3.ProjectOnPlane(v, wallN) - wallN * 1.5f; v = v.normalized * mag * .97f; }
+                else if (away < -1.5f)
+                {
+                    var tangent = Vector3.ProjectOnPlane(v, wallN);
+                    float carry = Mathf.Min(sp * .97f, tangent.magnitude + 2f);
+                    v = tangent.normalized * carry - wallN * 1.5f;
+                }
                 rb.linearVelocity = v;
                 if (!wallRiding) { Controls.Rumble(.4f, .3f, .2f); Sfx.Play("land", .4f, 1.2f); }
                 wallT += dt; wallStyleT += dt;
@@ -224,6 +232,7 @@ namespace NightShift
             // drag flaps: above town speed the brake pedal also opens the body's air brakes, so you can stop in time
             if (!sliding && brakeIn > 0 && vf > 4 && veh.Grounded >= 2)
                 rb.AddForce(-Vector3.ProjectOnPlane(rb.linearVelocity, transform.up).normalized * brakeIn * Mathf.Lerp(2.5f, 7.5f, Mathf.InverseLerp(8, 45, vf)), ForceMode.Acceleration);
+            slideBlend = Mathf.MoveTowards(slideBlend, sliding ? 1 : 0, dt * (sliding ? 10 : 4));
             ArcadeGrip(dt, vf, sliding);
             curbSound = Mathf.Max(0, curbSound - dt);
             if (curbSound == 0 && speed > 3)
@@ -296,7 +305,9 @@ namespace NightShift
             var up = transform.up; var v = rb.linearVelocity;
             var planar = Vector3.ProjectOnPlane(v, up); float sp = planar.magnitude; if (sp < 2) return;
             var head = Vector3.ProjectOnPlane(transform.forward, up).normalized;
-            float rate = sliding || drifting ? Mathf.Lerp(.9f, 1.7f, throttleIn) : Mathf.Lerp(6.5f, 3.2f, Mathf.InverseLerp(10, 60, sp));
+            // Ease grip back over a quarter second when the driver lifts or countersteers.
+            float gripRate = Mathf.Lerp(6.5f, 3.2f, Mathf.InverseLerp(10, 60, sp));
+            float rate = Mathf.Lerp(gripRate, Mathf.Lerp(.9f, 1.7f, throttleIn), slideBlend);
             var dir = Vector3.RotateTowards(planar / sp, head, rate * dt, 0);
             float keep = sliding || drifting ? 1 - dt * .05f : 1;
             rb.linearVelocity = v - planar + dir * sp * keep;

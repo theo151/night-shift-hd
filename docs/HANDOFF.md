@@ -2,10 +2,35 @@
 
 The next agent starts here. Update this file in the same commit as every round (see AGENTS.md §2).
 
-**Last round:** v10 (17 Dec 2026), tag `v10-round` on `main`.
-**Latest Windows playtest:** v10, including v9, at `E:\Night Shift V3 Project\Builds\Playtest\NightShift.exe`.
+**Last round:** v11 (18 Dec 2026), tag `v11-round` on `main`.
+**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v11\NightShift.exe` (zero build errors).
+v10 remains in Builds/Playtest because it was running. See docs/ROADMAP.md for the updated playtest checklist.
 
-## Start here for v11
+## Start here for v12
+
+- Theo confirmed v10's reflections improved. The Git tracking ref origin/main recorded a successful push at ea2b225.
+- In v10, after changing to The Drowned Mile, a paved lot next to a bright vending machine under elevated roads
+  stopped a right turn. Strong evidence of a player-only mesh lifetime bug. IndexScenery used mesh/object name
+  equality to select meshes to destroy. Vesper.Persistent protects assets only in the Editor. The rule matched
+  all filters on 29 of 30 CPK/NEC building prefabs inspected, including 15 with box colliders. MeshBuilder now
+  registers only its own generated meshes with the parent City. Never clear shared prefab assets on district teardown.
+  Editor > Night Shift > Diagnostics > Check shared building meshes passed with NEC_BldgLG_B, two shared filters
+  and two colliders, plus one same-name generated mesh. Survey lots gives candidate locations in Play mode.
+  Verify in standalone through Lantern Row to Drowned Mile and back. The exact lot and seed are unknown.
+  Expect restored buildings where geometry was missing. Do not remove collisions globally.
+- First driving pass. ShellFix now computes acceleration in world space before projecting to the cab. Increased
+  body travel, eased drift grip recovery, sampled ahead on Halo pipes and limited wall closing velocity. Existing
+  straight parapets are not riding walls. Scanned barrels and sacks can tumble. Concrete barriers stay fixed.
+- First audio pass. Diffuse stereo rain plus filtered recording, lower interior and sealed cab levels, lower turbine
+  harmonics and per-slide pitch variation. Needs listening tests, sustained turns, repeated slides and wall runs.
+- Verification limits. Editor crashed entering play alongside v10. Headless launch failed licensing/Burst startup.
+  Reopened via Hub, compiled both assemblies, ran the mesh regression and built in the desktop Editor. No second
+  concurrent full city run. Stop the old player before testing to conserve GPU memory.
+- Next major work is a real articulated right-hand door. CarEntry currently moves the canopy. Coachwork bakes
+  paint and lettering into the combined shell. Separate these along with the underlying cab3 geometry and side
+  glass before changing camera movement. See ROADMAP for cockpit, crash, NPC, lighting, assets and other goals.
+
+## v10 rendering baseline
 
 **Reflections improved, still open for Theo's verdict.** Keep DLAA and PBR accumulation. Both Look and the priority-100
 Atmos volume now call `Look.ConfigureWetReflections`. Smoothness fades from .63 to full SSR at .80, bias .97,

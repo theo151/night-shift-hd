@@ -24,10 +24,13 @@ namespace NightShift.EditorTools
         }
 
         [MenuItem("Night Shift/Build playtest (Windows)")]
-        public static void Build()
+        public static void Build() => BuildTo("Playtest");
+
+        // Allow a side-by-side test while the previous playtest is still running.
+        public static void BuildTo(string folder)
         {
             if (Application.isPlaying) { Debug.LogWarning("[NightShift] stop Play mode first"); return; }
-            var dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "..", "Builds", "Playtest"));
+            var dir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "..", "Builds", folder));
             Directory.CreateDirectory(dir);
             if (EditorBuildSettings.scenes.Length == 0)
                 EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene("Assets/Scenes/Main.unity", true) };

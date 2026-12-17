@@ -6,6 +6,9 @@ namespace NightShift
     public partial class Sfx
     {
         const float Tau = 2 * Mathf.PI;
+        bool squealing;
+        float squealPitch = 1;
+        readonly System.Random tyreVoice = new System.Random();
         AudioSource wetTyres, slip, wind, motorLoad, boostAir, growl, turbine, squeal;
         readonly AudioSource[] worldPool = new AudioSource[12];
         readonly AudioSource[] passBys = new AudioSource[5];
@@ -54,7 +57,8 @@ namespace NightShift
             });
             // flight: no drivetrain at all, a turbine spinning up over a deep pressure hum
             clips["turbine"] = Make("Lift turbine", 2f, t =>
-                .16f * Osc(t, 620) + .09f * Osc(t, 930) + .05f * Osc(t, 1240) + .03f * Osc(t, 1860) + .2f * Osc(t, 36) + .08f * Band(.5f, .2f));
+                (.21f * Osc(t, 53) + .13f * Osc(t, 106) + .055f * Osc(t, 159)) * (.92f + .08f * Osc(t, 3))
+                + .035f * Osc(t, 424) + .018f * Osc(t, 636) + .21f * Band(.23f, .032f));
             // tyre squeal: white noise through two tight resonators (about 1.15 and 2.3 kHz) with a slow wobble
             {
                 float y1 = 0, y2 = 0, z1 = 0, z2 = 0;
@@ -211,9 +215,16 @@ namespace NightShift
             SetLayer(motorLoad, volume * ground * (.03f + .12f * load + .06f * flow), .86f + 1.19f * rotation, dt, 6);
             SetLayer(wetTyres, volume * ground * roadContact * .22f * flow, .79f + .45f * flow, dt, 6);
             SetLayer(slip, volume * ground * roadContact * .25f * slipPressure * Mathf.InverseLerp(7, 24, speed), .94f + .24f * flow, dt, 8);
-            SetLayer(squeal, volume * ground * .62f * squealK, .92f + .18f * squealK + .06f * flow, dt, squealK > squeal.volume ? 14 : 6);
+            // Hold one tyre voice through small grip changes during a slide.
+            if (squealK < .035f) squealing = false;
+            if (!squealing && squealK > .12f)
+            {
+                squealing = true;
+                squealPitch = .88f + .22f * (float)tyreVoice.NextDouble();
+            }
+            SetLayer(squeal, volume * ground * .55f * squealK, squealPitch * (.9f + .18f * squealK + .09f * flow), dt, squealing ? 14 : 6);
             SetLayer(thrust, volume * air * (.30f + .28f * field), .83f + .51f * field, dt, 4);
-            SetLayer(turbine, volume * air * (.22f + .34f * field), .7f + .75f * field, dt, 3);
+            SetLayer(turbine, volume * air * (.22f + .34f * field), .82f + .52f * field, dt, 3);
             SetLayer(wind, volume * (.18f * flow * flow + air * (.08f + .14f * field)), .82f + .40f * flow, dt, 4);
             SetLayer(boostAir, volume * boost * .51f, .96f + .21f * flow, dt, boost > 0 ? 7 : 5);
         }

@@ -21,7 +21,7 @@ namespace NightShift
         public static Vector3 Wheel(int i) => WheelPos[i];
         public static float WheelR = .36f;
         Transform shell; readonly Transform[] wheelMesh = new Transform[4]; GameObject brake;
-        Vector3 lastLv, accS; float bob;
+        Vector3 lastLv, accS; float bob, bobVelocity;
         /// <summary>Driver's eye in cab space (right-hand drive), matching the cockpit model.</summary>
         public static readonly Vector3 Eye = new(.35f, 1.16f, -.40f);
         public GameObject cockpit; Renderer[] exterior = new Renderer[0]; bool inside;
@@ -147,7 +147,7 @@ namespace NightShift
                 acc.x = Mathf.Clamp(acc.x, -25, 25); acc.z = Mathf.Clamp(acc.z, -25, 25);
                 accS = Vector3.Lerp(accS, acc, 1 - Mathf.Exp(-dt * 6));
                 float comp = 0; foreach (var w in v.wheels) comp += w.compression; comp /= 4;
-                bob = Mathf.Lerp(bob, (comp - .3f) * -.05f, 1 - Mathf.Exp(-dt * 10));
+                bob = Mathf.SmoothDamp(bob, (.3f - comp) * .085f, ref bobVelocity, .09f, .9f, dt);
                 float k = 1 - fold;
                 var rot = Quaternion.Euler(Mathf.Clamp(-accS.z * .32f, -3.2f, 3.2f) * k, 0, Mathf.Clamp(accS.x * .38f, -4f, 4f) * k);
                 var piv = new Vector3(0, .35f, 0);
