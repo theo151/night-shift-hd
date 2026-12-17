@@ -132,8 +132,8 @@ namespace Reclaim
             var f = go.AddComponent<LocalVolumetricFog>();
             var p = f.parameters;
             p.albedo = new Color(.78f, .84f, .86f);
-            p.meanFreePath = 45f;
-            p.size = new Vector3(c.SizeX + 700, 8f, c.SizeZ + 700);
+            p.meanFreePath = 260f;   // a breath of ground mist, never a wall: the street ahead must stay readable
+            p.size = new Vector3(c.SizeX + 700, 4f, c.SizeZ + 700);
             p.positiveFade = new Vector3(0, .9f, 0); p.negativeFade = new Vector3(0, .05f, 0);
             p.distanceFadeStart = 160; p.distanceFadeEnd = 240;
             p.volumeMask = noise; p.textureTiling = new Vector3(14, 1, 14); p.textureScrollingSpeed = new Vector3(.004f, 0, .002f);

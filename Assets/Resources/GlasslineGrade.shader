@@ -190,6 +190,43 @@ Shader "NightShift/Glassline Grade"
                 return outc * outc;
             }
 
+            // ---------------------------------------------------------------- INKED: the printed night (after the Astra study)
+            // Contours where depth jumps (weighted to the far side so wires and rails stay legible), a gentle local-contrast
+            // lift, paper tooth, a light edge where something stands in front of a brighter field, and a little extra colour.
+            // Contours thin out with distance but carry much further than a walking scene would: the player reads the road
+            // ahead by its silhouettes.
+            float Eye(int2 p)
+            {
+                int2 hi = max(0, int2(_GlasslineViewport.xy) - 1);
+                return LinearEyeDepth(LoadCameraDepth(clamp(p, int2(0, 0), hi)), _ZBufferParams);
+            }
+            float3 Inked(int2 p)
+            {
+                float3 c = Sample(p);
+                float d = Eye(p);
+                int s = max(1, (int)round(_GlasslineViewport.y / 960));
+                float4 depths = float4(Eye(p - int2(s, 0)), Eye(p + int2(s, 0)), Eye(p - int2(0, s)), Eye(p + int2(0, s)));
+                float4 delta = (depths - d) / max(.3, d);
+                float2 jumps = abs(delta.xz + delta.yw);
+                float weight = smoothstep(.003, .027, max(jumps.x, jumps.y));
+                float back = saturate(-min(min(delta.x, delta.y), min(delta.z, delta.w)) * 53);
+                float front = saturate(max(delta.y, delta.z) * 53);
+                float ink = weight * (.49 + .51 * back) * (1 - smoothstep(60, 320, d) * .78);
+                float grain = InterleavedGradientNoise(float2(p), 0);
+                int r = max(1, (int)round(1.4 * s));
+                float3 nb = (Sample(p - int2(r, 0)) + Sample(p + int2(r, 0)) + Sample(p - int2(0, r)) + Sample(p + int2(0, r))) * .25;
+                float3 local = c - nb;
+                c += clamp(local * .34, -c * .4, c * .4);
+                float lum = dot(c, float3(.25, .64, .11));
+                float sparkle = smoothstep(.61, .92, grain) * weight * front;
+                c += .62 * sparkle * min(.8, nb * .29 + c * .78);
+                c *= 1 - ink * .78 * (1 - smoothstep(.21, 1.2, lum));
+                c *= 1 + (grain - .5) * .16;
+                c *= lerp(.82, 1.22, smoothstep(.012, .28, lum));
+                c = max(0, lerp(dot(c, float3(.26, .66, .08)).xxx, c, 1.12));
+                return c;
+            }
+
             float4 Grade(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
@@ -199,6 +236,7 @@ Shader "NightShift/Glassline Grade"
                 [branch] if (_GlasslineLook == 1) c = Prism(p);
                 else if (_GlasslineLook == 2) c = Halide(p,uv);
                 else if (_GlasslineLook == 6) c = Vesper(p);
+                else if (_GlasslineLook == 7) c = Inked(p);
                 else c = Raster(p,_GlasslineLook);
                 return float4(max(0,c), 1);
             }

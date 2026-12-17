@@ -82,7 +82,7 @@ namespace NightShift
             fog = Add<Fog>(profile);
             fog.enabled.Override(true);
             fog.meanFreePath.Override(75f);
-            fog.baseHeight.Override(25f); fog.maximumHeight.Override(230f);
+            fog.baseHeight.Override(12f); fog.maximumHeight.Override(320f);
             fog.maxFogDistance.Override(2000f);
             fog.colorMode.Override(FogColorMode.SkyColor);
             fog.mipFogMaxMip.Override(.6f);
@@ -119,11 +119,15 @@ namespace NightShift
             ssr.enabled.Override(true);
             ssr.quality.Override((int)ScalableSettingLevelParameter.Level.High);
             ssr.reflectSky.Override(true);
-            // steady reflections: the approximation path (no noisy accumulation), only on genuinely glossy surfaces,
-            // soft edges where the screen runs out, and a clamp on hot pixels (neon) that otherwise sparkle
-            ssr.usedAlgorithm.Override(ScreenSpaceReflectionAlgorithm.Approximation);
+            // steady reflections: only on genuinely glossy surfaces, soft edges where the screen runs out, and a clamp
+            // on hot pixels (neon) that otherwise sparkle
+            // v7: PBR accumulation. Reflections are gathered over several frames and rejected where things move, which
+            // is what stops distant wet asphalt and glass from crawling and sparkling as the camera moves.
+            ssr.usedAlgorithm.Override(ScreenSpaceReflectionAlgorithm.PBRAccumulation);
+            ssr.accumulationFactor.Override(.9f); ssr.biasFactor.Override(.6f);
+            ssr.speedRejectionParam.Override(.6f); ssr.speedRejectionScalerFactor.Override(.2f); ssr.enableWorldSpeedRejection.Override(true);
             ssr.minSmoothness = .55f; ssr.smoothnessFadeStart = .7f; ssr.screenFadeDistance.Override(.14f);
-            ssr.clampValue = 2.2f;   // neon in a puddle 300 m away is one hot pixel: clamp it before it sparkles
+            ssr.clampValue = 1.3f;   // neon in a puddle 300 m away is one hot pixel: clamp it before it sparkles
 
             ao = Add<ScreenSpaceAmbientOcclusion>(profile);
             ao.intensity.Override(.8f); ao.radius.Override(1.2f); ao.quality.Override((int)ScalableSettingLevelParameter.Level.High);
@@ -210,8 +214,9 @@ namespace NightShift
                 case "dawn": temp = 6; tint = 6; sat = 2; ev = baseEV - 1.6f; moonLux = 30; moonC = new Color(1f, .62f, .55f); top = new Color(.12f, .1f, .25f); mid = new Color(.9f, .42f, .38f); fogA = new Color(1f, .8f, .78f); break;
             }
             sky.exposure.Override(key=="lantern"?4.15f:3.35f);
+            // v7: you must be able to read the road three blocks ahead; the haze lives in the distance and above the streets
             visibility = key switch {
-                "drowned"=>82, "orchard"=>108, "stacks"=>132, "spire"=>160, _=>150 };   // v6: see down the street
+                "drowned"=>300, "orchard"=>360, "stacks"=>380, "spire"=>440, _=>420 };
             if(key=="drowned") { temp=-5; mid=new Color(.034f,.155f,.21f); fogA=new Color(.52f,.8f,.89f); moonC=new Color(.38f,.78f,1); }
             if(key=="orchard") { mid=new Color(.12f,.19f,.155f); fogA=new Color(.71f,.86f,.65f); moonC=new Color(.72f,.88f,.62f); }
             if(key=="stacks") { mid=new Color(.29f,.046f,.082f); fogA=new Color(.9f,.56f,.61f); }
@@ -219,7 +224,7 @@ namespace NightShift
             if(key=="lantern"){
                 mid=new Color(.24f,.335f,.37f); top=new Color(.14f,.19f,.23f);
                 fogA=new Color(.71f,.81f,.83f); moonC=new Color(.79f,.84f,1);
-                moonLux=6.1f; temp=1; sat=-16; ev+=.67f; visibility=190;
+                moonLux=6.1f; temp=1; sat=-16; ev+=.67f; visibility=480;
             }
             nightK=dawnK=0; horizon=mid; zenith=top; haze=fogA; startLux=moonLux; keyLight=moonC;
             fog.meanFreePath.Override(visibility);
@@ -229,7 +234,7 @@ namespace NightShift
             road.SetFloat("_NormalScale",.37f);
             road.SetFloat("_DetailNormalScale",.052f);
             road.SetFloat("_SmoothnessRemapMin",.53f);
-            road.SetFloat("_SmoothnessRemapMax",.991f);
+            road.SetFloat("_SmoothnessRemapMax",.94f);   // a mirror finish sparkles at distance; wet, not chrome
             wb.temperature.Override(temp); wb.tint.Override(tint); color.saturation.Override(sat); exposure.fixedExposure.Override(ev);
             sky.middle.Override(mid); sky.top.Override(top); fog.albedo.Override(fogA); moon.intensity = moonLux; moon.color = moonC;
         }

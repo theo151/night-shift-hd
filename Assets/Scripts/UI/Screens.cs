@@ -198,7 +198,8 @@ namespace NightShift
                 "Raster uses fine pixels and restrained dithering.",
                 "Phosphor colours shadows violet and midtones jade.",
                 "Etched uses bigger pixels and draws out dark edges.",
-                "Vesper paints the night in 640×360 pixels and the Vesper palette: ink navy, wet teal, signal magenta, sodium."
+                "Vesper paints the night in 640×360 pixels and the Vesper palette: ink navy, wet teal, signal magenta, sodium.",
+                "Inked draws the city like a printed comic: contour lines, paper grain, lifted colour. The default look."
             };
             Text help=UI.Txt(page,"",UI.Body,18,UI.Dim,TextAnchor.UpperLeft,new(0,0),new(0,99),new(620,64),new(0,0));
             var explain=new List<Action>();

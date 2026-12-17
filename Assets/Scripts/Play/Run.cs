@@ -151,14 +151,19 @@ namespace NightShift
             var drB = Person("driverB", "mike", "Idle", 41, "driver2", "Talk to Teodor  ·  Driver");
             var smk = Person("smoker", "carla", "Lean", 53, "smoker", "Talk to Yusra  ·  Driver");
             // K-7, the workshop android, holding the inspection lamp under the lift
-            if (Peds.I && c.DepotMarks.TryGetValue("moss", out var km)) { var k7 = Peds.I.CastActor(Resources.Load<GameObject>("Cast/MechanicRobot") ? "MechanicRobot" : "Android", 7, "Idle", km.pos + new Vector3(3.4f, 0, .2f), -35, c.DepotRoot); if (k7) { cast.Add(k7); var col = k7.AddComponent<CapsuleCollider>(); col.center = Vector3.up * .9f; col.height = 1.8f; col.radius = .35f; col.isTrigger = true; var it = k7.AddComponent<Interactable>(); it.prompt = "Talk to K-7  ·  Workshop unit"; it.who = "k7"; if (k7.GetComponentInChildren<Animation>()) k7.AddComponent<RobotFidget>(); } }
-            // Noor, the cab tech, at the workshop terminal: she keeps the dash pads running
+            if (Peds.I && c.DepotMarks.TryGetValue("moss", out var km)) { var k7 = Peds.I.CastActor("Android", 7, "Idle", km.pos + new Vector3(3.4f, 0, .2f), -35, c.DepotRoot); if (k7) { cast.Add(k7); var col = k7.AddComponent<CapsuleCollider>(); col.center = Vector3.up * .9f; col.height = 1.8f; col.radius = .35f; col.isTrigger = true; var it = k7.AddComponent<Interactable>(); it.prompt = "Talk to K-7  ·  Workshop unit"; it.who = "k7"; } }
             GameObject noor = null;
-            if (Peds.I && c.DepotMarks.TryGetValue("noor", out var kk) && Resources.Load<GameObject>("Cast/CyborgGirl"))
+            // the drivers on their break don't stand on a spot: coffee, the vending machine, the board, a locker, a table
+            void Stroll(GameObject who, float first, params (string mark, string group)[] plan)
             {
-                noor = Peds.I.CastActor("CyborgGirl", 19, "Idle", kk.pos, kk.yaw, c.DepotRoot);
-                if (noor) { cast.Add(noor); var col = noor.AddComponent<CapsuleCollider>(); col.center = Vector3.up * .9f; col.height = 1.8f; col.radius = .35f; col.isTrigger = true; var it = noor.AddComponent<Interactable>(); it.prompt = "Talk to Noor  ·  Cab tech"; it.who = "noor"; }
+                if (!who) return; var st = who.AddComponent<DepotStroll>();
+                foreach (var (mk, gr) in plan) if (c.DepotMarks.TryGetValue(mk, out var m)) st.stops.Add((m.pos, m.yaw, gr));
+                st.stops.Add((who.transform.position, who.transform.eulerAngles.y, "Idle"));
+                st.Init(first);
             }
+            DepotStroll.Hold = false;
+            Stroll(drA, 6, ("st_coffee", "Idle"), ("st_board", "Idle"), ("st_table", "Talk"), ("st_vend", "Idle"));
+            Stroll(drB, 14, ("st_locker", "Idle"), ("st_vend", "Idle"), ("st_board", "Idle"), ("st_coffee", "Lean"));   // v7: no tech at the terminal until there is a model that stands and moves properly
             // a cab on the lift in the workshop, under repair: the spare. Seated on the pads, a front wheel off and leaning on the post.
             if (c.DepotMarks.TryGetValue("liftCab", out var lc))
             {
@@ -192,9 +197,9 @@ namespace NightShift
             // ---- a short exchange with someone; ends with an optional callback
             void Chat(GameObject who, (string, string)[] lines, System.Action after = null)
             {
-                if (talking || !who) return; talking = true;
+                if (talking || !who) return; talking = true; DepotStroll.Hold = true;
                 OnFoot.I?.Focus(Head(who)); Anim(who, "Talk");
-                Screens.I.Scene(lines, null, () => { talking = false; OnFoot.I?.Focus(null); Anim(who, who == vell ? "Idle" : who == moss ? "Shrug" : "Talk"); after?.Invoke(); });
+                Screens.I.Scene(lines, null, () => { talking = false; DepotStroll.Hold = false; OnFoot.I?.Focus(null); Anim(who, who == vell ? "Idle" : who == moss ? "Shrug" : "Talk"); after?.Invoke(); });
             }
             var mossLines = new (string, string)[] { ("moss", "Engine's warm. If the dash starts ticking again, smack it right above the meter. That's the whole repair."), ("moss", "And if someone gives you an address that isn't on the map, take them anyway. Halcyon deletes the streets it doesn't want.") };
             var smalltalk = new System.Collections.Generic.Dictionary<string, (string, string)[]>

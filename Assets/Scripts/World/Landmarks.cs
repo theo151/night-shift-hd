@@ -84,6 +84,89 @@ namespace NightShift
             if (b.size.y > 60) AircraftLight(new Vector3(c.x, b.max.y + 1.5f, c.z));
         }
 
+        // ---- kit blocks: about a third of the ordinary blocks are built from the Cyberpunk Mini Kit instead of procedural
+        //      rows: a hero building on the block, smaller kit buildings filling the strips it leaves, a paved forecourt.
+        static readonly string[] CpkHeroes = { "CPK_TowerC", "CPK_TowerF", "CPK_BldgLG_E", "CPK_XL_Bldg_C", "CPK_L_Bldg_H", "CPK_BldgM_D", "NEC_BldgLG_C", "NEC_BldgMD_B" };
+        static readonly string[] CpkFill = { "CPK_MidRiseG", "CPK_M_Bldg_B", "CPK_BldgS_B", "@Tower_02", "@Tower_03", "@Tower_08", "NEC_BldgMD_A" };
+        bool KitBlockAt(int i, int j)
+        {
+            if (!KitPrefab("CPK_TowerC")) return false;
+            uint h = (uint)(i * 73856093) ^ (uint)(j * 19349663) ^ (uint)(Th.key.GetHashCode());
+            return (h % 100) < 24;
+        }
+
+        /// <summary>One of the modular Cyberpunk towers: base, low, a stack of mid floors, top. Returns the whole stack's root.</summary>
+        GameObject KitStack(string tower, Vector3 at, float yaw, Transform parent, int mids)
+        {
+            var host = new GameObject(tower.TrimStart('@')).transform; host.SetParent(parent, false);
+            host.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+            string n = "CPK_" + tower.TrimStart('@');
+            var mid = KitPrefab(n + "_Mid"); if (!mid) { Destroy(host.gameObject); return null; }
+            float midH = 0; { var tmp = Instantiate(mid); midH = KitBounds(tmp).size.y; Destroy(tmp); }
+            void Part(string s, float lift) { var src = KitPrefab(n + s); if (!src) return; var g = Instantiate(src, host); g.transform.localPosition = Vector3.up * lift; g.transform.localRotation = Quaternion.identity; }
+            Part("_Base", 0); Part("_Low", 0);
+            for (int k = 0; k < mids; k++) Part("_Mid", k * midH * .985f);
+            Part("_Top", (mids - 1) * midH * .985f);
+            // one collider round the whole stack (the parts carry none)
+            var b = KitBounds(host.gameObject); var bc = host.gameObject.AddComponent<BoxCollider>();
+            bc.center = host.InverseTransformPoint(b.center); var ls = Quaternion.Inverse(host.rotation) * b.size; bc.size = new Vector3(Mathf.Abs(ls.x) * .88f, b.size.y, Mathf.Abs(ls.z) * .88f);
+            host.gameObject.layer = 10;
+            return host.gameObject;
+        }
+
+        void KitBlock(int i, int j)
+        {
+            float x0 = i * P + Road + Walk, x1 = (i + 1) * P - Road - Walk, z0 = j * P + Road + Walk, z1 = (j + 1) * P - Road - Walk;
+            var host = new GameObject($"Kit block {i}-{j}").transform; host.SetParent(root, false);
+            var r2 = new Rng(i * 977 + j * 131 + 5);
+            var taken = new List<Bounds>();
+            bool Free(Bounds b) { foreach (var t in taken) { var a = t; a.Expand(new Vector3(1.2f, 0, 1.2f)); if (a.Intersects(b)) return false; } return b.min.x > x0 - .5f && b.max.x < x1 + .5f && b.min.z > z0 - .5f && b.max.z < z1 + .5f; }
+            void Keep(GameObject g) { var b = KitBounds(g); taken.Add(b); buildings.Add(b); RecordRoof(b.min, b.max, b.max.y); }
+            // the hero: pushed to one side of the block so the rest stays open for the fill and a forecourt
+            string hero = CpkHeroes[r2.Range(0, CpkHeroes.Length)];
+            float yaw = r2.Pick(0f, 90f, 180f, 270f);
+            bool alongX = r2.Chance(.5f);
+            var hc = new Vector3((x0 + x1) * .5f, Kerb, (z0 + z1) * .5f);
+            var go = Kit(hero, hc, yaw, host, 40, 1);
+            if (go)
+            {
+                var b = KitBounds(go);
+                // slide it against the chosen edge
+                Vector3 shift = alongX ? new Vector3(0, 0, r2.Chance(.5f) ? (z1 - b.max.z) : (z0 - b.min.z)) : new Vector3(r2.Chance(.5f) ? (x1 - b.max.x) : (x0 - b.min.x), 0, 0);
+                go.transform.position += shift; Keep(go);
+                if (b.size.y > 60) AircraftLight(new Vector3(go.transform.position.x, b.max.y + 1.5f, go.transform.position.z));
+            }
+            // the fill: smaller buildings and modular stacks along the free strips, each facing the nearest street
+            for (int tries = 0, placed = 0; tries < 14 && placed < 3; tries++)
+            {
+                string f = CpkFill[r2.Range(0, CpkFill.Length)];
+                var at = new Vector3(r2.Range(x0 + 8, x1 - 8), Kerb, r2.Range(z0 + 8, z1 - 8));
+                float dx = Mathf.Min(at.x - x0, x1 - at.x), dz = Mathf.Min(at.z - z0, z1 - at.z);
+                float face = dx < dz ? (at.x - x0 < x1 - at.x ? 270 : 90) : (at.z - z0 < z1 - at.z ? 180 : 0);
+                var g = f.StartsWith("@") ? KitStack(f, at, face, host, r2.Range(1, 4)) : Kit(f, at, face, host, 22, 1);
+                if (!g) continue;
+                var gb = KitBounds(g);
+                // snap it to the street edge it faces, then keep it only if it fits
+                Vector3 snap = face == 270 ? new Vector3(x0 - gb.min.x, 0, 0) : face == 90 ? new Vector3(x1 - gb.max.x, 0, 0) : face == 180 ? new Vector3(0, 0, z0 - gb.min.z) : new Vector3(0, 0, z1 - gb.max.z);
+                g.transform.position += snap; gb.center += snap;
+                if (!Free(gb)) { Destroy(g); continue; }
+                Keep(g); placed++;
+                SpillLight(new Vector3(gb.center.x, Kerb + 3, gb.center.z) + (new Vector3(gb.center.x, 0, gb.center.z) - new Vector3((x0 + x1) * .5f, 0, (z0 + z1) * .5f)).normalized * (gb.extents.magnitude * .6f),
+                    r2.Chance(.5f) ? new Color(1f, .5f, .3f) : new Color(.4f, .78f, 1f), 12, 1600);
+            }
+            // a forecourt: stalls and kiosks on what is left, lit from the buildings
+            string[] stalls = { "NEC_BldgSM_A", "NEC_BldgSM_B", "NEC_BldgSM_C", "MTM_PropKiosk_A" };
+            for (int tries = 0, placed = 0; tries < 12 && placed < 3; tries++)
+            {
+                var at = new Vector3(r2.Range(x0 + 4, x1 - 4), Kerb, r2.Range(z0 + 4, z1 - 4));
+                var st = Kit(stalls[r2.Range(0, stalls.Length)], at, r2.Pick(0f, 90f, 180f, 270f), host);
+                if (!st) continue; var sb = KitBounds(st);
+                if (!Free(sb)) { Destroy(st); continue; }
+                Keep(st); placed++; hailSpots.Add(at + Vector3.forward * 3);
+                SpillLight(sb.center + Vector3.up * 1.5f, r2.Chance(.5f) ? new Color(1f, .55f, .25f) : new Color(.35f, .8f, 1f), 9, 900);
+            }
+        }
+
         /// <summary>The freight yards round the Halo Loop: mobile cranes over the container rows, a sorting hall, a control tower.</summary>
         void FreightKit()
         {

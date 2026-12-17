@@ -68,11 +68,12 @@ namespace NightShift
             for (int k = 0; k < 2; k++)
             {
                 var hg = new GameObject("Headlight"); hg.transform.SetParent(body, false); hg.transform.localPosition = new Vector3(k == 0 ? -.55f : .55f, .435f, 2.83f);
-                hg.transform.localRotation = Quaternion.Euler(5, k == 0 ? -3 : 3, 0);
+                // long, focused beams that light the road far ahead; they barely light the haze, so the view down the street stays clear
+                hg.transform.localRotation = Quaternion.Euler(2.2f, k == 0 ? -2.5f : 2.5f, 0);
                 var l = hg.AddComponent<Light>(); hg.AddHDLight(LightType.Spot);
-                l.type = LightType.Spot; l.spotAngle = 62; l.innerSpotAngle = 22; l.color = new Color(1f, .86f, .66f); l.lightUnit = LightUnit.Lumen; l.intensity = 3000; l.range = 75;
+                l.type = LightType.Spot; l.spotAngle = 54; l.innerSpotAngle = 16; l.color = new Color(1f, .9f, .76f); l.lightUnit = LightUnit.Lumen; l.intensity = 11000; l.range = 160;
                 l.shadows = LightShadows.Soft;
-                var hd = hg.GetComponent<HDAdditionalLightData>(); hd.SetShadowResolution(1024); hd.volumetricDimmer = 1.6f; hd.shadowNearPlane = .3f;
+                var hd = hg.GetComponent<HDAdditionalLightData>(); hd.SetShadowResolution(1024); hd.volumetricDimmer = .28f; hd.shadowNearPlane = .3f;
                 heads[k] = l;
             }
             tail = PointLight("Tail", new Vector3(0, .7f, -2.55f), new Color(1, .06f, .04f), 240, 6);

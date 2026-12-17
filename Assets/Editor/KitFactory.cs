@@ -28,7 +28,8 @@ namespace NightShift.EditorTools
             EditorApplication.delayCall += () =>
             {
                 if (Application.isPlaying || !AssetDatabase.IsValidFolder(Tex)) return;
-                if (AssetDatabase.LoadAssetAtPath<GameObject>(Out + "/NEC_BldgLG_B.prefab") != null) return;
+                if (AssetDatabase.LoadAssetAtPath<GameObject>(Out + "/NEC_BldgLG_B.prefab") != null
+                    && (!File.Exists(Cpk + "/cpk.json") || AssetDatabase.LoadAssetAtPath<GameObject>(Out + "/CPK_TowerC.prefab") != null)) return;
                 Build();
             };
         }
@@ -51,6 +52,7 @@ namespace NightShift.EditorTools
                     if (Prefab(p, Out + "/" + name + ".prefab", slot => KitMat(slot, mats), building)) n++;
                 }
             }
+            n += CyberpunkKit();
             Characters();
             AssetDatabase.SaveAssets();
             Debug.Log($"[NightShift] kit built: {n} prefabs, {mats.Count} materials");
@@ -114,6 +116,94 @@ namespace NightShift.EditorTools
             {
                 m.SetFloat("_SurfaceType", 1); m.SetFloat("_BlendMode", 1); m.SetFloat("_DoubleSidedEnable", 1); m.SetColor("_BaseColor", new Color(1, 1, 1, .25f));
             }
+            AntiShimmer.Apply(m);
+            HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m);
+            return cache[key] = m;
+        }
+
+        // ------------------------------------------------------------------ Cyberpunk Mini Kit
+        /// <summary>
+        /// The Cyberpunk Mini Kit, split per building by _pipeline/export_cpk.py (modular towers per section) with its
+        /// material wiring and packed mask maps from cpk_pack.py (CPK/cpk.json). One box collider per building keeps the
+        /// physics cheap: the facades are dense with mullions and pipes that a car never needs to touch.
+        /// </summary>
+        const string Cpk = KB + "/CPK";
+        static int CyberpunkKit()
+        {
+            if (!File.Exists(Cpk + "/cpk.json")) return 0;
+            var spec = (Dictionary<string, object>)Json.Parse(File.ReadAllText(Cpk + "/cpk.json"));
+            var cache = new Dictionary<string, Material>(); int n = 0;
+            AssetDatabase.StartAssetEditing();
+            try { foreach (var f in Directory.GetFiles(Cpk + "/Tex")) { var p = f.Replace('\\', '/'); if (AssetImporter.GetAtPath(p) is TextureImporter ti && KitTextureImport.Apply(ti, p)) ti.SaveAndReimport(); } }
+            finally { AssetDatabase.StopAssetEditing(); }
+            foreach (var f in Directory.GetFiles(Cpk, "*.fbx"))
+            {
+                var p = f.Replace('\\', '/'); var name = Path.GetFileNameWithoutExtension(p);
+                var model = AssetDatabase.LoadAssetAtPath<GameObject>(p); if (model == null) continue;
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(model); PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                go.transform.position = Vector3.zero; go.transform.rotation = Quaternion.identity;
+                Bounds? all = null;
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                {
+                    var arr = r.sharedMaterials;
+                    for (int i = 0; i < arr.Length; i++) arr[i] = CpkMat(arr[i] ? arr[i].name : "Default", spec, cache);
+                    r.sharedMaterials = arr; r.gameObject.layer = 10;
+                    r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                    all = all is Bounds b ? Grow(b, r.bounds) : r.bounds;
+                }
+                go.layer = 10;
+                CpkLods(go);
+                if (all is Bounds bb && !name.EndsWith("_Top") && !name.EndsWith("_Mid") && !name.EndsWith("_Low"))
+                {   // the walls a car can hit: the footprint, a little inset so balconies and signs overhang
+                    var bc = go.AddComponent<BoxCollider>(); bc.center = bb.center; bc.size = new Vector3(bb.size.x * .9f, bb.size.y, bb.size.z * .9f);
+                }
+                PrefabUtility.SaveAsPrefabAsset(go, Out + "/" + name + ".prefab"); Object.DestroyImmediate(go); n++;
+            }
+            return n;
+        }
+        static Bounds Grow(Bounds a, Bounds b) { a.Encapsulate(b); return a; }
+
+        /// <summary>
+        /// The kit's buildings carry hundreds of thousands of vertices of pipes, clothes racks, mullions and awnings.
+        /// Those details cast no shadows (every shadow-casting street light would redraw them) and drop out at a distance;
+        /// past that only the shell (walls, facades, glass, roofs) stands, and the shell itself goes when it is a speck.
+        /// </summary>
+        static readonly string[] CpkDetail = { "Piping", "ClothesRack", "Clothes", "Frames", "Scaffolding", "Mull", "Banners", "Railing", "Rails", "Awning", "ACs", "_AC", "Curtain", "Details", "Letters", "Props", "Roof_Assets", "Billboard", "Lights", "Characters", "TrashCan", "Spotlight", "Door", "Int_Office", "ForgedIron", "Brace", "Beams", "Grating" };
+        static void CpkLods(GameObject go)
+        {
+            var all = go.GetComponentsInChildren<Renderer>(true); var shell = new List<Renderer>();
+            foreach (var r in all)
+            {
+                bool detail = CpkDetail.Any(d => r.name.Contains(d));
+                if (detail) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; else shell.Add(r);
+            }
+            if (shell.Count == 0) shell.AddRange(all);
+            if (!go.TryGetComponent<LODGroup>(out var lg)) lg = go.AddComponent<LODGroup>();
+            lg.SetLODs(new[] { new LOD(.25f, all), new LOD(.01f, shell.ToArray()) });
+            lg.fadeMode = LODFadeMode.CrossFade; lg.animateCrossFading = true;
+            lg.RecalculateBounds();
+        }
+
+        static Material CpkMat(string slot, Dictionary<string, object> spec, Dictionary<string, Material> cache)
+        {
+            string key = System.Text.RegularExpressions.Regex.Replace(slot.Replace(" (Instance)", ""), "[^A-Za-z0-9_]", "_");
+            if (cache.TryGetValue(key, out var have)) return have;
+            string path = $"{MatOut}/CPK_{key}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null) { m = new Material(Shader.Find("HDRP/Lit")); AssetDatabase.CreateAsset(m, path); }
+            spec.TryGetValue(key, out var o); var d = o as Dictionary<string, object>;
+            Texture2D L(string k) { var f = d != null ? Json.S(d, k) : null; return f == null ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(Cpk + "/Tex/" + f); }
+            var bc = L("base");
+            m.SetTexture("_BaseColorMap", bc);
+            var col = d != null && Json.Has(d, "color") ? Json.Fa(d, "color") : new[] { 1f, 1, 1 };
+            m.SetColor("_BaseColor", bc ? Color.white : new Color(col[0], col[1], col[2]));
+            m.SetTexture("_NormalMap", L("normal")); m.SetFloat("_NormalScale", d != null && Json.B(d, "bump") ? .6f : 1);
+            var mk = L("mask"); m.SetTexture("_MaskMap", mk);
+            if (mk) { m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", .92f); m.SetFloat("_AORemapMax", 1); }
+            bool glass = d != null && Json.B(d, "glass"), glow = d != null && Json.B(d, "glow");
+            if (glass) { m.SetColor("_BaseColor", new Color(.04f, .05f, .06f)); m.SetFloat("_SmoothnessRemapMin", .88f); m.SetFloat("_SmoothnessRemapMax", .96f); m.SetFloat("_Smoothness", .94f); m.SetFloat("_Metallic", .2f); }
+            if (glow) { m.SetTexture("_EmissiveColorMap", bc); m.SetColor("_EmissiveColor", new Color(1f, .78f, .55f) * 55); m.SetFloat("_UseEmissiveIntensity", 0); m.EnableKeyword("_EMISSIVE_COLOR_MAP"); }
+            else { m.SetColor("_EmissiveColor", Color.black); m.DisableKeyword("_EMISSIVE_COLOR_MAP"); }
             AntiShimmer.Apply(m);
             HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m);
             return cache[key] = m;
@@ -255,7 +345,7 @@ namespace NightShift.EditorTools
                 mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard; mi.materialLocation = ModelImporterMaterialLocation.InPrefab;
                 mi.importCameras = false; mi.importLights = false; mi.meshCompression = ModelImporterMeshCompression.Off;
                 mi.importNormals = ModelImporterNormals.Import; mi.importTangents = ModelImporterTangents.CalculateMikk;
-                mi.isReadable = assetPath.Contains("/NEC/") || assetPath.Contains("Landing") || assetPath.Contains("Bldg") || assetPath.Contains("Tower");
+                mi.isReadable = assetPath.Contains("/NEC/") || assetPath.Contains("/CPK/") || assetPath.Contains("Landing") || assetPath.Contains("Bldg") || assetPath.Contains("Tower");
                 mi.useFileScale = true; mi.globalScale = 1;
             }
             else if (assetPath.StartsWith("Assets/ThirdParty/Facet64/") || assetPath.StartsWith("Assets/ThirdParty/Characters/"))
@@ -281,11 +371,11 @@ namespace NightShift.EditorTools
     {
         void OnPreprocessTexture()
         {
-            if (assetPath.StartsWith("Assets/ThirdParty/KB3D/Tex/")) Apply((TextureImporter)assetImporter, assetPath);
+            if (assetPath.StartsWith("Assets/ThirdParty/KB3D/Tex/") || assetPath.StartsWith("Assets/ThirdParty/KB3D/CPK/Tex/")) Apply((TextureImporter)assetImporter, assetPath);
             if (assetPath.StartsWith("Assets/Resources/UI/FUI/"))
             {
                 var ti = (TextureImporter)assetImporter; ti.textureType = TextureImporterType.Sprite; ti.spriteImportMode = SpriteImportMode.Single;
-                ti.alphaIsTransparency = true; ti.mipmapEnabled = false; ti.textureCompression = TextureImporterCompression.Uncompressed; ti.maxTextureSize = 2048;
+                ti.alphaIsTransparency = true; ti.mipmapEnabled = false; ti.textureCompression = TextureImporterCompression.CompressedHQ; ti.maxTextureSize = 1024;   // v7: BC7, no 4K RGBA32 sprites
             }
         }
         /// <summary>Normal maps as normal maps, mask maps linear, 2K, high-quality compression. Returns whether anything changed.</summary>
@@ -295,8 +385,11 @@ namespace NightShift.EditorTools
             void Set<T>(T now, T want, System.Action<T> set) { if (!EqualityComparer<T>.Default.Equals(now, want)) { set(want); ch = true; } }
             Set(ti.maxTextureSize, 2048, v => ti.maxTextureSize = v);
             Set(ti.textureCompression, TextureImporterCompression.CompressedHQ, v => ti.textureCompression = v);
-            if (n.EndsWith("_normal")) Set(ti.textureType, TextureImporterType.NormalMap, v => ti.textureType = v);
-            if (n.EndsWith("_mask")) Set(ti.sRGBTexture, false, v => ti.sRGBTexture = v);
+            if (n.EndsWith("_normal") || n.Contains("_normal") && path.Contains("/CPK/")) Set(ti.textureType, TextureImporterType.NormalMap, v => ti.textureType = v);
+            // the Cyberpunk kit wires some height maps (…_Bump, …_Rough) into its normal inputs: convert those from greyscale
+            if (path.Contains("/CPK/") && (n.Contains("_bump") || n.EndsWith("_rough")))
+            { Set(ti.textureType, TextureImporterType.NormalMap, v => ti.textureType = v); Set(ti.convertToNormalmap, true, v => ti.convertToNormalmap = v); Set(ti.heightmapScale, .04f, v => ti.heightmapScale = v); }
+            if (n.EndsWith("_mask") || n.EndsWith("_cpkmask")) Set(ti.sRGBTexture, false, v => ti.sRGBTexture = v);
             Set(ti.anisoLevel, 8, v => ti.anisoLevel = v);
             return ch;
         }

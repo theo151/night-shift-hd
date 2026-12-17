@@ -45,6 +45,7 @@ namespace NightShift
         public static float F(object o, string k, float d = 0) { var dd = (Dictionary<string, object>)o; return dd.TryGetValue(k, out var v) && v is double x ? (float)x : d; }
         public static int I(object o, string k, int d = 0) { var dd = (Dictionary<string, object>)o; return dd.TryGetValue(k, out var v) && v is double x ? (int)x : d; }
         public static string S(object o, string k, string d = null) { var dd = (Dictionary<string, object>)o; return dd.TryGetValue(k, out var v) && v is string x ? x : d; }
+        public static bool B(object o, string k) { var dd = (Dictionary<string, object>)o; return dd.TryGetValue(k, out var v) && v is bool x && x; }
         public static bool Has(object o, string k) => ((Dictionary<string, object>)o).ContainsKey(k) && ((Dictionary<string, object>)o)[k] != null;
         public static float[] Fa(object o, string k) { var l = A(o, k); var r = new float[l.Count]; for (int i = 0; i < r.Length; i++) r[i] = (float)(double)l[i]; return r; }
     }

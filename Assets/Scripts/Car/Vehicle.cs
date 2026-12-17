@@ -114,12 +114,14 @@ namespace NightShift
                 // longitudinal: drive, brake, handbrake, rolling
                 float fx = 0;
                 if (w.driven && throttle > 0) { float share = w.front ? .4f : .6f; fx += throttle * engine * (1 + boost * .8f) * share * .5f * Mathf.Clamp01(1.15f - Mathf.Abs(vf) / (topSpeed * (1 + boost * .3f))); }
-                if (brakeIn > 0) fx += -Mathf.Sign(vf) * Mathf.Min(brake * .25f * brakeIn, Mathf.Abs(vf) * rb.mass * .25f / dt);
+                if (brakeIn > 0) fx += -Mathf.Sign(vf) * Mathf.Min(brake * (w.front ? .31f : .19f) * brakeIn, Mathf.Abs(vf) * rb.mass * .25f / dt);   // 62/38 front bias
                 if (throttle < 0) fx += throttle * engine * .3f * (vf > -9 ? 1 : 0);      // reverse
                 if (handbrake && !w.front) fx += -Mathf.Sign(vf) * Mathf.Min(mu * f * rearBrake, Mathf.Abs(vf) * rb.mass * .25f / dt);
                 fx += -Mathf.Sign(vf) * Mathf.Min(rolling * .25f + Mathf.Abs(vf) * 6, Mathf.Abs(vf) * rb.mass * .25f / dt);
                 // friction circle
-                float maxF = mu * f * 1.05f; var tf = new Vector2(fx, fy); if (tf.magnitude > maxF) { tf = tf.normalized * maxF; }
+                float maxF = mu * f * 1.05f; var tf = new Vector2(fx, fy);
+                if (brakeIn > 0 && !handbrake) tf.x = Mathf.Clamp(tf.x, -maxF * .92f, maxF * .92f);   // ABS: the brakes stop short of locking
+                if (tf.magnitude > maxF) { tf = tf.normalized * maxF; }
                 w.slip = Mathf.Clamp01(Mathf.Abs(alpha) / .35f + (tf.magnitude >= maxF * .99f ? .3f : 0));
                 rb.AddForceAtPosition(fwd * tf.x + side * tf.y, w.contact + up * .1f);
                 w.spin += vf / radius * dt * Mathf.Rad2Deg; if (handbrake && !w.front) w.spin += 0;

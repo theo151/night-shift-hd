@@ -344,48 +344,54 @@ namespace NightShift
             props.Box(rubber, new Vector3(ox + .2f, g, bz1 - .09f), new Vector3(bx1 - .06f, g + .12f, bz1 - .06f));
             props.Box(rubber, new Vector3(ox + .2f, g, bz0 + .06f), new Vector3(bx1 - .06f, g + .12f, bz0 + .09f));
 
-            // ---- the dispatch counter: an L of desks under the window, three screens, lamp, radio, keyboards, mugs
+            // ---- dispatch control (v7): a video wall on a steel gantry under the window, two sculpted consoles on a
+            //      raised steel plinth, a proper chair, the lamp and the radio. The screens are what the job runs on:
+            //      the queue, the live map, the CCTV, Halcyon's drone feed, the weather, and the plate scanner.
             float dz = bz1 - 1.6f, dx0 = ox + 3.2f, dx1 = bx1 - 1.2f;
-            props.Box(wood, new Vector3(dx0, g + .74f, dz - .5f), new Vector3(dx1, g + .79f, dz + .5f));
-            props.Box(steel, new Vector3(dx0, g, dz + .35f), new Vector3(dx1, g + .74f, dz + .45f));
-            foreach (float x in new[] { dx0 + .05f, dx1 - .1f }) props.Box(steel, new Vector3(x, g, dz - .45f), new Vector3(x + .05f, g + .74f, dz + .45f));
-            props.Box(wood, new Vector3(dx1 - 1, g + .74f, bz1 - 6), new Vector3(dx1, g + .79f, dz - .5f));
-            string[] scr = { "scr_queue", "scr_map", "scr_cctv" };
-            for (int k = 0; k < 3; k++)
             {
-                float mx = dx0 + 1.4f + k * 1.85f; var c = new Vector3(mx, g + .79f, dz + .15f);
-                props.Box(dark, c + new Vector3(-.18f, 0, -.1f), c + new Vector3(.18f, .02f, .1f));
-                props.Box(dark, c + new Vector3(-.03f, 0, -.02f), c + new Vector3(.03f, .3f, .02f));
-                props.Box(dark, c + new Vector3(-.86f, .28f, .02f), c + new Vector3(.86f, 1.28f, .08f));
-                Panel(glow, DepotScreen(scr[k], 18), c + new Vector3(0, .78f, .015f), Vector3.back, 1.64f, .92f);
-                props.Box(dark, c + new Vector3(-.3f, .02f, -.55f), c + new Vector3(.3f, .04f, -.35f));   // keyboard
-                RecordLight(c + new Vector3(0, .8f, -.6f), Vector3.zero, new Color(.45f, .75f, 1f), 3.5f, 160, 0);
-            }
-            {   // desk lamp with a warm pool, a mug, the radio
-                var lpp = new Vector3(dx1 - .5f, g + .79f, dz - .1f);
+                // plinth: a low steel deck with a lit edge, so the post reads as its own place in the room
+                props.Box(steel, new Vector3(dx0 - .4f, g, dz - 2.1f), new Vector3(dx1 + .2f, g + .12f, bz1 - .1f));
+                glow.Box(M("SigRed"), new Vector3(dx0 - .4f, g + .085f, dz - 2.115f), new Vector3(dx1 + .2f, g + .1f, dz - 2.1f));
+                // video wall: 3 x 2 screens in bezels on two uprights and two rails
+                string[] wall = { "scr_queue", "scr_map", "scr_cctv", "scr_cctv", "scr_map", "scr_queue" };
+                float wz = bz1 - .32f, cx = (dx0 + dx1) * .5f, sw = 1.72f, sh = .98f;
+                foreach (float ux in new[] { cx - sw * 1.5f - .12f, cx + sw * 1.5f + .04f }) props.Box(dark, new Vector3(ux, g, wz - .06f), new Vector3(ux + .08f, g + 3.2f, wz + .06f));
+                foreach (float uy in new[] { 1.18f, 3.02f }) props.Box(steel, new Vector3(cx - sw * 1.5f - .12f, g + uy, wz - .03f), new Vector3(cx + sw * 1.5f + .12f, g + uy + .05f, wz + .05f));
+                for (int k = 0; k < 6; k++)
+                {
+                    int col = k % 3, row = k / 3;
+                    var c = new Vector3(cx + (col - 1) * sw, g + 1.75f + row * (sh + .06f), wz);
+                    props.Box(dark, c + new Vector3(-sw * .5f + .01f, -sh * .5f - .02f, -.04f), c + new Vector3(sw * .5f - .01f, sh * .5f + .02f, .03f));
+                    Panel(glow, DepotScreen(wall[k], 18), c + new Vector3(0, 0, -.045f), Vector3.back, sw - .08f, sh - .06f);
+                }
+                RecordLight(new Vector3(cx, g + 2.3f, wz - 1.2f), Vector3.zero, new Color(.45f, .75f, 1f), 6.5f, 900, 0);
+                // the consoles, facing the wall; her chair behind them
+                Kit("SciFiTerminal", new Vector3(cx - 1.05f, g + .12f, dz - .2f), 0, root);
+                Kit("SciFiTerminal", new Vector3(cx + 1.05f, g + .12f, dz - .2f), 0, root);
+                RecordLight(new Vector3(cx, g + 1.3f, dz - 1.0f), Vector3.zero, new Color(.35f, .9f, 1f), 3.5f, 260, 0);
+                Kit("MTM_PropChair_A", new Vector3(cx, g + .12f, dz - 1.3f), 180, root, .75f, 4);
+                // lamp, mug and radio on a side shelf at the end of the plinth
+                var shelf = new Vector3(dx1 - .7f, g + .12f, dz - .3f);
+                props.Box(steel, shelf + new Vector3(-.45f, 0, -.35f), shelf + new Vector3(.45f, .82f, .35f));
+                props.Box(dark, shelf + new Vector3(-.47f, .82f, -.37f), shelf + new Vector3(.47f, .86f, .37f));
+                var lpp = shelf + new Vector3(.25f, .86f, 0);
                 props.Box(dark, lpp + new Vector3(-.1f, 0, -.1f), lpp + new Vector3(.1f, .03f, .1f));
                 props.Box(steel, lpp + new Vector3(-.015f, 0, -.015f), lpp + new Vector3(.015f, .55f, .015f));
                 props.Box(red, lpp + new Vector3(-.12f, .5f, -.32f), lpp + new Vector3(.12f, .62f, -.02f));
                 RecordLight(lpp + new Vector3(0, .48f, -.25f), Vector3.down, new Color(1f, .62f, .32f), 3.2f, 420, 100);
-                props.Box(cream, new Vector3(dx0 + .5f, g + .79f, dz - .25f), new Vector3(dx0 + .6f, g + .9f, dz - .15f));
-                props.Box(steel, new Vector3(dx1 - 1.6f, g + .79f, dz), new Vector3(dx1 - 1.0f, g + 1.12f, dz + .28f));
-                glow.Box(M("SigRed"), new Vector3(dx1 - 1.55f, g + 1.0f, dz - .005f), new Vector3(dx1 - 1.45f, g + 1.05f, dz));
-                glow.Box(M("SigGreen"), new Vector3(dx1 - 1.4f, g + 1.0f, dz - .005f), new Vector3(dx1 - 1.3f, g + 1.05f, dz));
+                props.Box(cream, shelf + new Vector3(-.35f, .86f, -.2f), shelf + new Vector3(-.25f, .97f, -.1f));
+                props.Box(steel, shelf + new Vector3(-.3f, .86f, .05f), shelf + new Vector3(.1f, 1.12f, .3f));
+                glow.Box(M("SigRed"), shelf + new Vector3(-.26f, 1.02f, .045f), shelf + new Vector3(-.18f, 1.06f, .05f));
+                glow.Box(M("SigGreen"), shelf + new Vector3(-.14f, 1.02f, .045f), shelf + new Vector3(-.06f, 1.06f, .05f));
             }
-            // her chair
-            {
-                var ch = new Vector3(dx0 + 3.3f, g, dz - 1.0f);
-                props.Box(rubber, ch + new Vector3(-.28f, .46f, -.28f), ch + new Vector3(.28f, .54f, .28f));
-                props.Box(rubber, ch + new Vector3(-.26f, .54f, .22f), ch + new Vector3(.26f, 1.15f, .3f));
-                props.Box(steel, ch + new Vector3(-.03f, .08f, -.03f), ch + new Vector3(.03f, .46f, .03f));
-                for (int k = 0; k < 5; k++) { float a = k * 72 * Mathf.Deg2Rad; var f = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * .3f; props.Box(steel, ch + f * .1f + new Vector3(-.02f, .05f, -.02f), ch + f + new Vector3(.02f, .09f, .02f)); }
-            }
-            DepotMarks["vell"] = (new Vector3(dx0 + 2.3f, g, dz - 1.1f), 180);
+            DepotMarks["vell"] = (new Vector3((dx0 + dx1) * .5f + 2.4f, g + .12f, dz - 1.5f), 200);   // on the plinth beside the consoles, facing the room
             // the TONIGHT board on the partition, facing the office
             float jz = (pd1 + bz1) * .5f;
             props.Box(dark, new Vector3(ox + .2f, g + 1.2f, jz - 2.7f), new Vector3(ox + .32f, g + 3.25f, jz + 2.7f));
             Panel(glow, DepotScreen("board_main", 14), new Vector3(ox + .33f, g + 2.225f, jz), Vector3.right, 5.2f, 1.85f);
             RecordLight(new Vector3(ox + 1.3f, g + 2.2f, jz), Vector3.zero, new Color(.4f, .8f, 1f), 6.5f, 700, 0);
+            DepotMarks["st_board"] = (new Vector3(ox + 1.6f, g, jz + .6f), 270);
+            DepotMarks["st_locker"] = (new Vector3(ow0 + 1.4f, g, bz0 + 2.3f), 180);
             // lockers with vents and numbers, a bench
             for (int k = 0; k < 8; k++)
             {
@@ -400,6 +406,8 @@ namespace NightShift
             // vending machine and a coffee corner by the door
             {
                 var vm = new Vector3(bx1 - .95f, g, d1 + .8f);
+                DepotMarks["st_vend"] = (vm + new Vector3(-.75f, 0, .45f), 90);
+                DepotMarks["st_coffee"] = (new Vector3(bx1 - 1.5f, g, d1 + 3.0f), 90);
                 props.Box(Paint(M("Frame"), new Color(.5f, .05f, .07f), "Vending body"), vm, vm + new Vector3(.85f, 1.95f, .95f));
                 Panel(glow, DepotScreen("vend_front", 22), vm + new Vector3(-.005f, .975f, .475f), Vector3.left, .85f, 1.75f);
                 RecordLight(vm + new Vector3(-.8f, 1.1f, .45f), Vector3.zero, new Color(1f, .45f, .5f), 4.5f, 420, 0);
@@ -416,29 +424,21 @@ namespace NightShift
             Panel(props, DepotPrint("poster_moss"), new Vector3(ox + .21f, g + 1.9f, pd0 - 1.0f), Vector3.right, .8f, 1.2f);
             props.Box(wood, new Vector3(ox + .2f, g + 1.1f, pw1 + .4f), new Vector3(ox + .26f, g + 2.2f, pw1 + 1.9f));
             Panel(props, DepotPrint("notes"), new Vector3(ox + .27f, g + 1.65f, pw1 + 1.15f), Vector3.right, 1.3f, .9f);
-            // the break area: a rug, two tables with stools, a sofa under the window, a shelf of binders splitting it from the counter
+            // the break area (v7): two kit tables with chairs round them, a sofa under the window, the binder shelves
             {
-                var rug = Paint(M("Dark"), new Color(.06f, .09f, .12f), "Depot rug");
                 var bc0 = new Vector3(ox + 6.5f, g, bz0 + 11.5f);
-                props.Box(rug, bc0 + new Vector3(-3.2f, .004f, -2.6f), bc0 + new Vector3(3.2f, .02f, 2.6f));
-                foreach (var tp in new[] { bc0 + new Vector3(-1.6f, 0, 0), bc0 + new Vector3(1.6f, 0, .4f) })
+                DepotMarks["st_table"] = (bc0 + new Vector3(0, 0, -1.6f), 0);
+                foreach (var tp in new[] { bc0 + new Vector3(-1.7f, 0, 0), bc0 + new Vector3(1.7f, 0, .4f) })
                 {
-                    props.Box(steel, tp + new Vector3(-.06f, 0, -.06f), tp + new Vector3(.06f, .72f, .06f));
-                    props.Box(steel, tp + new Vector3(-.3f, 0, -.3f), tp + new Vector3(.3f, .03f, .3f));
-                    props.Box(wood, tp + new Vector3(-.5f, .72f, -.5f), tp + new Vector3(.5f, .76f, .5f));
+                    Kit("MTM_PropTable_A", tp, 0, root, 1.5f, 4);
                     props.Box(cream, tp + new Vector3(.1f, .76f, .05f), tp + new Vector3(.18f, .86f, .13f));
                     for (int k = 0; k < 3; k++)
                     {
-                        float a = (k * 120 + 30) * Mathf.Deg2Rad; var sp = tp + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * .85f;
-                        props.Box(steel, sp + new Vector3(-.03f, 0, -.03f), sp + new Vector3(.03f, .45f, .03f));
-                        props.Box(rubber, sp + new Vector3(-.19f, .45f, -.19f), sp + new Vector3(.19f, .5f, .19f));
+                        float a = k * 120 + 30; var dir = Quaternion.Euler(0, a, 0) * Vector3.forward;
+                        Kit("MTM_PropChair_A", tp + dir * 1.05f, a + 180, root, .7f, 4);
                     }
                 }
-                var sofa = Paint(M("Dark"), new Color(.1f, .16f, .2f), "Depot sofa");
-                var so = new Vector3(bx1 - 1.1f, g, w0 + 1.2f);
-                props.Box(sofa, so + new Vector3(-.45f, .1f, 0), so + new Vector3(.45f, .45f, 2.4f));
-                props.Box(sofa, so + new Vector3(.25f, .45f, 0), so + new Vector3(.45f, .95f, 2.4f));
-                props.Box(sofa, so + new Vector3(-.45f, .45f, -.15f), so + new Vector3(.45f, .7f, 0)); props.Box(sofa, so + new Vector3(-.45f, .45f, 2.4f), so + new Vector3(.45f, .7f, 2.55f));
+                Kit("MTM_PropSofa_A", new Vector3(bx1 - 1.0f, g, w0 + 2.4f), 270, root, 2.6f, 4);
                 for (float x = ox + 1.6f; x < ox + 8.4f; x += 1.4f)
                 {
                     var sh = new Vector3(x, g, bz1 - 6.2f);
@@ -601,7 +601,6 @@ namespace NightShift
                 // spares and power in the workshop, tanks in the yard
                 Kit("MTM_PropCrate_A", new Vector3(ox - 7.2f, g, bz1 - 1.6f), 0, root);
                 Kit("MTM_PropCrate_A", new Vector3(ox - 8.6f, g, bz1 - 1.7f), 12, root);
-                Kit("MTM_PropGenerator_A", new Vector3(bx0 + 1.6f, g, bz0 + 4.6f), 90, root);
                 Kit("MTM_PropTanks_B", new Vector3(x0 + 3.2f, g, z0 + 18f), 90, root);
                 Kit("MTM_PropKiosk_A", new Vector3(bx1 + 1.0f, g, d0 - 3.6f), 270, root);
             }

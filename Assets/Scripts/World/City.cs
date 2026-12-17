@@ -306,6 +306,7 @@ namespace NightShift
                 Arcology(i,j);
                 return;
             }
+            if (KitBlockAt(i, j)) { KitBlock(i, j); return; }
             float w = x1 - x0;    // 60
             float centrality = 1 - Vector2.Distance(new Vector2(i + .5f, j + .5f), new Vector2(nx / 2f, nz / 2f)) / (nx * .7f);
             // north (+z) and south (-z) rows span the full width and own the corners; east/west rows fill between

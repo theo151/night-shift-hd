@@ -26,12 +26,12 @@ bloom.threshold = 1.34
 gi.mult = 1.69
 refl.mult = 1
 
-fog.mfp = 276
-fog.base = 1
+fog.mfp = 420
+fog.base = 10
 fog.max = 248
 fog.albedo = .71,.75,.77
 fog.aniso = .60
-fog.depth = 295
+fog.depth = 220
 fog.ambient = .86
 fog.color = sky
 fog.mipfar = 590

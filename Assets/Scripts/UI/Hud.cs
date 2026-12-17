@@ -132,16 +132,17 @@ namespace NightShift
             boostOff = Pic(sp, "hud_arc", TL, new(104, -14), new(340, 180), null, HudFaint);
             boostArc = Pic(boostOff.transform, "hud_arc", TL, Vector2.zero, new(340, 180), null, UI.Cyan, Image.Type.Filled);
             boostArc.fillMethod = Image.FillMethod.Radial360; boostArc.fillOrigin = (int)Image.Origin360.Left; boostArc.fillClockwise = true;
-            speedDial = UI.Fui(sp, "Dial02", new Color(UI.Cyan.r, UI.Cyan.g, UI.Cyan.b, .32f), TL, new(274, -104), new(190, 190), new(.5f, .5f), 6).GetComponent<FuiSpin>();
-            UI.Fui(sp, "Scale03", new Color(UI.Paper.r, UI.Paper.g, UI.Paper.b, .35f), TL, new(170, -170), new(220, 8), new(0, .5f));
+            // v7: one clean gauge. The speed sits alone inside the boost ring; hull, lift and boost read down a single
+            // column on the left; altitude rides above the panel, so nothing overlaps at any resolution.
             speed = UI.Txt(sp, "000", UI.Num2, 96, UI.Paper, TextAnchor.MiddleCenter, TL, new(184, -64), new(180, 96), null, .02f);
             Data(sp, "KM/H", 15, UI.Amber, TextAnchor.MiddleCenter, TL, new(234, -150), new(80, 18));
-            Data(sp, "BOOST", 12, UI.Cyan, TextAnchor.MiddleLeft, TL, new(96, -140), new(70, 14));
-            alt = Data(sp, "", 12, HudDim, TextAnchor.MiddleRight, TL, new(240, -4), new(200, 16));
-            Data(sp, "HULL", 12, HudDim, TextAnchor.MiddleLeft, TL, new(30, -62), new(60, 14));
-            hullRow = UI.Node(sp, "Hull", TL, new(30, -80), new(130, 16));
-            Data(sp, "LIFT", 12, UI.Cyan, TextAnchor.MiddleLeft, TL, new(30, -108), new(60, 14));
-            UI.Bar(sp, TL, new(30, -128), new(70, 3), "c", out liftBar); liftBar.parent.GetComponent<Image>().color = HudFaint;
+            UI.Fui(sp, "Footer05", new Color(UI.Cyan.r, UI.Cyan.g, UI.Cyan.b, .35f), TL, new(20, -184), new(420, 10), new(0, .5f));
+            alt = Data(sp, "", 12, HudDim, TextAnchor.MiddleRight, TL, new(240, 20), new(200, 16));
+            Data(sp, "HULL", 12, HudDim, TextAnchor.MiddleLeft, TL, new(26, -36), new(60, 14));
+            hullRow = UI.Node(sp, "Hull", TL, new(26, -54), new(110, 16));
+            Data(sp, "LIFT", 12, UI.Cyan, TextAnchor.MiddleLeft, TL, new(26, -92), new(60, 14));
+            UI.Bar(sp, TL, new(26, -110), new(74, 3), "c", out liftBar); liftBar.parent.GetComponent<Image>().color = HudFaint;
+            Data(sp, "BOOST", 12, UI.Cyan, TextAnchor.MiddleLeft, TL, new(26, -142), new(70, 14));
 
             // ---- feeds: voices bottom-left, pops right, banner centre, prompt low centre
             Pic(root, "hud_voice_back", BL, Vector2.zero, new(820, 200), BL);
@@ -197,7 +198,7 @@ namespace NightShift
             for(int i=0;i<bearings.Length;i++)
                 bearings[i].text=(i&1)==0?Directions[(cardinal+i-4+8)%8]:"";
             alt.text = car.flying || cp.y > 4 ? $"ALT {Mathf.RoundToInt(cp.y)}M{(cp.y > 62 ? " RESTRICTED" : "")}" : "";
-            if (hullPips.Count != S.hullMax) { foreach (var p in hullPips) Destroy(p.gameObject); hullPips.Clear(); for (int i = 0; i < S.hullMax; i++) { var p = Pic(hullRow, "chevron", new Vector2(0, 1), new Vector2(i * 18, 0), new Vector2(12, 16)); hullPips.Add(p); } }
+            if (hullPips.Count != S.hullMax) { foreach (var p in hullPips) Destroy(p.gameObject); hullPips.Clear(); for (int i = 0; i < S.hullMax; i++) { var p = Pic(hullRow, "chevron", new Vector2(0, 1), new Vector2(i * Mathf.Min(18, 104f / Mathf.Max(1, S.hullMax)), 0), new Vector2(12, 16)); hullPips.Add(p); } }
             for (int i = 0; i < hullPips.Count; i++) hullPips[i].color = i < S.hull ? (S.hull <= 1 ? UI.Gold : UI.Amber) : HudFaint;
             for (int i = 0; i < 5; i++) { bool on = i < R.heat.Level; heatPips[i].color = on ? UI.Gold : HudFaint; }
             var h = R.heat;

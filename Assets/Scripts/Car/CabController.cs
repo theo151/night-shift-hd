@@ -20,7 +20,7 @@ namespace NightShift
         public System.Action<string, float> OnEvent; public float airTime, lastAir; int driftTier; bool wasBoosting; public bool drifting; public bool Airborne => !flying && fold < .1f && veh.Grounded == 0;
         public float throttleIn, steerIn, brakeIn; public bool driftIn, boostIn, climbIn, diveIn;
         float altTarget, driftTime, driftDirection, steering, driftBoostTime, driftBoostForce;
-        bool wasDrifting, landing;
+        bool wasDrifting, landing; float driftLatch;
         ParticleSystem spray;
         float sprayClock, curbSound;
         Collider pavement;
@@ -43,8 +43,8 @@ namespace NightShift
             cc.veh = new Vehicle(rb, centres, .33f + wr - .13f)
             {
                 radius = wr, rest = .33f, spring = 35000, damperBump = 3900, damperRebound = 5100,
-                antiRoll = 4600, maxSteer = 33, grip = 1.15f, rearGripHandbrake = .56f, rearBrake = .38f,
-                steerRate = 122, steerReturn = 156, steerAtSpeed = .115f, steerSpeedRef = 54
+                antiRoll = 5200, maxSteer = 34, grip = 1.28f, rearGripHandbrake = .5f, rearBrake = .38f, brake = 36000,
+                steerRate = 200, steerReturn = 240, steerAtSpeed = .3f, steerSpeedRef = 46
             };
             rb.solverIterations = 10;
             rb.solverVelocityIterations = 4;
@@ -200,21 +200,30 @@ namespace NightShift
             steering = Mathf.Lerp(steering, steerIn, 1 - Mathf.Exp(-response * dt));
             veh.steer = steering; veh.boost = boosting ? 1 : 0;
             bool requestingSlide = driftIn && vf > 8 && !frozen;
-            if (requestingSlide && driftDirection == 0 && Mathf.Abs(steerIn) > .12f)
+            // the brake flick: at speed, a stab of brake with the wheel turned and the throttle still in throws the tail out too
+            bool brakeFlick = !frozen && driftDirection == 0 && vf > 14 && brakeIn > .45f && throttleIn > .3f && Mathf.Abs(steerIn) > .45f;
+            if ((requestingSlide || brakeFlick) && driftDirection == 0 && Mathf.Abs(steerIn) > .12f)
             {
+                driftLatch = .5f;
                 // the flick: a tap of the handbrake with lock on snaps the tail out right away
                 driftDirection = Mathf.Sign(steerIn);
                 rb.AddTorque(transform.up * driftDirection * Mathf.Lerp(1.4f, 2.3f, Mathf.InverseLerp(10, 40, speed)), ForceMode.VelocityChange);
                 Controls.Rumble(.25f, .1f, .1f);
             }
             // a drift holds on throttle after the tap; lift off or counter-steer hard to straighten up
-            bool holding = driftDirection != 0 && wasDrifting && throttleIn > .25f && steerIn * driftDirection > -.75f;
+            driftLatch = Mathf.Max(0, driftLatch - dt);
+            bool holding = driftDirection != 0 && (wasDrifting || driftLatch > 0) && throttleIn > .25f && steerIn * driftDirection > -.75f;
             bool sliding = requestingSlide || holding;
             veh.handbrake = requestingSlide;
-            veh.slideGrip = Mathf.MoveTowards(veh.slideGrip, requestingSlide ? .93f : 1, dt * 3);
+            // the rear stays light for as long as the slide is held, so a drift doesn't die the moment the handbrake comes up
+            veh.slideGrip = Mathf.MoveTowards(veh.slideGrip, sliding ? .68f : 1, dt * (sliding ? 6 : 2.5f));
             if (brakeIn > 0 && vf < 1.5f) { veh.throttle = -brakeIn; veh.brakeIn = 0; }
-            else { veh.throttle = throttleIn; veh.brakeIn = brakeIn; }
+            else { veh.throttle = sliding ? Mathf.Max(throttleIn, .4f) : throttleIn; veh.brakeIn = brakeFlick || sliding ? 0 : brakeIn; }
             veh.Step(dt);
+            // drag flaps: above town speed the brake pedal also opens the body's air brakes, so you can stop in time
+            if (!sliding && brakeIn > 0 && vf > 4 && veh.Grounded >= 2)
+                rb.AddForce(-Vector3.ProjectOnPlane(rb.linearVelocity, transform.up).normalized * brakeIn * Mathf.Lerp(2.5f, 7.5f, Mathf.InverseLerp(8, 45, vf)), ForceMode.Acceleration);
+            ArcadeGrip(dt, vf, sliding);
             curbSound = Mathf.Max(0, curbSound - dt);
             if (curbSound == 0 && speed > 3)
             {
@@ -274,6 +283,22 @@ namespace NightShift
             else { if (airTime > .25f) { lastAir = airTime; OnEvent?.Invoke("land", Mathf.Abs(Mathf.Min(0, rb.linearVelocity.y)) + airTime * 4); } airTime = 0; }
             wasDrifting = drifting;
             if (Vector3.Dot(transform.up, Vector3.up) < .1f && rb.linearVelocity.magnitude < 2) rb.AddTorque(transform.forward * 9000 * Mathf.Sign(Vector3.Dot(transform.right, Vector3.up)));
+        }
+
+        /// <summary>
+        /// The arcade layer on top of the tyre model: the momentum is carried round with the nose, so a turn goes where
+        /// you point it instead of washing wide. In a slide the momentum follows the nose only slowly; that lag is the drift.
+        /// </summary>
+        void ArcadeGrip(float dt, float vf, bool sliding)
+        {
+            if (veh.Grounded < 3 || wallRiding || frozen || vf < 2) return;
+            var up = transform.up; var v = rb.linearVelocity;
+            var planar = Vector3.ProjectOnPlane(v, up); float sp = planar.magnitude; if (sp < 2) return;
+            var head = Vector3.ProjectOnPlane(transform.forward, up).normalized;
+            float rate = sliding || drifting ? Mathf.Lerp(.9f, 1.7f, throttleIn) : Mathf.Lerp(6.5f, 3.2f, Mathf.InverseLerp(10, 60, sp));
+            var dir = Vector3.RotateTowards(planar / sp, head, rate * dt, 0);
+            float keep = sliding || drifting ? 1 - dt * .05f : 1;
+            rb.linearVelocity = v - planar + dir * sp * keep;
         }
 
         public const float CruiseAirSpeed = 30f, BoostAirSpeed = 42f;

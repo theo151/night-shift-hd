@@ -157,7 +157,7 @@ namespace NightShift
         class FeedLine : MonoBehaviour { public float t; }
         void ShowFeed(string who, string text, string col)
         {
-            if (feed == null) feed = UI.Node(ShiftUI.Root, "Backseat feed", new Vector2(1, 0), new Vector2(-34, 236), new Vector2(520, 200), new Vector2(1, 0));
+            if (feed == null) feed = UI.Node(ShiftUI.Root, "Backseat feed", new Vector2(1, 0), new Vector2(-34, 262), new Vector2(520, 200), new Vector2(1, 0));
             var row = UI.Node(feed, "line", new Vector2(1, 0), Vector2.zero, new Vector2(520, 28), new Vector2(1, 0));
             row.gameObject.AddComponent<FeedLine>(); row.gameObject.AddComponent<CanvasGroup>().alpha = 0;
             var tw = UI.Hex("9146FF");

@@ -7,8 +7,8 @@ namespace NightShift
     public sealed class GradeLab : MonoBehaviour
     {
         public static GradeLab I;
-        public const int DefaultMode = 3;
-        public static readonly string[] Names = { "Native", "Prism", "Halide", "Raster", "Phosphor", "Etched", "Vesper" };
+        public const int DefaultMode = 7;
+        public static readonly string[] Names = { "Native", "Prism", "Halide", "Raster", "Phosphor", "Etched", "Vesper", "Inked" };
         public int Mode { get; private set; }
         CustomPassVolume volume;
 
@@ -38,6 +38,8 @@ namespace NightShift
             }
             // VESPER stays an F7 option; anyone the first 5.0 pass moved onto it goes back to the intended Raster look
             if (!prefs.vesperReverted) { if (prefs.grade == 6) prefs.grade = DefaultMode; prefs.vesperReverted = true; Save.Write(); }
+            // v7: the inked look is the game's own; everyone moves onto it once (F7 still cycles the others)
+            if (!prefs.inkDefaultApplied) { prefs.grade = DefaultMode; prefs.inkDefaultApplied = true; Save.Write(); }
             lab.Select(prefs.grade);
         }
 

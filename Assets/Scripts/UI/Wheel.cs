@@ -12,7 +12,7 @@ namespace NightShift
     /// </summary>
     public class Wheel : MonoBehaviour
     {
-        RawImage disc; Text label, verdict; Image needle; RectTransform spin; Texture2D tex;
+        RawImage disc; Text label, verdict; Image needle; RectTransform spin; Texture2D tex; float flick;
         float pWin, pCrit;
         const int Px = 256;
 
@@ -84,12 +84,15 @@ namespace NightShift
             {
                 t += Time.unscaledDeltaTime; float k = Mathf.Clamp01(t / T); float e = 1 - Mathf.Pow(1 - k, 3.6f);
                 float ang = total * e; spin.localEulerAngles = new Vector3(0, 0, ang);
-                if (Mathf.Floor(ang / 15) != lastPeg) { lastPeg = Mathf.Floor(ang / 15); Sfx.Play("tick", .22f, 1.1f + (1 - k) * .5f); needle.rectTransform.localEulerAngles = new Vector3(0, 0, -90 + 14); }
-                else needle.rectTransform.localEulerAngles = Vector3.Lerp(needle.rectTransform.localEulerAngles, new Vector3(0, 0, -90), Time.unscaledDeltaTime * 18);
+                // the needle stays put at twelve o'clock; each peg only flicks it a few degrees and it settles back.
+                // (Kept as a plain float: lerping euler angles read back as 0..360 sent it spinning round with the wheel.)
+                if (Mathf.Floor(ang / 15) != lastPeg) { lastPeg = Mathf.Floor(ang / 15); Sfx.Play("tick", .22f, 1.1f + (1 - k) * .5f); flick = 14; }
+                else flick = Mathf.Lerp(flick, 0, Time.unscaledDeltaTime * 18);
+                needle.rectTransform.localRotation = Quaternion.Euler(0, 0, -90 + flick);
                 if (Controls.Confirm && t > .3f) t = Mathf.Max(t, T * .92f);
                 yield return null;
             }
-            spin.localEulerAngles = new Vector3(0, 0, total);
+            spin.localEulerAngles = new Vector3(0, 0, total); needle.rectTransform.localRotation = Quaternion.Euler(0, 0, -90);
             verdict.text = crit ? "<color=#f4e83a>JACKPOT</color>" : res.win ? "<color=#5ef4ff>SUCCESS</color>" : "<color=#ff5c50>FAILURE</color>";
             Sfx.Play(res.win ? "chime" : "hit", .6f);
             float pulse = 0; while (pulse < .35f) { pulse += Time.unscaledDeltaTime; transform.localScale = Vector3.one * (1 + .06f * Mathf.Sin(pulse / .35f * Mathf.PI)); yield return null; }
