@@ -15,7 +15,7 @@ namespace NightShift
         public static Look I;
         public Camera cam; public HDAdditionalCameraData hdCam;
         public VolumeProfile profile; Volume volume;
-        public Fog fog; public Exposure exposure; public Bloom bloom; public ColorAdjustments color; public MotionBlur motion; public DepthOfField dof;
+        public Fog fog; public Exposure exposure; public Bloom bloom; public ColorAdjustments color; public MotionBlur motion; public DepthOfField dof; public ScreenSpaceLensFlare lensFlare; public VolumetricClouds clouds;
         public ScreenSpaceReflection ssr; public GlobalIllumination gi; public ScreenSpaceAmbientOcclusion ao; public bool rayTraced; public ChromaticAberration ca; public Vignette vignette; public FilmGrain grain; public LensDistortion lens;
         public GradientSky sky; public VisualEnvironment env; public ShadowsMidtonesHighlights smh; public SplitToning split; public WhiteBalance wb;
         PlanarReflectionProbe planar; Light moon;
@@ -114,6 +114,26 @@ namespace NightShift
             lens = Add<LensDistortion>(profile); lens.intensity.Override(0f);
             motion = Add<MotionBlur>(profile); motion.intensity.Override(.35f);
             dof = Add<DepthOfField>(profile); dof.focusMode.Override(DepthOfFieldMode.Off);
+            dof.quality.Override((int)ScalableSettingLevelParameter.Level.High); dof.highQualityFiltering = true; dof.physicallyBased = true;
+            dof.nearFocusStart.Override(0); dof.nearFocusEnd.Override(.01f);
+
+            // ---- the Time Ghost layer (v8): what makes Unity's own cinematic read as photographed, applied to a wet city
+            //  · screen-space lens flare: soft ghosts and long horizontal streaks off neon, headlights and the moon, the
+            //    way an anamorphic lens catches a sign at night; kept low so it is felt more than seen
+            //  · volumetric clouds over the city, lit from underneath by the haze colour, so the skyline has a ceiling
+            //  · a physically based depth of field that pulls focus onto whoever is talking
+            lensFlare = Add<ScreenSpaceLensFlare>(profile);
+            lensFlare.intensity.Override(.55f); lensFlare.tintColor.Override(new Color(1f, .93f, .96f));
+            lensFlare.firstFlareIntensity.Override(.12f); lensFlare.secondaryFlareIntensity.Override(.08f); lensFlare.warpedFlareIntensity.Override(.05f);
+            lensFlare.streaksIntensity.Override(.55f); lensFlare.streaksLength.Override(.62f); lensFlare.streaksThreshold.Override(.42f);
+            lensFlare.chromaticAbberationIntensity.Override(.35f); lensFlare.bloomMip.Override(2);
+            clouds = Add<VolumetricClouds>(profile);
+            // a night deck: broken cloud high above the towers (over the moon disc), barely touched by moonlight and
+            // tinted from below by the city's sodium and neon, so the sky stays dark and the skyline reads against it
+            clouds.enable.Override(true); clouds.cloudPreset = VolumetricClouds.CloudPresets.Sparse;
+            clouds.bottomAltitude.Override(1900f); clouds.altitudeRange.Override(1100f);
+            clouds.sunLightDimmer.Override(.18f); clouds.ambientLightProbeDimmer.Override(.22f);
+            clouds.scatteringTint.Override(new Color(.32f, .22f, .3f));
 
             ssr = Add<ScreenSpaceReflection>(profile);
             ssr.enabled.Override(true);
@@ -167,12 +187,21 @@ namespace NightShift
             fog.quality.Override(q >= 2 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Medium);
             ssr.quality.Override(q >= 1 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Low);
             motion.intensity.Override(q >= 1 ? .13f : 0);
+            lensFlare.active = q >= 1; clouds.active = q >= 2;
             if (gi != null) { gi.enable.Override(q >= 1); gi.quality.Override(q >= 2 ? (int)ScalableSettingLevelParameter.Level.High : (int)ScalableSettingLevelParameter.Level.Medium); }
             // "Ray traced" on a DXR GPU: ray-traced reflections and AO; GI stays screen-space (RTGI cost ~3x for a darker result)
             rayTraced = q >= 3 && SystemInfo.supportsRayTracing;   // opt-in: "Ray traced" in Settings
             var mode = rayTraced ? RayCastingMode.RayTracing : RayCastingMode.RayMarching;
             ssr.tracing.Override(mode); if (ao != null) ao.rayTracing.Override(rayTraced);
-            hdCam.allowDeepLearningSuperSampling = rayTraced; hdCam.allowDynamicResolution = rayTraced;   // DLSS only to pay for RT; native + TAA is steadier on thin neon
+            // v8: DLAA on NVIDIA cards (DLSS at 100% resolution). It is the strongest anti-aliaser HDRP has for exactly
+            // what kept flickering: sub-pixel wires, cables, railings, window mullions and distant specular glints.
+            // Other cards keep TAA with anti-flicker.
+            bool dlaa = q >= 1 && HDDynamicResolutionPlatformCapabilities.DLSSDetected;
+            hdCam.allowDynamicResolution = dlaa; hdCam.allowDeepLearningSuperSampling = dlaa;
+            hdCam.deepLearningSuperSamplingUseCustomQualitySettings = true;
+            hdCam.deepLearningSuperSamplingQuality = (uint)UnityEngine.NVIDIA.DLSSQuality.DLAA;
+            hdCam.deepLearningSuperSamplingUseOptimalSettings = false;
+            DynamicResolutionHandler.SetDynamicResScaler(() => 100f, DynamicResScalePolicyType.ReturnsPercentage);
             Debug.Log($"[NightShift] quality {q}, ray tracing {(rayTraced ? "on" : "off")} (supported {SystemInfo.supportsRayTracing})");
         }
 
@@ -242,8 +271,25 @@ namespace NightShift
         Transform moonDisc;
         /// <summary>How far out the moon disc rides (the Wilds push it beyond their mountains).</summary>
         public float moonDistance = 1400, moonScale = 34;
+        /// <summary>Pull focus onto a speaker (null lets it go). The background softens over half a second, like a focus puller's hand.</summary>
+        public void FocusOn(Transform t) { focusTarget = t; }
+        Transform focusTarget; float focusK;
+        void Cinematic()
+        {
+            if (dof == null || cam == null) return;
+            // only a face-to-face conversation pulls focus; someone across the room (or a radio voice) doesn't
+            bool near = focusTarget && Vector3.Distance(cam.transform.position, focusTarget.position) < 6f;
+            focusK = Mathf.MoveTowards(focusK, near ? 1 : 0, Time.unscaledDeltaTime * 2f);
+            if (focusK <= 0) { if (dof.focusMode.value != DepthOfFieldMode.Off) dof.focusMode.Override(DepthOfFieldMode.Off); return; }
+            float d = near ? Vector3.Distance(cam.transform.position, focusTarget.position) : 3;
+            dof.focusMode.Override(DepthOfFieldMode.Manual);
+            dof.farFocusStart.Override(d + Mathf.Lerp(40, 1.2f, focusK)); dof.farFocusEnd.Override(d + Mathf.Lerp(80, 9f, focusK));
+            dof.farMaxBlur = Mathf.Lerp(0, 3.6f, focusK);
+        }
+
         void LateUpdate()
         {
+            Cinematic();
             // the moon: a disc far out along the moonlight's direction, always facing the camera, riding with it like the sky
             if (moonDisc == null && cam != null && moon != null)
             {

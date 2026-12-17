@@ -78,7 +78,7 @@ namespace NightShift.EditorTools
             PlayerSettings.enableFrameTimingStats = true;
             for (int q = 0; q < QualitySettings.names.Length; q++) { QualitySettings.SetQualityLevel(q, false); QualitySettings.streamingMipmapsActive = true; QualitySettings.streamingMipmapsMemoryBudget = 2500; QualitySettings.streamingMipmapsAddAllCameras = true; }
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
-            PlayerSettings.defaultIsNativeResolution = true;
+            PlayerSettings.defaultIsNativeResolution = false; PlayerSettings.defaultScreenWidth = 1920; PlayerSettings.defaultScreenHeight = 1080;   // VideoMode applies the saved size at boot
             PlayerSettings.runInBackground = true;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);

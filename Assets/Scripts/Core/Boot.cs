@@ -40,7 +40,7 @@ namespace NightShift
             Fares.Create(); Heat.Create(); Encounters.Create(); Gate.Create();
             Screens.Create();
             Backseat.AutoConnect();
-            Look.I.SetQuality(Save.D.quality); Look.I.Mood("lantern");
+            VideoMode.Boot(); Look.I.SetQuality(Save.D.quality); Look.I.Mood("lantern");
             game.ApplyLivery();
             // Exercise the garage viewpoint with the final materials and camera settings behind the loading canvas.
             // The title still has a dedicated background and disables the world camera.

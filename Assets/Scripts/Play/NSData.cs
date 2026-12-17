@@ -165,7 +165,7 @@ namespace NightShift
         public int scrap, rep, nights, dawns, best, bestCash, chapter;
         public string crew = "moss";
         public bool seenIntro, music = true, voices = true, rumble = true, rasterDefaultApplied, vesperDefaultApplied, vesperReverted, inkDefaultApplied;
-        public int quality = 2, livery = 0, grade = GradeLab.DefaultMode;
+        public int quality = 2, livery = 0, grade = GradeLab.DefaultMode, resolution = 2, windowMode = 0;
         public float volume = .8f, musicVol = .7f;
         public CabDesign cabDesign;
         public bool workshopInitialized;

@@ -53,6 +53,7 @@ namespace NightShift.EditorTools
                 }
             }
             n += CyberpunkKit();
+            DepotSurfaces();
             Characters();
             AssetDatabase.SaveAssets();
             Debug.Log($"[NightShift] kit built: {n} prefabs, {mats.Count} materials");
@@ -161,6 +162,31 @@ namespace NightShift.EditorTools
             }
             return n;
         }
+        /// <summary>
+        /// Wall surfaces for the depot interior, built from the kits' scanned sets and put in Resources so the runtime
+        /// depot can use them: board-formed concrete with tie holes above the dado (one 3.2 m formwork tile, which reads
+        /// as poured in place rather than as wallpaper), dark ribbed steel panelling below it.
+        /// </summary>
+        static void DepotSurfaces()
+        {
+            const string dir = "Assets/Resources/Mats/Surfaces";
+            Material Make(string name, Texture2D bc, Texture2D nm, Texture2D mk, float tile, Color tint, float smoothMax, float metalMax)
+            {
+                if (!bc) return null;
+                var path = $"{dir}/{name}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (m == null) { m = new Material(Shader.Find("HDRP/Lit")); AssetDatabase.CreateAsset(m, path); }
+                m.SetTexture("_BaseColorMap", bc); m.SetColor("_BaseColor", tint);
+                m.SetTexture("_NormalMap", nm); m.SetFloat("_NormalScale", 1.2f);
+                m.SetTexture("_MaskMap", mk); m.SetFloat("_MetallicRemapMax", metalMax); m.SetFloat("_SmoothnessRemapMin", .05f); m.SetFloat("_SmoothnessRemapMax", smoothMax); m.SetFloat("_AORemapMax", 1);
+                m.mainTextureScale = Vector2.one / tile;
+                AntiShimmer.Apply(m); HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return m;
+            }
+            Texture2D L(string p) => AssetDatabase.LoadAssetAtPath<Texture2D>(p);
+            Make("depot_concform", L(Cpk + "/Tex/KB3D_ConcFormHoles_Base_Color.jpg"), L(Cpk + "/Tex/KB3D_ConcFormHoles_Normal.jpg"), L(Cpk + "/Tex/ConcFormHoles_cpkmask.png"), 3.2f, new Color(.86f, .85f, .82f), .55f, 0);
+            Make("depot_panel", T("KB3D_MTM_MetalPanelDGrayFill", "basecolor"), T("KB3D_MTM_MetalPanelDGrayFill", "normal"), T("KB3D_MTM_MetalPanelDGrayFill", "mask"), 2.0f, Color.white, .8f, 1);
+            Make("depot_steelpanel", T("KB3D_CBD_SteelPanelWhiteN", "basecolor"), T("KB3D_CBD_SteelPanelWhiteN", "normal"), T("KB3D_CBD_SteelPanelWhiteN", "mask"), 2.4f, new Color(.62f, .64f, .66f), .8f, 1);
+        }
+
         static Bounds Grow(Bounds a, Bounds b) { a.Encapsulate(b); return a; }
 
         /// <summary>
@@ -216,6 +242,7 @@ namespace NightShift.EditorTools
             if (model == null) { Debug.LogWarning("[NightShift] kit: missing " + fbx); return false; }
             var go = (GameObject)PrefabUtility.InstantiatePrefab(model); PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             go.transform.position = Vector3.zero; go.transform.rotation = Quaternion.identity;
+            if (Path.GetFileNameWithoutExtension(fbx) == "SciFiTerminal") StandUp(go);
             foreach (var r in go.GetComponentsInChildren<Renderer>(true))
             {
                 var arr = r.sharedMaterials;
@@ -231,6 +258,31 @@ namespace NightShift.EditorTools
             }
             PrefabUtility.SaveAsPrefabAsset(go, outPath); Object.DestroyImmediate(go);
             return true;
+        }
+
+        /// <summary>
+        /// The terminal came through GLB → Blender → FBX lying on its face: its 1.75 m height ends up along Z. Turn the
+        /// mesh so its tallest side is up and its base sits at y = 0 (the pivot stays at the root, so placement code is unchanged).
+        /// </summary>
+        static void StandUp(GameObject go)
+        {
+            // the mesh sits on the root itself: move it onto a child we can turn
+            var pivot = new GameObject("Upright").transform; pivot.SetParent(go.transform, false);
+            if (go.TryGetComponent<MeshFilter>(out var rootMf) && go.TryGetComponent<MeshRenderer>(out var rootMr))
+            {
+                var m = new GameObject(go.name + " mesh"); m.transform.SetParent(pivot, false);
+                m.AddComponent<MeshFilter>().sharedMesh = rootMf.sharedMesh; m.AddComponent<MeshRenderer>().sharedMaterials = rootMr.sharedMaterials;
+                Object.DestroyImmediate(rootMr); Object.DestroyImmediate(rootMf);
+            }
+            foreach (Transform t in go.transform.Cast<Transform>().ToArray()) if (t != pivot) t.SetParent(pivot, true);
+            var rs = go.GetComponentsInChildren<Renderer>(true); if (rs.Length == 0) return;
+            Bounds W() { var w = rs[0].bounds; foreach (var r in rs) w.Encapsulate(r.bounds); return w; }
+            var b = W(); var s = b.size;
+            if (s.y >= s.x && s.y >= s.z) return;
+            // Blender's Z (height) arrived as Unity's Z and its front (-Y) as Unity's -Y: turn Z up, which also brings the
+            // screen round to face +Z, Unity's forward
+            if (s.z >= s.x) pivot.localRotation = Quaternion.Euler(b.center.z > 0 ? -90 : 90, 0, 0); else pivot.localRotation = Quaternion.Euler(0, 0, b.center.x > 0 ? 90 : -90);
+            pivot.localPosition -= Vector3.up * W().min.y;   // feet on the floor
         }
 
         // ------------------------------------------------------------------ characters

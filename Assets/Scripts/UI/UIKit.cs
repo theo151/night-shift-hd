@@ -300,9 +300,20 @@ namespace NightShift
         public void OnPointerExit(PointerEventData e) { hot = false; Refresh(); }
         public void OnPointerClick(PointerEventData e) { Press(); }
         public void Press() { if (disabled) { Sfx.Play("hit", .3f, 1.6f); return; } Sfx.Play(primary?"confirm":"tick", .61f, primary ? 1 : 1.06f); onClick?.Invoke(); }
+        // a highlighted row is ink on a bright ribbon: any colour tags in its text (plate names, a salmon "Cost") would
+        // sit on the ribbon unreadable, so they are stripped while it's highlighted and put back when it isn't
+        string richText, shownText;
+        void InkOnRibbon(bool on)
+        {
+            if (!label) return;
+            if (label.text != shownText) richText = label.text;
+            shownText = on ? System.Text.RegularExpressions.Regex.Replace(richText ?? "", "</?color[^>]*>", "") : richText;
+            label.text = shownText;
+        }
         public void Refresh()
         {
             bool on = hot || selected;
+            if (choiceMark || ribbon) InkOnRibbon(on);
             if (choiceMark)
             {
                 img.sprite = Resources.Load<Sprite>(on ? "UIArt/choice_row_sel" : "UIArt/choice_row") ?? (on ? UI.ChoiceRibbon : UI.White);

@@ -226,6 +226,10 @@ namespace NightShift
             }
             Option("Graphics",new[]{"Low","High","Ultra"},Mathf.Min(save.quality,2),k=>{save.quality=k; Look.I.SetQuality(k);},
                 k=>"Controls shadows, reflections and lighting detail.");
+            Option("Resolution",VideoMode.Sizes,Mathf.Clamp(save.resolution,0,VideoMode.Sizes.Length-1),k=>{save.resolution=k; VideoMode.Apply(k,save.windowMode);},
+                k=>"The game's window size. 1920 x 1080 streams well through Parsec and OBS.");
+            Option("Display",VideoMode.Modes,Mathf.Clamp(save.windowMode,0,2),k=>{save.windowMode=k; VideoMode.Apply(save.resolution,k);},
+                k=>"Borderless fills the screen without taking it over. Windowed can be moved and resized.");
             if(GradeLab.I)
                 Option("Render look",GradeLab.Names,GradeLab.I.Mode,k=>{save.grade=k; GradeLab.I.Select(k);},k=>descriptions[k]);
             Option("Master volume",new[]{"20%","40%","60%","80%","100%"},Mathf.RoundToInt(save.volume*5)-1,k=>save.volume=(k+1)*.2f,k=>"Sets the volume for music and effects together.");

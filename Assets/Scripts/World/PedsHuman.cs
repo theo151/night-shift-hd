@@ -16,12 +16,12 @@ namespace NightShift
         static readonly (string group, string[] names)[] MoveSets =
         {
             // everyday motion only: the exaggerated clips (Happy, Nervous, Dizzy idles, Swagger, Drunk) are kept for comic beats
-            ("Walk", new[] { "Walking", "Standard Walk", "Walking B", "Sad Walk" }),
-            ("Idle", new[] { "Neutral Idle", "Neutral Idle", "Sad Idle" }),
+            ("Walk", new[] { "Walking", "Standard Walk", "Walking B" }),   // no Sad Walk: everyone looked defeated
+            ("Idle", new[] { "Neutral Idle" }),
             ("Run", new[] { "Running", "Running B", "Run Forward C" }),
             ("Talk", new[] { "Neutral Idle" }),
             ("Shrug", new[] { "Neutral Idle" }),
-            ("Lean", new[] { "Sad Idle", "Neutral Idle" }),
+            ("Lean", new[] { "Neutral Idle" }),
             ("Wave", new[] { "Neutral Idle" }),
             ("Comic", new[] { "Happy Idle", "Nervous Idle", "Dizzy Idle" }),
             ("Scared", new[] { "Running Scared" }),

@@ -71,11 +71,12 @@ namespace NightShift
 
         // ---- face to face: the camera settles on whoever you're talking to
         Transform focusOn; float focusK;
-        public void Focus(Transform head) { focusOn = head; }
+        public void Focus(Transform head) { focusOn = head; Look.I?.FocusOn(head); }
 
         // ---- dialogue choices: up to four rows under the line, keys 1-4, arrows/d-pad + Enter/A, or the mouse
         RectTransform choiceRoot; readonly List<(Image back, Text text)> choiceRows = new(); System.Action<int> choiceCb; int choiceSel; float choiceOpen;
         public bool Choosing => choiceCb != null;
+        string[] choiceText;
         public void Choose(string[] options, System.Action<int> cb)
         {
             if (choiceRoot) Destroy(choiceRoot.gameObject); choiceRows.Clear();
@@ -90,7 +91,7 @@ namespace NightShift
                 int k = i; var btn = back.gameObject.AddComponent<Button>(); btn.transition = Selectable.Transition.None; btn.onClick.AddListener(() => Pick(k));
                 choiceRows.Add((back, tx));
             }
-            choiceCb = cb; choiceSel = 0; choiceOpen = 0; Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
+            choiceText = options; choiceCb = cb; choiceSel = 0; choiceOpen = 0; Cursor.lockState = CursorLockMode.None; Cursor.visible = true;
         }
         void Pick(int k)
         {
@@ -105,7 +106,15 @@ namespace NightShift
             if (Input.GetKeyDown(KeyCode.UpArrow) || nav.y > 0) { choiceSel = (choiceSel - 1 + n) % n; Sfx.Play("tick", .25f, 1.4f); }
             for (int k = 0; k < n && k < 9; k++) if (Input.GetKeyDown(KeyCode.Alpha1 + k)) { Pick(k); return; }
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter) || Controls.PadDown(0)) { Pick(choiceSel); return; }
-            for (int k = 0; k < n; k++) { var (back, tx) = choiceRows[k]; back.sprite = Resources.Load<Sprite>(k == choiceSel ? "UIArt/choice_row_sel" : "UIArt/choice_row"); tx.color = k == choiceSel ? UI.Paper : UI.Dim; }
+            // the highlighted row is a bright ribbon: its text turns to dark ink and drops its colour tags, or it can't be read
+            for (int k = 0; k < n; k++)
+            {
+                var (back, tx) = choiceRows[k]; bool on = k == choiceSel;
+                back.sprite = Resources.Load<Sprite>(on ? "UIArt/choice_row_sel" : "UIArt/choice_row");
+                tx.text = on ? System.Text.RegularExpressions.Regex.Replace(choiceText[k], "</?color[^>]*>", "") : choiceText[k];
+                tx.color = on ? UI.Ink : UI.Paper;
+                var num = back.transform.GetChild(0).GetComponent<Text>(); if (num) num.color = on ? UI.Ink : UI.Gold;
+            }
         }
 
         /// <summary>Dev and cutscene helper: stand somewhere, facing a yaw.</summary>

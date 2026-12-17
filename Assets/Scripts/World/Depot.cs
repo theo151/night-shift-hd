@@ -86,8 +86,10 @@ namespace NightShift
             var yardM = Surface("garage_floor", M("Asphalt"));
             var floorOffice = Paint(Surface("garage_ramp", M("Wall_concrete")), new Color(.5f, .5f, .48f), "Depot office floor");
             var floorShop = Surface("garage_column", M("Wall_concrete"));
-            var plaster = Paint(M("PaintWhite"), new Color(.5f, .52f, .52f), "Depot plaster");
-            var wainscot = Paint(Surface("garage_column", M("Wall_concrete")), new Color(.16f, .3f, .28f), "Depot wainscot");
+            // v8: walls of board-formed concrete over dark steel panelling (built from the kits by Night Shift → Build kit);
+            // the old flat paint stays only as the fallback when the kit isn't there
+            var plaster = Surface("depot_concform", Paint(M("PaintWhite"), new Color(.5f, .52f, .52f), "Depot plaster"));
+            var wainscot = Surface("depot_panel", Paint(Surface("garage_column", M("Wall_concrete")), new Color(.16f, .3f, .28f), "Depot wainscot"));
             var wallIn = plaster;
             var wallOut = Surface("garage_wall", M("Wall_concrete"));
             var plinth = Surface("garage_column", M("Wall_concrete"));
@@ -332,7 +334,7 @@ namespace NightShift
                 for (float x = ox + 2.4f; x < bx1 - 1.5f; x += 4.8f)
                 {
                     var c0 = new Vector3(x, yC - .45f, z);
-                    foreach (float dx in new[] { -.6f, .6f }) thin.Box(steel, c0 + new Vector3(dx - .006f, 0, -.006f), c0 + new Vector3(dx + .006f, 1.0f, .006f));
+                    foreach (float dx in new[] { -.6f, .6f }) thin.Box(steel, c0 + new Vector3(dx - .011f, 0, -.011f), c0 + new Vector3(dx + .011f, 1.0f, .011f));   // 22 mm: thick enough to resolve, not crawl
                     props.Box(steel, c0 + new Vector3(-.75f, -.06f, -.11f), c0 + new Vector3(.75f, .02f, .11f));
                     glow.Box(lampCool, c0 + new Vector3(-.7f, -.075f, -.07f), c0 + new Vector3(.7f, -.06f, .07f));
                     RecordLight(c0 + Vector3.down * .2f, Vector3.down, new Color(.96f, .94f, .88f), 10f, 1500, 150);
@@ -366,8 +368,8 @@ namespace NightShift
                 }
                 RecordLight(new Vector3(cx, g + 2.3f, wz - 1.2f), Vector3.zero, new Color(.45f, .75f, 1f), 6.5f, 900, 0);
                 // the consoles, facing the wall; her chair behind them
-                Kit("SciFiTerminal", new Vector3(cx - 1.05f, g + .12f, dz - .2f), 0, root);
-                Kit("SciFiTerminal", new Vector3(cx + 1.05f, g + .12f, dz - .2f), 0, root);
+                Kit("SciFiTerminal", new Vector3(cx - 1.05f, g + .12f, dz - .2f), 180, root);   // screens towards the chair
+                Kit("SciFiTerminal", new Vector3(cx + 1.05f, g + .12f, dz - .2f), 180, root);
                 RecordLight(new Vector3(cx, g + 1.3f, dz - 1.0f), Vector3.zero, new Color(.35f, .9f, 1f), 3.5f, 260, 0);
                 Kit("MTM_PropChair_A", new Vector3(cx, g + .12f, dz - 1.3f), 180, root, .75f, 4);
                 // lamp, mug and radio on a side shelf at the end of the plinth
@@ -592,16 +594,16 @@ namespace NightShift
                 // a holographic city table in the office: Vell plans the night over it
                 Kit("MTM_PropHologramMap_A", new Vector3(ox + 6.2f, g, bz1 - 8.4f), 0, root, 5.0f);
                 RecordLight(new Vector3(ox + 6.2f, g + 2.2f, bz1 - 8.4f), Vector3.zero, new Color(.3f, .8f, 1f), 7, 900, 0);
-                // the workshop terminal Noor has taken over, and an arcade cabinet the drivers feed on their break
+                // the workshop diagnostics terminal, and an arcade cabinet the drivers feed on their break
                 Kit("SciFiTerminal", new Vector3(bx0 + 1.0f, g, bz0 + 17.5f), 90, root);
                 RecordLight(new Vector3(bx0 + 1.8f, g + 1.4f, bz0 + 17.5f), Vector3.zero, new Color(.35f, .9f, 1f), 4, 260, 0);
-                DepotMarks["noor"] = (new Vector3(bx0 + 2.3f, g, bz0 + 18.8f), 250);
                 Kit("CBD_PropArcadeMachine_D", new Vector3(ox + .9f, g, bz0 + 16.6f), 90, root);
                 RecordLight(new Vector3(ox + 1.8f, g + 1.6f, bz0 + 16.6f), Vector3.zero, new Color(1f, .3f, .55f), 4, 300, 0);
                 // spares and power in the workshop, tanks in the yard
                 Kit("MTM_PropCrate_A", new Vector3(ox - 7.2f, g, bz1 - 1.6f), 0, root);
                 Kit("MTM_PropCrate_A", new Vector3(ox - 8.6f, g, bz1 - 1.7f), 12, root);
                 Kit("MTM_PropTanks_B", new Vector3(x0 + 3.2f, g, z0 + 18f), 90, root);
+                Kit("MTM_PropGenerator_A", new Vector3(bx0 + 1.6f, g, bz0 + 4.6f), 90, root);
                 Kit("MTM_PropKiosk_A", new Vector3(bx1 + 1.0f, g, d0 - 3.6f), 270, root);
             }
 

@@ -37,6 +37,9 @@ namespace NightShift.EditorTools
                 locationPathName = Path.Combine(dir, "NightShift.exe"), target = BuildTarget.StandaloneWindows64, targetGroup = BuildTargetGroup.Standalone, options = BuildOptions.None
             };
             PlayerSettings.bundleVersion = BuildScript.Version + "-playtest";
+            // start at 1080p borderless, not the monitor's native size (4K/ultrawide breaks streaming through Parsec)
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow; PlayerSettings.defaultIsNativeResolution = false;
+            PlayerSettings.defaultScreenWidth = 1920; PlayerSettings.defaultScreenHeight = 1080; PlayerSettings.resizableWindow = true;
             var report = BuildPipeline.BuildPlayer(opts);
             var msg = $"{System.DateTime.Now:yyyy-MM-dd HH:mm} build {report.summary.result}  errors {report.summary.totalErrors}  {report.summary.totalSize / 1048576f:0} MB  {report.summary.totalTime}";
             File.WriteAllText(Path.Combine(dir, "build_report.txt"), msg + "\n");
