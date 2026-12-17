@@ -227,17 +227,90 @@ Shader "NightShift/Glassline Grade"
                 return c;
             }
 
+            // ---------------------------------------------------------------- RAIN ON THE LENS (v9)
+            // Water on the glass in front of the camera. Two kinds of drop, all procedural and our own:
+            //  · beads that land, sit and slowly evaporate (a sparse jittered grid; each bead lives 6 to 14 s)
+            //  · runners that slide down in stop-start jerks, wander a little, and leave a trail of tiny beads behind
+            // Each drop is a small lens: it refracts a flipped, magnified view of what's behind it, with a dark meniscus
+            // rim and a pin highlight. _GlasslineDrops (0..1) is the amount of water on the glass.
+            float _GlasslineDrops, _GlasslineTime;
+            float Hash12(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+            float2 Hash22(float2 p) { return frac(sin(float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)))) * 43758.5453); }
+
+            // returns xy: refraction offset (uv units), z: drop coverage
+            float3 Bead(float2 uv, float aspect, float scale, float t, float seed)
+            {
+                float2 g = float2(uv.x * aspect, uv.y) * scale;
+                float2 id = floor(g); float2 f = frac(g) - .5;
+                float n = Hash12(id + seed);
+                float period = 6 + n * 8, life = frac(t / period + n);
+                float alive = step(.74, Hash12(id * 1.7 + seed + floor(t / period + n))) * smoothstep(0, .02, life) * smoothstep(1, .55, life);
+                float2 c = (Hash22(id + seed) - .5) * .55;
+                float r = (.07 + .26 * pow(Hash12(id + seed + 3.1), 2)) * lerp(1, .55, life);   // mostly small, a few big   // shrink as it evaporates
+                float2 d = f - c; d.y *= 1.12;
+                float dist = length(d);
+                float m = smoothstep(r, r * .7, dist) * alive;
+                return float3(-d / scale * 2.6 * m / float2(aspect, 1), m);
+            }
+            float3 Runner(float2 uv, float aspect, float t, float columns, float seed)
+            {
+                float x = uv.x * aspect * columns; float col = floor(x); float fx = frac(x) - .5;
+                float s = Hash12(float2(col, seed));
+                if (s < .45) return 0;
+                float speed = .035 + .06 * Hash12(float2(col, seed + 1));
+                float ph = t * speed + s * 7;
+                float cyc = frac(ph); float cycId = floor(ph);
+                // stop-start: the drop gathers, lets go, catches on the glass again
+                float jerk = cyc + .045 * sin(cyc * 38 + s * 9);
+                float y = 1.15 - jerk * 1.45;
+                float wob = .18 * sin(uv.y * 14 + s * 11 + cycId) + .08 * sin(uv.y * 37 + s * 3);
+                float2 d = float2((fx - wob) / columns, uv.y - y);   // x in aspect-corrected units
+                float r = .010 + .006 * Hash12(float2(col, cycId));
+                float dist = length(float2(d.x * 1.0, d.y * .75));
+                float m = smoothstep(r, r * .65, dist);
+                // the trail: tiny beads strung out above the runner, fading with distance
+                float above = uv.y - y;
+                float tr = step(0, above) * smoothstep(.28, 0, above) * smoothstep(.06, .015, abs(d.x) * columns);
+                float bead = frac(uv.y * 72 + s * 5); float bd = length(float2(d.x * columns * 3.0, (bead - .5) * .6));
+                float tm = tr * smoothstep(.22, .12, bd) * step(.4, Hash12(float2(col, floor(uv.y * 72))));
+                float2 off = -d * 1.9 * m + -float2(d.x, (bead - .5) / 72) * .9 * tm;
+                return float3(off / float2(aspect, 1), saturate(m + tm * .7));
+            }
+
             float4 Grade(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 int2 p=int2(input.positionCS.xy);
                 float2 uv = input.positionCS.xy * _GlasslineViewport.zw;
+                float rim = 0, glint = 0;
+                [branch] if (_GlasslineDrops > .001)
+                {
+                    float2 suv = float2(uv.x, 1 - uv.y);           // up is up
+                    float aspect = _GlasslineViewport.x * _GlasslineViewport.w;
+                    float t = _GlasslineTime;
+                    float3 a = Bead(suv, aspect, 9, t, 0);
+                    float3 b = Bead(suv, aspect, 16, t * 1.1, 17.3);
+                    float3 r1 = Runner(suv, aspect, t, 5, 3.7);
+                    float3 r2 = Runner(suv, aspect, t * .8, 3, 9.1);
+                    float k = _GlasslineDrops;
+                    // beads thin out as the glass dries: only the bigger, longer-lived ones remain at low amounts
+                    a *= step(1 - k, Hash12(floor(float2(suv.x * aspect, suv.y) * 9)) * .9 + .1);
+                    b *= step(1 - k * .8, Hash12(floor(float2(suv.x * aspect, suv.y) * 16) + 17.3));
+                    r1 *= saturate(k * 1.4); r2 *= saturate(k * 1.2);
+                    float3 w = a + b + r1 + r2;
+                    float2 off = float2(w.x, -w.y);                 // back to screen-space y
+                    p = int2(clamp(float2(p) + off * _GlasslineViewport.xy, 0, _GlasslineViewport.xy - 1));
+                    rim = saturate(w.z) * (1 - saturate(w.z * 1.6 - .5));
+                    glint = smoothstep(.85, 1, saturate(w.z)) * saturate(dot(normalize(off + 1e-5), float2(-.6, .8)));
+                }
                 float3 c;
-                [branch] if (_GlasslineLook == 1) c = Prism(p);
+                [branch] if (_GlasslineLook == 0) c = Sample(p);
+                else if (_GlasslineLook == 1) c = Prism(p);
                 else if (_GlasslineLook == 2) c = Halide(p,uv);
                 else if (_GlasslineLook == 6) c = Vesper(p);
                 else if (_GlasslineLook == 7) c = Inked(p);
                 else c = Raster(p,_GlasslineLook);
+                c = c * (1 - rim * .16) + glint * .08 * (.3 + Value(c));
                 return float4(max(0,c), 1);
             }
             ENDHLSL

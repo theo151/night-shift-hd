@@ -2,8 +2,87 @@
 
 The next agent starts here. Update this file in the same commit as every round (see AGENTS.md §2).
 
-**Last round:** v8 (17 Dec 2026, Claude). Git tag `v8-round` on `main`.
-**Latest playtest build:** `E:\Night Shift V3 Project\Builds\Playtest\NightShift.exe` (see `build_report.txt` beside it).
+**Last round:** v9 (17 Dec 2026, Claude). Git tag `v9-round` on `main`. The session ended early: Theo's usage limit.
+**Latest playtest build:** still the v8 one at `E:\Night Shift V3 Project\Builds\Playtest\NightShift.exe`. v9 has NOT
+been built yet: run Night Shift → Build playtest (Windows) after fixing item 1 below.
+
+## START HERE: open problem #1 (top priority)
+**Wet roads and windows look like "shiny sandpaper", and a sparkle appears while moving that settles ~1 s after stopping.**
+This is a side effect of the v9 flicker fix. Read both halves before touching anything:
+
+- **What the flicker was (solved, keep it solved):** the distant wet road blinked frame to frame, even while paused.
+  Cause: screen-space reflections (SSR) traced per frame ("Approximation") with a 6 cm depth thickness, so the
+  anti-aliasing sub-pixel camera jitter made reflection rays hit and miss distant lamps and signs every frame.
+  **Proof (Flicker lab, paused):** SSR off in ALL volumes = dead-still frame; anti-aliasing off = dead-still frame; rain,
+  local lights, puddles, lens flare, grade pass, road normals, SSGI, bloom off = still blinking.
+- **The trap that wasted most of v8/v9:** there are THREE global volumes with SSR, and the city's one wins:
+  1. `Render/Look.cs` profile (priority 0): the game look.
+  2. `Reclaim/Atmos.cs` `ReclaimVolume` (priority **100**): the rain atmosphere. **Its SSR block is what renders the street.**
+  3. `Reclaim/Tune.cs` `ReclaimTuneVolume` (priority 200): live-tuned from `StreamingAssets/look.txt`; its SSR
+     overrides nothing unless `rt=` keys are set.
+  Any reflection change made only in Look.cs does NOTHING in the city. Change Atmos.cs (and keep Look.cs in step).
+- **What v9 set (Atmos.cs and Look.cs):** `usedAlgorithm = PBRAccumulation`, accumulationFactor .92, biasFactor .85,
+  depthBufferThickness .3, clampValue 1.2, minSmoothness .5, smoothnessFadeStart .62, speed rejection on.
+  PBR accumulation is stochastic: per-pixel noise ("sandpaper") that is rejected and re-accumulated when the camera
+  moves (the sparkle while moving, settling after ~1 s). Theo dislikes this. Do NOT simply go back to Approximation
+  with the old 6 cm thickness: that brings the blinking back. (Approximation with .3 thickness was also tested: still blinks.)
+- **Next things to try, in this order, each verified with the Flicker lab:**
+  a. Approximation + `ssr.rayMaxIterations` higher + thickness .3–.6 + `screenFadeDistance` .2, AND reduce what the rays
+     hit-or-miss: lower road/glass smoothness slightly at distance or raise `minSmoothness` so only puddles/very wet areas
+     use SSR; let the rest use the sky/reflection probes (stable).
+  b. Keep Approximation but switch the camera AA from DLAA to TAA with `taaAntiFlicker 1`, `taaBaseBlendFactor .95`
+     (more history smooths SSR hit/miss); check `Toggle DLAA` in the lab.
+  c. A realtime **planar reflection probe** for the street only (Look.cs already builds `StreetMirror` but `SetQuality`
+     deactivates it for cost). Planar reflections have no ray hit/miss at all: stable and clean, costs one extra
+     low-res render. Try resolution/LOD limits. This is the most likely "beautiful and stable" answer.
+  d. If PBR accumulation stays, lower biasFactor noise is NOT the fix; instead cut road normal-map strength (Look.cs
+     `_NormalScale` .18, `Reclaim/Atmos.Wet`) and window glass normal/smoothness so there is less per-pixel variance.
+- **How to test (Editor, Play mode):** Night Shift → Diagnostics → **Flicker lab** (`Assets/Editor/FlickerLab.cs`):
+  Restore viewpoint (Theo's saved worst spot, stored in EditorPrefs `NS.FlickerView`), then toggle SSR (all volumes),
+  SSR algorithm, SSR depth thickness (cycles .06/.15/.3/.6), anti-aliasing off (no jitter), DLAA, bloom, lens flare,
+  contact shadows, film grain, SSAO, SSGI, volumetric fog, rain, puddles, city lights, grade pass, road (normals off →
+  matte → restore). Pause the game (Esc) and capture the same region repeatedly: a still scene must give identical frames.
+  Lab toggles are runtime-only and reset on the next Play (except the road cycle, which edits `Resources/Mats/City/Asphalt.mat`;
+  Look re-applies road values on start, but cycle it back to "restore" before stopping).
+
+## Done in v9 (all committed; not yet in a build)
+- Flicker hunt (above). Also: pooled car headlights no longer jump between cars (Traffic.cs, hysteresis + fades);
+  patrol drone strobes are a soft pulse (Drones.cs; police chase strobes unchanged); every point/spot light gets a
+  physical emitter size (Look.ShapeLights); puddles .84–.9 smoothness (Reclaim/Street.cs, Skyline.cs pools);
+  `maxLightsPerClusterCell` 24 → 64 in `Assets/Settings/NightShiftHDRP.asset` (that setting is the ray-tracing light
+  cluster; harmless, can be reverted).
+- Rain audio uses Theo's `Resources/StreetAudio/RainLoop.wav`: two layers (open + low-passed), louder outdoors, rises
+  smoothly toward doorways (`Render/Rain.Openness`, `Core/Sfx.cs`); in the cab with the canopy shut it is softer, but less
+  so than indoors.
+- Engine louder than rain, separate flight turbine, tyre squeal from brake force and drift slip, tyre marks
+  (`Core/StreetSound.cs`, `Car/SkidMarks.cs`).
+- First-person cab entry: step to the door, canopy lifts, sit in, canopy shuts (`Play/CarEntry.cs`, any key skips).
+- Lens water: occasional drops that bead and run down the lens when outdoors in rain (`Render/LensWater.cs`,
+  `Resources/GlasslineGrade.shader`).
+- Controlled flickering fixture with buzz and ticks, one ceiling light in the depot (`World/FlickerLight.cs`, Depot.cs).
+- Depot: odd sofa and the terminal chair removed; break area re-laid as two loose table groups with a clearance test.
+  NPCs separate and give way (DepotStroll.cs). **Not yet visually re-checked after the last spacing change.**
+
+## Not started / still open from Theo's 18:54 list
+- **More KitBash buildings in the city (Theo: "by far the best").** New kits are in `E:\Night Shift V3 Project\Assets\Models`
+  (Neo Tokyo 2, Neo Shanghai FBX+OBJ; Cyberpunk Interiors, Construction Vehicles, Cyberpunk Vehicles, Future Slums 2 as
+  .blend). `_pipeline/kit_pack.py` packs textures by .mtl material (run for NT2: 18/20; Glass/Light missing). Plan:
+  copy FBX + textures into `Assets/ThirdParty/KB3D/NT2|NSH`, group FBX children by name prefix into recentred prefabs,
+  add the large ones to the KitBlock hero/fill pools (`Landmarks.cs`, `KitFactory.cs`), raise `KitBlockAt` from 24% toward
+  ~40% within frame budget. .blend kits need Blender (run it as a background subprocess, never in Theo's open Blender).
+- More Time Ghost-level beauty (rain-lit cinematic look). Do it after problem #1.
+- Obsidian vault "Archive" update (Theo asked): a note `02 Domains/Game Design.md` with his likes/dislikes and an
+  "at the outset next time" checklist, a feedback review in `09 Feedback`, one stance line in `00 Agent/Design DNA.md`.
+  Key points to record: verify fixes by capturing frames (paused and moving), never claim fixed without proof; check ALL
+  volumes/overrides before tuning rendering; Theo wants KitBash-quality architecture, cinematic sound, no Sad/Happy
+  idles, no foot sliding, stylised FUI UI, natural dialogue, and a playtest build + git commit every round.
+
+## Safety notes for the next agent
+- Third-party assets (`Assets/ThirdParty`, KitBash3D, facet64 etc.) are **git-ignored and licensed**: they exist only on
+  Theo's PC (`E:\Night Shift V3 Project\...`). A fresh clone from GitHub will be missing them: work on Theo's PC, or ask
+  him. Never commit or upload them. The Adam pack is non-commercial (placeholder only).
+- Never delete Theo's files. Never run heavy scripts in his open Blender. Avoid "Configure Project".
+- Every round: playtest build + git commit + tag + update this file.
 
 ## Done in v8
 - **Window size:** the game starts at 1920x1080 borderless. Settings → Resolution / Display (`Core/VideoMode.cs`). The old
