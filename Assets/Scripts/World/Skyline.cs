@@ -58,7 +58,7 @@ namespace NightShift
             var pools = new Material(deck) { name = "Standing water in deck depressions" };
             pools.SetColor("_BaseColor",new Color(.57f,.59f,.60f));
             pools.SetFloat("_SmoothnessRemapMin",.81f);
-            pools.SetFloat("_SmoothnessRemapMax",.993f);
+            pools.SetFloat("_SmoothnessRemapMax",.9f);   // v9: .993 mirrored lamps as sub-pixel glints that blinked
             pools.SetFloat("_NormalScale",.32f);
             skylineMaterials.Add(pools);
             var pavers = Scan("Paving", "Rain-stained stone pavers", new Color(.81f,.79f,.75f), .26f,.72f,.48f);

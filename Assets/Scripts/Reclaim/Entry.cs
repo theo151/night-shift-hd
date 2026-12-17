@@ -66,7 +66,7 @@ namespace Reclaim
             Kerbs.Build(c, root);
             yield return Street.Build(c, root, new Rng(seed + 3));
             yield return Scatter.Build(c, root, new Rng(seed + 4));
-            foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true)) mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Static;
+            foreach (var mr in root.GetComponentsInChildren<Renderer>(true)) mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;   // see City: no RT scene
             ready = true;
             Debug.Log($"[Reclaim] dressed {City.Th.key} in {Time.realtimeSinceStartup - t0:0.0}s");
         }

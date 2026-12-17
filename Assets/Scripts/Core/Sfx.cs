@@ -8,7 +8,7 @@ namespace NightShift
     {
         /// <summary>The getaway cooldown: the music cuts and the rain comes up.</summary>
         public static bool Silence;
-        static Sfx I; AudioSource rain, hum, engine, thrust, music; readonly AudioSource[] pool = new AudioSource[16]; int poolI; readonly Dictionary<string, AudioClip> clips = new(); readonly Dictionary<string,float> lastCue = new(); AudioLowPassFilter cabinRain;
+        static Sfx I; AudioSource rain, rainOpen, hum, engine, thrust, music; readonly AudioSource[] pool = new AudioSource[16]; int poolI; readonly Dictionary<string, AudioClip> clips = new(); readonly Dictionary<string,float> lastCue = new(); AudioLowPassFilter cabinRain;
         const int SR = 44100;
         AudioSource streetVoice;
         AudioClip[] streetPhrases;
@@ -73,7 +73,9 @@ namespace NightShift
             clips["music"] = Make("music", 32, Music, true);
             BuildStreetClips();
             BuildSignatureClips();
-            var rg = new GameObject("RainBed"); rg.transform.SetParent(transform, false); rain = rg.AddComponent<AudioSource>(); rain.clip = clips["rain"]; rain.loop = true; rain.volume = 0; rain.Play(); cabinRain=rg.AddComponent<AudioLowPassFilter>(); cabinRain.cutoffFrequency = 4200; hum = Loop(clips["hum"], 0); engine = Loop(clips["driveMotor"], 0); thrust = Loop(clips["liftField"], 0);
+            var rg = new GameObject("RainBed"); rg.transform.SetParent(transform, false); rain = rg.AddComponent<AudioSource>(); rain.clip = clips["rain"]; rain.loop = true; rain.volume = 0; rain.Play(); cabinRain=rg.AddComponent<AudioLowPassFilter>(); cabinRain.cutoffFrequency = 4200; cabinRain.lowpassResonanceQ = 1;
+            // the open-air bed: the same recording unfiltered, offset so the two layers never phase against each other
+            var ro = new GameObject("RainOpen"); ro.transform.SetParent(transform, false); rainOpen = ro.AddComponent<AudioSource>(); rainOpen.clip = clips["rain"]; rainOpen.loop = true; rainOpen.volume = 0; rainOpen.time = clips["rain"].length * .5f; rainOpen.Play(); hum = Loop(clips["hum"], 0); engine = Loop(clips["driveMotor"], 0); thrust = Loop(clips["liftField"], 0);
             BuildVehicleLayers();
             if (Capture.Requested(out _))
             {
@@ -175,7 +177,21 @@ namespace NightShift
             float dt = Time.unscaledDeltaTime;
             float mv = Save.D.volume;
             bool driving = Game.I && Game.I.state == Game.State.Drive;
-            SetLayer(rain, (driving ? .26f * (Rain.I ? .35f + .65f * Rain.I.Exposed : 1) : 0) * mv * (Silence ? 1.8f : 1), 1, dt, driving ? 2 : 6);   // silent in menus
+            // ---- rain (v9): the recorded rain bed, mixed by where you are.
+            //   outside: the full recording, loud; inside a building: faint and muffled; walking towards a door it rises
+            //   smoothly (Rain.Openness counts the sky the camera can see); in the cab with the door shut: softer and
+            //   muffled again, but more present than indoors. Silent in menus.
+            bool onFoot = Game.I && Game.I.state == Game.State.OnFoot;
+            bool inShift = driving || onFoot || (Game.I && Game.I.state == Game.State.Paused);
+            float open = Rain.I ? Rain.I.Openness : 1;
+            bool cabinShut = driving && !CarEntry.DoorOpen;
+            float openGain, mufGain, cutoff;
+            if (cabinShut) { openGain = .05f * open; mufGain = .34f * (.45f + .55f * open); cutoff = 1700; }
+            else { float o = Mathf.Pow(open, 1.4f); openGain = .52f * o; mufGain = .16f * (1 - o) + .05f; cutoff = Mathf.Lerp(600, 5200, o); }
+            float rainK = inShift ? mv * (Silence ? 1.6f : 1) : 0;
+            SetLayer(rainOpen, openGain * rainK, 1, dt, 2.5f);
+            SetLayer(rain, mufGain * rainK, 1, dt, 2.5f);
+            cabinRain.cutoffFrequency = Mathf.Lerp(cabinRain.cutoffFrequency, cutoff, 1 - Mathf.Exp(-dt * 4));
             if (streetVoice.isPlaying)
             {
                 bool speak = Time.unscaledTime < streetVoiceEnd && driving;
@@ -183,9 +199,7 @@ namespace NightShift
                 if (!speak && streetVoice.volume < .002f) streetVoice.Stop();
             }
             SetLayer(hum, (driving ? .11f : .055f) * mv, 1, dt, 2);
-            bool interior=ChaseCam.I && (ChaseCam.I.view==3 || ChaseCam.I.cine);
             bool dialogue=Encounters.I && Encounters.I.active!=null;
-            cabinRain.cutoffFrequency=Mathf.Lerp(cabinRain.cutoffFrequency,interior?980:4600,1-Mathf.Exp(-dt*4));
             SetLayer(music,Save.D.music && !Silence?mv*(dialogue?.067f:driving?.14f:.22f):0,1,dt,Silence?.8f:3);
             MixVehicle(cab, driving ? mv*(dialogue?.24f:1) : 0, dt);
             MixTraffic(cab, mv * WorldGain, dt);

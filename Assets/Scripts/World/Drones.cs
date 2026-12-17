@@ -23,7 +23,7 @@ namespace NightShift
                 var d = new D { alt = r.Range(16f, 46f), speed = r.Range(4f, 9f), phase = r.Range(0, 6.28f) };
                 d.t = Body(go.transform, out d.red, out d.blue).transform; d.t.localScale = Vector3.one * 1.6f;
                 Mats.Emit(d.red.GetComponent<MeshRenderer>(), 0, new Color(1, .05f, .08f) * 700); Mats.Emit(d.blue.GetComponent<MeshRenderer>(), 0, new Color(.1f, .3f, 1f) * 700);
-                if (k < 10) { var lg = new GameObject("Strobe"); lg.transform.SetParent(d.t, false); lg.transform.localPosition = Vector3.up * .4f; d.strobe = lg.AddComponent<Light>(); lg.AddHDLight(LightType.Point); d.strobe.type = LightType.Point; d.strobe.range = 16; d.strobe.lightUnit = LightUnit.Lumen; d.strobe.intensity = 5000; d.strobe.shadows = LightShadows.None; lg.GetComponent<HDAdditionalLightData>().affectsVolumetric = false; }
+                if (k < 10) { var lg = new GameObject("Strobe"); lg.transform.SetParent(d.t, false); lg.transform.localPosition = Vector3.up * .4f; d.strobe = lg.AddComponent<Light>(); lg.AddHDLight(LightType.Point); d.strobe.type = LightType.Point; d.strobe.range = 16; d.strobe.lightUnit = LightUnit.Lumen; d.strobe.intensity = 1600; d.strobe.shadows = LightShadows.None; lg.GetComponent<HDAdditionalLightData>().affectsVolumetric = false; }
                 d.a = new Vector3(r.Range(0, c.SizeX), d.alt, r.Range(0, c.SizeZ)); d.b = new Vector3(r.Range(0, c.SizeX), d.alt, r.Range(0, c.SizeZ));
                 if (k < withSpot)
                 {
@@ -111,7 +111,9 @@ namespace NightShift
                 var dir = d.b - d.a; dir.y = 0; var rot = dir.sqrMagnitude > .1f ? Quaternion.LookRotation(dir) * Quaternion.Euler(8, 0, Mathf.Sin(t + d.phase) * 4) : d.t.rotation;
                 d.t.SetPositionAndRotation(p, rot);
                 bool on = Mathf.Repeat(t * 2.2f + d.phase, 1) < .5f; if (d.red.activeSelf != on) d.red.SetActive(on); if (d.blue.activeSelf == on) d.blue.SetActive(!on);
-                if (d.strobe) { d.strobe.enabled = Mathf.Repeat(t * 2.2f + d.phase, .5f) < .12f; d.strobe.color = on ? new Color(1, .08f, .1f) : new Color(.15f, .35f, 1f); }
+                // a soft beacon pulse instead of a hard 8 Hz strobe: hard on/off flashes mirrored in every wet street were
+                // the brightest flicker in the game
+                if (d.strobe) { d.strobe.enabled = true; float pulse = .5f + .5f * Mathf.Sin((t * .9f + d.phase) * Mathf.PI * 2); d.strobe.intensity = 1600 * pulse * pulse; d.strobe.color = new Color(.15f, .35f, 1f); }
                 if (d.spot != null) d.spot.localRotation = Quaternion.Euler(62 + Mathf.Sin(t * .5f + d.phase) * 18, Mathf.Sin(t * .37f + d.phase * 2) * 60, 0);
             }
         }

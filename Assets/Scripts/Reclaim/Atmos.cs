@@ -71,8 +71,18 @@ namespace Reclaim
             // rain-soaked streets: screen-space reflections of every lamp, sign and window in the wet asphalt
             var ssr = Add<ScreenSpaceReflection>(prof);
             ssr.enabled.Override(true); ssr.quality.Override((int)ScalableSettingLevelParameter.Level.High);
-            ssr.minSmoothness = .35f; ssr.smoothnessFadeStart = .45f; ssr.reflectSky.Override(true);
-            ssr.screenFadeDistance.Override(.08f); ssr.depthBufferThickness.Override(.06f);
+            // v9 FLICKER FIX. This volume outranks the game's own look (priority 100), so these are the SSR settings that
+            // actually render the street. They were per-frame "approximation" rays with a 6 cm depth thickness: each
+            // frame's sub-pixel camera jitter made a ray hit or miss a distant lamp, sign or window, so its reflection
+            // in the wet road blinked on and off. Proven in the Flicker lab: SSR off in all volumes = a dead-still frame.
+            // Now: PBR accumulation (rays averaged over frames and denoised), a thicker depth test so thin geometry is
+            // not missed, a brightness clamp so one hot pixel cannot spike, and no reflections on near-matte surfaces.
+            ssr.usedAlgorithm.Override(ScreenSpaceReflectionAlgorithm.PBRAccumulation);
+            ssr.accumulationFactor.Override(.92f); ssr.biasFactor.Override(.85f);   // bias toward the mirror direction: far less sparkle noise
+            ssr.speedRejectionParam.Override(.5f); ssr.speedRejectionScalerFactor.Override(.2f); ssr.enableWorldSpeedRejection.Override(true);
+            ssr.minSmoothness = .5f; ssr.smoothnessFadeStart = .62f; ssr.reflectSky.Override(true);
+            ssr.screenFadeDistance.Override(.12f); ssr.depthBufferThickness.Override(.3f);
+            ssr.clampValue = 1.2f;
             var cs = Add<ContactShadows>(prof); cs.enable.Override(true); cs.length.Override(.35f); cs.opacity.Override(.9f);
             var sh = Add<HDShadowSettings>(prof); sh.maxShadowDistance.Override(210f);
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
@@ -96,6 +97,9 @@ namespace NightShift
             bloom = Add<Bloom>(profile);
             bloom.intensity.Override(.235f); bloom.scatter.Override(.71f); bloom.threshold.Override(1.2f);
             bloom.anamorphic.Override(false);
+            // a lens that has been out in the rain: faint smudges and dried droplets that only show where a bright light
+            // blooms across them (Time Ghost's camera is a real, imperfect lens; ours is too)
+            bloom.dirtTexture.Override(LensDirt()); bloom.dirtIntensity.Override(1.6f);
 
             var tone = Add<Tonemapping>(profile); tone.mode.Override(TonemappingMode.ACES);
 
@@ -110,7 +114,7 @@ namespace NightShift
 
             grain = Add<FilmGrain>(profile); grain.type.Override(FilmGrainLookup.Thin2); grain.intensity.Override(.105f); grain.active = true; grain.response.Override(.8f);
             vignette = Add<Vignette>(profile); vignette.intensity.Override(.19f); vignette.smoothness.Override(.5f);
-            ca = Add<ChromaticAberration>(profile); ca.intensity.Override(0f); ca.active = false;
+            ca = Add<ChromaticAberration>(profile); ca.intensity.Override(.06f); ca.active = true;   // a whisper of fringing at the frame edges, like real glass
             lens = Add<LensDistortion>(profile); lens.intensity.Override(0f);
             motion = Add<MotionBlur>(profile); motion.intensity.Override(.35f);
             dof = Add<DepthOfField>(profile); dof.focusMode.Override(DepthOfFieldMode.Off);
@@ -143,11 +147,17 @@ namespace NightShift
             // on hot pixels (neon) that otherwise sparkle
             // v7: PBR accumulation. Reflections are gathered over several frames and rejected where things move, which
             // is what stops distant wet asphalt and glass from crawling and sparkling as the camera moves.
+            // v9: note the Reclaim atmosphere volume (priority 100) outranks this profile in the city; its SSR block is the
+            // one that renders the street (see Reclaim/Atmos.cs). Keep the two in step.
             ssr.usedAlgorithm.Override(ScreenSpaceReflectionAlgorithm.PBRAccumulation);
-            ssr.accumulationFactor.Override(.9f); ssr.biasFactor.Override(.6f);
+            ssr.accumulationFactor.Override(.92f); ssr.biasFactor.Override(.85f);
             ssr.speedRejectionParam.Override(.6f); ssr.speedRejectionScalerFactor.Override(.2f); ssr.enableWorldSpeedRejection.Override(true);
             ssr.minSmoothness = .55f; ssr.smoothnessFadeStart = .7f; ssr.screenFadeDistance.Override(.14f);
-            ssr.clampValue = 1.3f;   // neon in a puddle 300 m away is one hot pixel: clamp it before it sparkles
+            // v9: far down a wet street the reflection rays meet the city at a grazing angle; with a paper-thin depth test a
+            // ray hits a lit window one frame and misses it the next (the camera's sub-pixel jitter is enough), so the
+            // distant road blinked. A thicker depth test makes a hit stay a hit.
+            ssr.depthBufferThickness.Override(.25f);
+            ssr.clampValue = .9f;   // neon in a puddle 300 m away is one hot pixel: clamp it before it sparkles
 
             ao = Add<ScreenSpaceAmbientOcclusion>(profile);
             ao.intensity.Override(.8f); ao.radius.Override(1.2f); ao.quality.Override((int)ScalableSettingLevelParameter.Level.High);
@@ -196,6 +206,11 @@ namespace NightShift
             // v8: DLAA on NVIDIA cards (DLSS at 100% resolution). It is the strongest anti-aliaser HDRP has for exactly
             // what kept flickering: sub-pixel wires, cables, railings, window mullions and distant specular glints.
             // Other cards keep TAA with anti-flicker.
+            // no ray tracing in any tier: switch it off in the camera's frame settings so HDRP never builds an
+            // acceleration structure (with the kit city it ran the GPU out of memory in the player)
+            hdCam.customRenderingSettings = true;
+            var fs = hdCam.renderingPathCustomFrameSettings; fs.SetEnabled(FrameSettingsField.RayTracing, rayTraced); hdCam.renderingPathCustomFrameSettings = fs;
+            var fm = hdCam.renderingPathCustomFrameSettingsOverrideMask; fm.mask[(uint)FrameSettingsField.RayTracing] = true; hdCam.renderingPathCustomFrameSettingsOverrideMask = fm;
             bool dlaa = q >= 1 && HDDynamicResolutionPlatformCapabilities.DLSSDetected;
             hdCam.allowDynamicResolution = dlaa; hdCam.allowDeepLearningSuperSampling = dlaa;
             hdCam.deepLearningSuperSamplingUseCustomQualitySettings = true;
@@ -260,12 +275,28 @@ namespace NightShift
             bloom.scatter.Override(.73f);
             bloom.intensity.Override(.16f);
             var road=Mats.City("Asphalt");
-            road.SetFloat("_NormalScale",.37f);
-            road.SetFloat("_DetailNormalScale",.052f);
-            road.SetFloat("_SmoothnessRemapMin",.53f);
-            road.SetFloat("_SmoothnessRemapMax",.94f);   // a mirror finish sparkles at distance; wet, not chrome
+            // a calm wet road: the fine normal detail is what turned every lamp's highlight into sparkling noise
+            road.SetFloat("_NormalScale",.18f);
+            road.SetFloat("_DetailNormalScale",0f);
+            road.SetFloat("_SmoothnessRemapMin",.45f);
+            road.SetFloat("_SmoothnessRemapMax",.82f);   // reflections sample a blurrier level: streaks of light, not single pixels that pop   // a mirror finish sparkles at distance; wet, not chrome
             wb.temperature.Override(temp); wb.tint.Override(tint); color.saturation.Override(sat); exposure.fixedExposure.Override(ev);
             sky.middle.Override(mid); sky.top.Override(top); fog.albedo.Override(fogA); moon.intensity = moonLux; moon.color = moonC;
+        }
+
+        static Texture2D LensDirt()
+        {
+            const int W = 1024, H = 576; var px = new Color32[W * H]; var acc = new float[W * H]; var r = new System.Random(5150);
+            float R() => (float)r.NextDouble();
+            void Blob(float cx, float cy, float rad, float a)
+            {
+                int x0 = Mathf.Max(0, (int)(cx - rad)), x1 = Mathf.Min(W - 1, (int)(cx + rad)), y0 = Mathf.Max(0, (int)(cy - rad)), y1 = Mathf.Min(H - 1, (int)(cy + rad));
+                for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { float d = ((x - cx) * (x - cx) + (y - cy) * (y - cy)) / (rad * rad); if (d < 1) acc[y * W + x] += a * (1 - d) * (1 - d); }
+            }
+            for (int i = 0; i < 26; i++) Blob(R() * W, R() * H, 40 + R() * 160, .05f + R() * .1f);     // smudges
+            for (int i = 0; i < 420; i++) { float rad = 2 + R() * 9; Blob(R() * W, R() * H, rad, .25f + R() * .5f); Blob(R() * W, R() * H, rad * .45f, -.2f); }   // dried drops with clear centres
+            for (int i = 0; i < W * H; i++) { byte v = (byte)(Mathf.Clamp01(acc[i]) * 255); px[i] = new Color32(v, v, v, 255); }
+            var t = new Texture2D(W, H, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "Lens dirt" }; t.SetPixels32(px); t.Apply(true, true); return t;
         }
 
         Transform moonDisc;
@@ -287,8 +318,27 @@ namespace NightShift
             dof.farMaxBlur = Mathf.Lerp(0, 3.6f, focusK);
         }
 
+        // ---- v9 flicker fix: every punctual light gets a physical size. HDRP lights default to a zero-size point, so on a
+        // wet, near-mirror street a light's highlight is smaller than a pixel; as TAA/DLAA jitters the view by a sub-pixel
+        // each frame that highlight lands on a pixel or misses it, and the distant road blinks frame to frame even with
+        // the game paused. A 20-30 cm emitter (the real size of a lamp head) spreads the highlight over several pixels.
+        float shapeClock;
+        readonly HashSet<HDAdditionalLightData> shaped = new();
+        void ShapeLights()
+        {
+            shapeClock -= Time.unscaledDeltaTime; if (shapeClock > 0) return; shapeClock = 1.5f;
+            foreach (var hd in Object.FindObjectsByType<HDAdditionalLightData>(FindObjectsInactive.Include))
+            {
+                if (!hd || shaped.Contains(hd)) continue;
+                var l = hd.GetComponent<Light>(); if (!l || l.type == LightType.Directional) { shaped.Add(hd); continue; }
+                if (l.type == LightType.Point || l.type == LightType.Spot) l.shapeRadius = Mathf.Max(l.shapeRadius, l.type == LightType.Spot ? .22f : .3f);
+                shaped.Add(hd);
+            }
+        }
+
         void LateUpdate()
         {
+            ShapeLights();
             Cinematic();
             // the moon: a disc far out along the moonlight's direction, always facing the camera, riding with it like the sky
             if (moonDisc == null && cam != null && moon != null)
@@ -297,6 +347,8 @@ namespace NightShift
                 mb.Quad(Mats.City("Moon"), new Vector3(1, -1, 0), new Vector3(-1, -1, 0), new Vector3(-1, 1, 0), new Vector3(1, 1, 0), Vector2.right, Vector2.zero, Vector2.up, Vector2.one);
                 moonDisc = mb.Bake("Moon", transform, false).transform;
             }
+            // the moon sits above the cloud deck on Ultra; the disc would only show as a dark blot through the clouds
+            if (moonDisc != null) moonDisc.gameObject.SetActive(clouds == null || !clouds.active);
             if (moonDisc != null && cam != null)
             {
                 var dir = -moon.transform.forward; dir.y = Mathf.Max(dir.y, .32f); dir.Normalize();

@@ -54,6 +54,7 @@ namespace NightShift
             ex.throttle = () => cc.flying ? 0 : Mathf.Max(.15f, Mathf.Abs(cc.throttleIn));
             cc.spray = Steam.TyreSpray(c.transform);
             Crash.Attach(cc);
+            SkidMarks.Attach(cc);
             return cc;
         }
 

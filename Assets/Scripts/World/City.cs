@@ -141,10 +141,11 @@ namespace NightShift
             BuildRing();
             BuildOuter();
             // Advertising is mounted on buildings to keep flight corridors clear.
-            // the city never moves: static acceleration structures (no per-frame BLAS updates when ray tracing is on)
-            foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true))
-                if (mr.GetComponentInParent<Train>() == null && !mr.TryGetComponent<SkylineShuttle>(out _))
-                    mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Static;
+            // v8.1: nothing goes into the ray-tracing scene. Ray tracing is off in every quality tier, but with the kit
+            // buildings the city put ~110 M vertices into the acceleration structure anyway; the player ran out of GPU
+            // memory and the device was removed at start-up (Player.log: E_OUTOFMEMORY / DXGI_ERROR_DEVICE_HUNG)
+            foreach (var mr in root.GetComponentsInChildren<Renderer>(true))
+                mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
             WeatherStations();
             BuildLightPool();enabled=true;IndexScenery();
             Debug.Log($"[NightShift] city: {buildings.Count} buildings, {lightCount} lights");

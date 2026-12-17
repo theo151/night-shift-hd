@@ -16,6 +16,8 @@ namespace NightShift
         class Spinner { public Transform t; public Vector3 dir; public float speed, phase, alt; }
         public readonly List<TrafficCar> cars = new(); readonly List<Spinner> spinners = new(); readonly List<Light> pool = new();
         City city; Rng r; float poolT;
+        // which car each pooled headlight is lit on, and how far it has faded in (0..1)
+        readonly List<TrafficCar> slotCar = new(); readonly List<float> slotK = new(); readonly List<bool> slotLeaving = new();
         const float Lane = 2.48f;
         static readonly Color[] Paints = { new(.5f, .49f, .46f), new(.05f, .055f, .06f), new(.12f, .14f, .2f), new(.3f, .05f, .05f), new(.38f, .36f, .3f), new(.45f, .3f, .05f), new(.06f, .16f, .16f), new(.2f, .06f, .26f) };
 
@@ -94,7 +96,7 @@ namespace NightShift
                 var lg = new GameObject("CarLight"); lg.transform.SetParent(transform, false);
                 var l = lg.AddComponent<Light>(); lg.AddHDLight(LightType.Spot); l.type = LightType.Spot; l.spotAngle = 60; l.innerSpotAngle = 20; l.color = new Color(1, .9f, .75f); l.lightUnit = LightUnit.Lumen; l.intensity = 1800; l.range = 40; l.shadows = LightShadows.None;
                 var hd = lg.GetComponent<HDAdditionalLightData>(); hd.volumetricDimmer = 1.2f; hd.fadeDistance = 200;
-                pool.Add(l);
+                pool.Add(l); l.enabled = false; slotCar.Add(null); slotK.Add(0); slotLeaving.Add(false);
             }
         }
 
@@ -265,14 +267,35 @@ namespace NightShift
                 s.phase += dt; p.y = s.alt + Mathf.Sin(s.phase * .7f) * .5f;
                 s.t.SetPositionAndRotation(p, Quaternion.LookRotation(s.dir) * Quaternion.Euler(-2f + Mathf.Sin(s.phase * .5f) * 1.5f, 0, Mathf.Sin(s.phase * .9f) * 2.5f));
             }
-            poolT -= dt; if (poolT > 0) return; poolT = .2f;
-            var cam = Camera.main; if (cam == null) return; var cp = cam.transform.position;
-            cars.Sort((a, b) => (a.transform.position - cp).sqrMagnitude.CompareTo((b.transform.position - cp).sqrMagnitude));
+            // ---- the pooled headlights (v9). They used to be re-dealt to the ten nearest cars five times a second, so
+            // whenever two distant cars swapped places in the queue a 1800 lm beam jumped between them and its reflection
+            // in the wet road blinked on and off: the street "flickered" constantly. Now a light stays with its car until
+            // that car has clearly dropped out of range, then fades out; a new car's light fades in. Nothing snaps.
             for (int k = 0; k < pool.Count; k++)
             {
-                if (k >= cars.Count) { pool[k].enabled = false; continue; }
-                pool[k].enabled = true; pool[k].transform.SetParent(cars[k].transform, false);
-                pool[k].transform.localPosition = new Vector3(0, .75f, cars[k].halfExtents.z + .1f); pool[k].transform.localRotation = Quaternion.Euler(8, 0, 0);
+                var car = slotCar[k];
+                if (car == null) continue;
+                float target = slotLeaving[k] || !car ? 0 : 1;
+                slotK[k] = Mathf.MoveTowards(slotK[k], target, dt * 1.6f);
+                pool[k].intensity = 1800 * slotK[k] * slotK[k];
+                if (slotK[k] <= 0 && target == 0) { pool[k].enabled = false; pool[k].transform.SetParent(transform, false); slotCar[k] = null; slotLeaving[k] = false; }
+            }
+            poolT -= dt; if (poolT > 0) return; poolT = .5f;
+            var cam = Camera.main; if (cam == null) return; var cp = cam.transform.position;
+            cars.Sort((a, b) => (a.transform.position - cp).sqrMagnitude.CompareTo((b.transform.position - cp).sqrMagnitude));
+            int n = Mathf.Min(pool.Count, cars.Count);
+            float cut = n > 0 ? (cars[n - 1].transform.position - cp).magnitude : 0;
+            // release: only cars well outside the near set (30% past the cut-off distance)
+            for (int k = 0; k < pool.Count; k++)
+                if (slotCar[k] != null && !slotLeaving[k] && (slotCar[k].transform.position - cp).magnitude > cut * 1.3f + 10) slotLeaving[k] = true;
+            // assign: near cars without a light take a free slot
+            for (int c = 0; c < n; c++)
+            {
+                var car = cars[c]; if (slotCar.Contains(car)) continue;
+                int free = slotCar.IndexOf(null); if (free < 0) break;
+                slotCar[free] = car; slotK[free] = 0; slotLeaving[free] = false;
+                var l = pool[free]; l.intensity = 0; l.enabled = true; l.transform.SetParent(car.transform, false);
+                l.transform.localPosition = new Vector3(0, .75f, car.halfExtents.z + .1f); l.transform.localRotation = Quaternion.Euler(8, 0, 0);
             }
         }
     }

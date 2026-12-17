@@ -25,7 +25,8 @@ namespace Reclaim
             {
                 puddle = new Material(K.M("Asphalt")) { name = "Puddle" };
                 puddle.SetColor("_BaseColor", new Color(.11f, .12f, .125f));
-                puddle.SetFloat("_SmoothnessRemapMin", .985f); puddle.SetFloat("_SmoothnessRemapMax", 1f); puddle.SetFloat("_Smoothness", 1f);
+                // v9: was a perfect mirror (.985-1): a distant lamp in it was one sub-pixel glint that blinked with the AA jitter
+                puddle.SetFloat("_SmoothnessRemapMin", .84f); puddle.SetFloat("_SmoothnessRemapMax", .9f); puddle.SetFloat("_Smoothness", .9f);
                 puddle.SetFloat("_NormalScale", .04f); puddle.SetFloat("_MetallicRemapMax", 0f); puddle.SetFloat("_Metallic", 0f);
             }
             var weeds = new MeshBuilder(); var solid = new MeshBuilder(); var wet = new MeshBuilder();

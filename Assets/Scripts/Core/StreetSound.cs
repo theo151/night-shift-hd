@@ -6,7 +6,7 @@ namespace NightShift
     public partial class Sfx
     {
         const float Tau = 2 * Mathf.PI;
-        AudioSource wetTyres, slip, wind, motorLoad, boostAir;
+        AudioSource wetTyres, slip, wind, motorLoad, boostAir, growl, turbine, squeal;
         readonly AudioSource[] worldPool = new AudioSource[12];
         readonly AudioSource[] passBys = new AudioSource[5];
         readonly TrafficCar[] trackedTraffic = new TrafficCar[5];
@@ -44,6 +44,39 @@ namespace NightShift
             }, true);
             clips["liftField"] = Make("Lift field pressure", 2f, t =>
                 .22f * Osc(t, 48) + .098f * Osc(t, 96) + .035f * Osc(t, 192) + .018f * Osc(t, 384));
+            // v9 engine: a real powertrain voice that sits above the rain. Integer-Hz partials loop cleanly; the firing-rate
+            // ripple (8 Hz) gives it a pulse instead of a pure tone.
+            clips["growl"] = Make("Powertrain growl", 2f, t =>
+            {
+                float ripple = .78f + .22f * Osc(t, 8);
+                float h = .34f * Osc(t, 41) + .26f * Osc(t, 82) + .17f * Osc(t, 123) + .12f * Osc(t, 164) + .07f * Osc(t, 246) + .04f * Osc(t, 328);
+                return h * ripple + .05f * Band(.3f, .04f);
+            });
+            // flight: no drivetrain at all, a turbine spinning up over a deep pressure hum
+            clips["turbine"] = Make("Lift turbine", 2f, t =>
+                .16f * Osc(t, 620) + .09f * Osc(t, 930) + .05f * Osc(t, 1240) + .03f * Osc(t, 1860) + .2f * Osc(t, 36) + .08f * Band(.5f, .2f));
+            // tyre squeal: white noise through two tight resonators (about 1.15 and 2.3 kHz) with a slow wobble
+            {
+                float y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+                clips["squeal"] = Make("Tyre squeal", 4f, t =>
+                {
+                    float w = White();
+                    float f1 = 1150 + 60 * Osc(t, 3), f2 = 2310 + 90 * Osc(t, 5);
+                    float r = .9965f, a1 = 2 * r * Mathf.Cos(Tau * f1 / SR), b1 = 2 * r * Mathf.Cos(Tau * f2 / SR), r2 = r * r;
+                    float y = w + a1 * y1 - r2 * y2; y2 = y1; y1 = y;
+                    float z = w + b1 * z1 - r2 * z2; z2 = z1; z1 = z;
+                    return Mathf.Clamp((y * .011f + z * .006f) * (.8f + .2f * Osc(t, 11)), -1, 1);
+                }, true);
+            }
+            // the cab's canopy: latch, a pneumatic sigh as it rises; and the heavy, sealed thunk as it shuts
+            clips["doorOpen"] = Make("Canopy latch and lift", 1.1f, t =>
+                .5f * Osc(t, 1900) * Decay(t, 160) + .35f * Band(.5f, .05f) * Decay(Mathf.Abs(t - .02f), 70)
+                + .22f * Band(.35f, .02f) * Mathf.Sin(Mathf.PI * Mathf.Clamp01((t - .08f) / 1f)) + .12f * Osc(t, 70 + 40 * t) * Decay(t, 3));
+            clips["doorShut"] = Make("Canopy seal thunk", .7f, t =>
+                (.65f * Osc(t, 58) + .35f * Osc(t, 97) + .5f * Band(.25f, .03f)) * Decay(t, 13) + .25f * Osc(t, 2600) * Decay(Mathf.Abs(t - .012f), 220));
+            // a failing tube: mains hum with its harmonics, and the tick-and-pop of a starter giving up
+            clips["buzz"] = Make("Fluorescent ballast hum", 2f, t => .2f * Osc(t, 100) + .1f * Osc(t, 200) + .06f * Osc(t, 300) + .05f * Osc(t, 1200) + .02f * Band(.6f, .2f), true);
+            clips["flickTick"] = Make("Starter tick", .12f, t => (.6f * Band(.7f, .1f) + .3f * Osc(t, 3100)) * Decay(t, 60));
             clips["wind"] = Make("Continuous cabin slipstream", 8.4f, _ => .88f * Band(.17f, .009f), true);
             clips["boostAir"] = Make("Booster pressure discharge", 7.2f, _ => .81f * Band(.46f, .03f), true);
 
@@ -134,6 +167,7 @@ namespace NightShift
             wind = Loop(clips["wind"], 0);
             motorLoad = Loop(clips["motorLoad"], 0);
             boostAir = Loop(clips["boostAir"], 0);
+            growl = Loop(clips["growl"], 0); turbine = Loop(clips["turbine"], 0); squeal = Loop(clips["squeal"], 0);
         }
 
         static void SetLayer(AudioSource source, float gain, float pitch, float dt, float rate = 9)
@@ -163,12 +197,24 @@ namespace NightShift
             float rotation = Mathf.Pow(Mathf.Clamp01(speed / 76), .66f);
             float load = Mathf.Clamp01(.13f + drivePower * .79f);
             float field = Mathf.Clamp01(.16f + .42f * drivePower + .36f * liftDemand + .28f * flow);
-            SetLayer(engine, volume * ground * (.10f + .28f * load + .07f * flow), .86f + 1.19f * rotation, dt, 6);
-            SetLayer(motorLoad, volume * ground * (.025f + .14f * load + .075f * flow), .86f + 1.19f * rotation, dt, 6);
-            SetLayer(wetTyres, volume * ground * roadContact * .48f * flow, .79f + .45f * flow, dt, 6);
-            SetLayer(slip, volume * ground * roadContact * .52f * slipPressure * Mathf.InverseLerp(7, 24, speed), .94f + .24f * flow, dt, 8);
-            SetLayer(thrust, volume * air * (.38f + .34f * field), .83f + .51f * field, dt, 4);
-            SetLayer(wind, volume * (.40f * flow * flow + air * (.13f + .22f * field)), .82f + .40f * flow, dt, 4);
+            // v9 mix: the powertrain leads (louder than the rain), noise beds sit well under it. In the air the drivetrain
+            // goes quiet and a turbine takes over, so flying sounds like a different machine.
+            float squealK = 0;
+            if (cab && !cab.flying)
+            {
+                float brakeBite = cab.brakeIn * Mathf.InverseLerp(4, 30, speed);              // stamp on the brakes at speed
+                float drift = cab.drifting ? Mathf.InverseLerp(12, 40, slipAngle) : slipPressure * .6f;
+                squealK = Mathf.Clamp01(Mathf.Max(brakeBite * .85f, drift)) * roadContact * Mathf.InverseLerp(3, 9, speed);
+            }
+            SetLayer(engine, volume * ground * (.16f + .26f * load + .1f * flow), .86f + 1.19f * rotation, dt, 6);
+            SetLayer(growl, volume * ground * (.30f + .36f * load + .14f * flow), .7f + 1.05f * rotation + .08f * drivePower, dt, 7);
+            SetLayer(motorLoad, volume * ground * (.03f + .12f * load + .06f * flow), .86f + 1.19f * rotation, dt, 6);
+            SetLayer(wetTyres, volume * ground * roadContact * .22f * flow, .79f + .45f * flow, dt, 6);
+            SetLayer(slip, volume * ground * roadContact * .25f * slipPressure * Mathf.InverseLerp(7, 24, speed), .94f + .24f * flow, dt, 8);
+            SetLayer(squeal, volume * ground * .62f * squealK, .92f + .18f * squealK + .06f * flow, dt, squealK > squeal.volume ? 14 : 6);
+            SetLayer(thrust, volume * air * (.30f + .28f * field), .83f + .51f * field, dt, 4);
+            SetLayer(turbine, volume * air * (.22f + .34f * field), .7f + .75f * field, dt, 3);
+            SetLayer(wind, volume * (.18f * flow * flow + air * (.08f + .14f * field)), .82f + .40f * flow, dt, 4);
             SetLayer(boostAir, volume * boost * .51f, .96f + .21f * flow, dt, boost > 0 ? 7 : 5);
         }
 

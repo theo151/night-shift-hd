@@ -69,6 +69,7 @@ namespace NightShift
             static readonly int Viewport = Shader.PropertyToID("_GlasslineViewport");
             static readonly int Look = Shader.PropertyToID("_GlasslineLook");
             static readonly int Dawn = Shader.PropertyToID("_GlasslineDawn");
+            static readonly int Drops = Shader.PropertyToID("_GlasslineDrops"), DropTime = Shader.PropertyToID("_GlasslineTime");
 
             public GradePass(Shader shader, GradeLab lab, Camera camera)
             {
@@ -86,7 +87,7 @@ namespace NightShift
 
             protected override void Execute(CustomPassContext ctx)
             {
-                if (ctx.hdCamera.camera != camera || lab.Mode == 0) return;
+                if (ctx.hdCamera.camera != camera || (lab.Mode == 0 && LensWater.Amount <= .001f)) return;
                 if (!material) material = CoreUtils.CreateEngineMaterial(shader);
                 var target = ctx.cameraColorBuffer;
                 var color = target.rt;
@@ -107,6 +108,7 @@ namespace NightShift
                 ctx.cmd.SetGlobalTexture(Source, source);
                 ctx.propertyBlock.SetInt(Look, lab.Mode);
                 ctx.propertyBlock.SetFloat(Dawn, DawnWave.I != null ? 1 : 0);
+                ctx.propertyBlock.SetFloat(Drops, LensWater.Amount); ctx.propertyBlock.SetFloat(DropTime, Time.time);
                 ctx.propertyBlock.SetVector(Viewport, new Vector4(width, height, 1f / width, 1f / height));
                 ctx.cmd.SetRenderTarget(target.nameID);
                 ctx.cmd.SetViewport(new Rect(0,0,width,height));

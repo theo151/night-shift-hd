@@ -330,10 +330,19 @@ namespace NightShift
             Pour(shell, soffit, ox, bz0, bx1, bz1, yC + .55f, .25f, 6f, true);
             for (float z = bz0 + 3; z < bz1 - 1; z += 3.2f) shell.Box(plinth, new Vector3(ox + .2f, yC, z - .2f), new Vector3(bx1, yC + .55f, z + .2f));
             for (float x = ox + 4.8f; x < bx1 - 1; x += 4.8f) shell.Box(plinth, new Vector3(x - .15f, yC + .25f, bz0), new Vector3(x + .15f, yC + .55f, bz1));
+            int lampIndex = 0;
             for (float z = bz0 + 4.6f; z < bz1 - 1; z += 6.4f)
                 for (float x = ox + 2.4f; x < bx1 - 1.5f; x += 4.8f)
                 {
                     var c0 = new Vector3(x, yC - .45f, z);
+                    // one tube over the far end of the break area is on its way out
+                    if (lampIndex++ == 3)
+                    {
+                        foreach (float dx in new[] { -.6f, .6f }) thin.Box(steel, c0 + new Vector3(dx - .011f, 0, -.011f), c0 + new Vector3(dx + .011f, 1.0f, .011f));
+                        props.Box(steel, c0 + new Vector3(-.75f, -.06f, -.11f), c0 + new Vector3(.75f, .02f, .11f));
+                        FlickerLight.Fixture(root, lampCool, c0 + new Vector3(-.7f, -.075f, -.07f), c0 + new Vector3(.7f, -.06f, .07f), c0 + Vector3.down * .2f, new Color(.96f, .94f, .88f), 1500, 10f);
+                        continue;
+                    }
                     foreach (float dx in new[] { -.6f, .6f }) thin.Box(steel, c0 + new Vector3(dx - .011f, 0, -.011f), c0 + new Vector3(dx + .011f, 1.0f, .011f));   // 22 mm: thick enough to resolve, not crawl
                     props.Box(steel, c0 + new Vector3(-.75f, -.06f, -.11f), c0 + new Vector3(.75f, .02f, .11f));
                     glow.Box(lampCool, c0 + new Vector3(-.7f, -.075f, -.07f), c0 + new Vector3(.7f, -.06f, .07f));
@@ -371,7 +380,6 @@ namespace NightShift
                 Kit("SciFiTerminal", new Vector3(cx - 1.05f, g + .12f, dz - .2f), 180, root);   // screens towards the chair
                 Kit("SciFiTerminal", new Vector3(cx + 1.05f, g + .12f, dz - .2f), 180, root);
                 RecordLight(new Vector3(cx, g + 1.3f, dz - 1.0f), Vector3.zero, new Color(.35f, .9f, 1f), 3.5f, 260, 0);
-                Kit("MTM_PropChair_A", new Vector3(cx, g + .12f, dz - 1.3f), 180, root, .75f, 4);
                 // lamp, mug and radio on a side shelf at the end of the plinth
                 var shelf = new Vector3(dx1 - .7f, g + .12f, dz - .3f);
                 props.Box(steel, shelf + new Vector3(-.45f, 0, -.35f), shelf + new Vector3(.45f, .82f, .35f));
@@ -426,21 +434,38 @@ namespace NightShift
             Panel(props, DepotPrint("poster_moss"), new Vector3(ox + .21f, g + 1.9f, pd0 - 1.0f), Vector3.right, .8f, 1.2f);
             props.Box(wood, new Vector3(ox + .2f, g + 1.1f, pw1 + .4f), new Vector3(ox + .26f, g + 2.2f, pw1 + 1.9f));
             Panel(props, DepotPrint("notes"), new Vector3(ox + .27f, g + 1.65f, pw1 + 1.15f), Vector3.right, 1.3f, .9f);
-            // the break area (v7): two kit tables with chairs round them, a sofa under the window, the binder shelves
+            // the break area (v9): two tables, not a matching pair: one with three chairs drawn up at odd angles, one with
+            // two, one of them pushed back as if someone just left. Every piece is placed by its real footprint and kept
+            // clear of the others (no chair inside a table, nothing touching). No sofa.
             {
                 var bc0 = new Vector3(ox + 6.5f, g, bz0 + 11.5f);
-                DepotMarks["st_table"] = (bc0 + new Vector3(0, 0, -1.6f), 0);
-                foreach (var tp in new[] { bc0 + new Vector3(-1.7f, 0, 0), bc0 + new Vector3(1.7f, 0, .4f) })
+                DepotMarks["st_table"] = (bc0 + new Vector3(0, 0, -1.9f), 0);
+                var placed = new List<Bounds>();
+                bool Clear(Bounds b) { b.Expand(new Vector3(-.12f, 0, -.12f)); foreach (var o in placed) { var e = o; e.Expand(new Vector3(.06f, 0, .06f)); if (e.Intersects(b)) return false; } return true; }   // footprints are boxes: let chair legs tuck under the table edge, never into it
+                var rr = new Rng(907);
+                (Vector3 at, float yaw, float[] chairs, float[] pull)[] sets =
                 {
-                    Kit("MTM_PropTable_A", tp, 0, root, 1.5f, 4);
-                    props.Box(cream, tp + new Vector3(.1f, .76f, .05f), tp + new Vector3(.18f, .86f, .13f));
-                    for (int k = 0; k < 3; k++)
+                    (bc0 + new Vector3(-1.9f, 0, .25f), 14f, new[] { 25f, 150f, 262f }, new[] { 0f, .05f, 0f }),
+                    (bc0 + new Vector3(2.0f, 0, -.55f), -9f, new[] { 80f, 228f }, new[] { .35f, 0f }),
+                };
+                foreach (var set in sets)
+                {
+                    var table = Kit("MTM_PropTable_A", set.at, set.yaw, root, 1.4f, 4); if (!table) continue;
+                    var tb = KitBounds(table); placed.Add(tb);
+                    float tr = Mathf.Max(tb.extents.x, tb.extents.z);
+                    foreach (var (ang, pull) in System.Linq.Enumerable.Zip(set.chairs, set.pull, (a, p) => (a, p)))
                     {
-                        float a = k * 120 + 30; var dir = Quaternion.Euler(0, a, 0) * Vector3.forward;
-                        Kit("MTM_PropChair_A", tp + dir * 1.05f, a + 180, root, .7f, 4);
+                        var dir = Quaternion.Euler(0, ang + rr.Range(-8f, 8f), 0) * Vector3.forward;
+                        GameObject ch = null;
+                        for (float extra = -.05f + pull; extra < 1.0f; extra += .06f)
+                        {
+                            ch = Kit("MTM_PropChair_A", new Vector3(tb.center.x, g, tb.center.z) + dir * (tr + .3f + extra), ang + 180 + rr.Range(-14f, 14f) + (pull > 0 ? 25 : 0), root, .66f, 4);
+                            if (!ch) break;
+                            var cb = KitBounds(ch); if (Clear(cb)) { placed.Add(cb); break; }
+                            Destroy(ch); ch = null;
+                        }
                     }
                 }
-                Kit("MTM_PropSofa_A", new Vector3(bx1 - 1.0f, g, w0 + 2.4f), 270, root, 2.6f, 4);
                 for (float x = ox + 1.6f; x < ox + 8.4f; x += 1.4f)
                 {
                     var sh = new Vector3(x, g, bz1 - 6.2f);

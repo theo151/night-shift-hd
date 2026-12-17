@@ -14,10 +14,13 @@ namespace NightShift
         public readonly List<(Vector3 pos, float yaw, string group)> stops = new();
         HumanAnim anim; int at = -1; float wait, stuck, speed, turnBias; Vector3 home; bool walking;
         public static bool Hold;   // a conversation is on: everyone stays where they are
+        /// <summary>Everyone in the depot (the cast and the player), so walkers give each other room.</summary>
+        public static readonly List<Transform> People = new();
+        float yieldT; bool polite;
 
         public void Init(float firstWait)
         {
-            anim = GetComponent<HumanAnim>(); home = transform.position; wait = firstWait;
+            anim = GetComponent<HumanAnim>(); home = transform.position; wait = firstWait; polite = Random.value < .5f;
             speed = anim ? anim.NaturalSpeed("Walk") : 1.3f;
         }
 
@@ -40,9 +43,30 @@ namespace NightShift
                 anim.Set(stops[at].group, 1); return;
             }
             var dir = to.normalized;
-            // a short look-ahead at knee and chest height; if a table or a person is there, step round it
-            var eye = transform.position + Vector3.up * .5f;
-            if (Physics.SphereCast(eye, .28f, dir, out var hit, .9f, ~0, QueryTriggerInteraction.Ignore) && hit.distance < to.magnitude)
+            // people first: their colliders are triggers, so look for them directly. Someone in the way ahead: the one
+            // with the lower id waits a moment, the other steps round; nobody walks through anybody.
+            var me = transform.position; bool personAhead = false;
+            foreach (var other in People)
+            {
+                if (!other || other == transform) continue;
+                var d = other.position - me; d.y = 0; float dist = d.magnitude;
+                if (dist < .55f) { transform.position -= d.normalized * (.55f - dist) * .5f; }   // never overlap
+                if (dist < 1.4f && Vector3.Dot(d / Mathf.Max(dist, .01f), dir) > .55f) personAhead = true;
+            }
+            if (personAhead)
+            {
+                yieldT += dt;
+                if (yieldT < 1.2f && polite) { anim.Set("Idle", 1); return; }   // wait for them to pass
+                if (turnBias == 0) turnBias = Random.value < .5f ? -1 : 1;
+                dir = Quaternion.Euler(0, 60 * turnBias, 0) * dir;
+                if (yieldT > 4) { walking = false; wait = Random.Range(2f, 4f); anim.Set("Idle", 1); yieldT = 0; return; }
+            }
+            else { if (yieldT > 0) anim.Set("Walk", 1); yieldT = 0; }
+            // furniture: look ahead at knee, seat and chest height; step round whatever is there
+            bool blocked = false; RaycastHit hit = default;
+            foreach (float h in new[] { .28f, .55f, 1.05f })
+                if (Physics.SphereCast(transform.position + Vector3.up * h, .26f, dir, out var hh, .95f, ~(1 << 8 | 1 << 2), QueryTriggerInteraction.Ignore) && hh.distance < to.magnitude) { blocked = true; hit = hh; break; }
+            if (blocked)
             {
                 if (turnBias == 0) turnBias = Random.value < .5f ? -1 : 1;
                 dir = Quaternion.Euler(0, 55 * turnBias, 0) * dir;

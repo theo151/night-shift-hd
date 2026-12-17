@@ -14,6 +14,8 @@ namespace NightShift
     public class OnFoot : MonoBehaviour
     {
         public static OnFoot I;
+        /// <summary>A cutscene (getting into the cab) owns the camera: no walking, no look, no camera placement.</summary>
+        public bool Cinematic;
         public static bool Active => I != null;
         CharacterController cc; Camera cam; float yaw, pitch, bob, stepT, vy; AudioClip[] steps; AudioSource foot;
         RectTransform ui; Text promptText; Image promptKey, dot; Text keyText; GameObject promptRoot;
@@ -119,6 +121,7 @@ namespace NightShift
 
         /// <summary>Dev and cutscene helper: stand somewhere, facing a yaw.</summary>
         public void Teleport(Vector3 p, float yawDeg) { cc.enabled = false; transform.position = p; cc.enabled = true; yaw = yawDeg; pitch = 0; }
+        public void SetPitch(float deg) { pitch = deg; }
         /// <summary>Use an interactable as if you'd pressed E on it.</summary>
         public void Use(Interactable it) { if (it == null || !it.active) return; it.onUse?.Invoke(); onUse?.Invoke(it); }
 
@@ -164,14 +167,14 @@ namespace NightShift
                 float wantYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg, wantPitch = -Mathf.Atan2(to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg;
                 yaw = Mathf.LerpAngle(yaw, wantYaw, 1 - Mathf.Exp(-Time.deltaTime * 5)); pitch = Mathf.Lerp(pitch, wantPitch + 3, 1 - Mathf.Exp(-Time.deltaTime * 5));
             }
-            PlaceCamera();
+            if (!Cinematic) PlaceCamera();
             ChoiceTick();
             MarkTick();
         }
 
         void Update()
         {
-            if (frozen || Time.timeScale == 0 || focusOn) { if (promptRoot) promptRoot.SetActive(false); return; }
+            if (frozen || Cinematic || Time.timeScale == 0 || focusOn) { if (promptRoot) promptRoot.SetActive(false); return; }
             float dt = Time.deltaTime;
             // look
             var look = Controls.Look * 150 * dt + new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) * 2.1f;

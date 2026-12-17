@@ -161,7 +161,9 @@ namespace NightShift
                 st.stops.Add((who.transform.position, who.transform.eulerAngles.y, "Idle"));
                 st.Init(first);
             }
-            DepotStroll.Hold = false;
+            DepotStroll.Hold = false; DepotStroll.People.Clear();
+            foreach (var g in cast) if (g) DepotStroll.People.Add(g.transform);
+            if (OnFoot.I) DepotStroll.People.Add(OnFoot.I.transform);
             Stroll(drA, 6, ("st_coffee", "Idle"), ("st_board", "Idle"), ("st_table", "Talk"), ("st_vend", "Idle"));
             Stroll(drB, 14, ("st_locker", "Idle"), ("st_vend", "Idle"), ("st_board", "Idle"), ("st_coffee", "Lean"));   // v7: no tech at the terminal until there is a model that stands and moves properly
             // a cab on the lift in the workshop, under repair: the spare. Seated on the pads, a front wheel off and leaning on the post.
@@ -213,7 +215,7 @@ namespace NightShift
             // ---- the cab's driver door
             var door = new GameObject("Driver door"); door.transform.SetParent(car.transform, false); door.transform.localPosition = new Vector3(0, .9f, 0);
             var dc = door.AddComponent<BoxCollider>(); dc.isTrigger = true; dc.size = new Vector3(2.6f, 1.8f, 5.2f);
-            var di = door.AddComponent<Interactable>(); di.prompt = "Get in the cab"; di.active = true; di.reach = 3.4f; di.onUse = () => inCab = true;
+            var di = door.AddComponent<Interactable>(); di.prompt = "Get in the cab"; di.active = true; di.reach = 3.4f; di.onUse = () => { if (!CarEntry.Playing) { di.active = false; CarEntry.Play(car, () => inCab = true); } };
             c.DepotBoard.active = false; c.DepotBoard.prompt = "Tonight's board  ·  talk to Vell";
 
             // ---- the briefing
@@ -265,7 +267,7 @@ namespace NightShift
                 StartCoroutine(Later(7f, () => Hud.I.Voice("vell", "If anyone hands you a case tonight, take it and don't open it. Jobs are on your dash pad.", true)));
             }
             // climb in: a beat in the cockpit, then the shift
-            Hud.I.Flash(Color.black); Screens.I.ClearAll(); NightShift.Voice.Stop();
+            Screens.I.ClearAll(); NightShift.Voice.Stop();   // no cut to black: the entry shot ends where the cockpit view starts
             OnFoot.I?.Mark(null, null); OnFoot.I?.End(); Destroy(door);
             ChaseCam.I.view = 3; Go(); Game.I.state = Game.State.Drive;
             Hud.I.Banner(D.ThemeName(th).ToUpperInvariant(), $"Quota ¢{S.Quota()}  ·  the gate's open, the street's yours", "#f4e83a", 4f);
