@@ -146,7 +146,7 @@ namespace NightShift
         // One destination on Lantern Row. Coordinates run along the frontage and into the block.
         // Negative depth faces the road. Keep the two narrow service lanes between businesses open.
         public static bool MarketFront(Vector3 p) => Th.key == "lantern" &&
-            p.x > 2*P+Road-2 && p.x < 2*P+Road+Walk+1 && Mathf.Abs(p.z-2.5f*P) < 29;
+            Mathf.Abs(p.x-2*P) > Road-2 && Mathf.Abs(p.x-2*P) < Road+Walk+1 && Mathf.Abs(p.z-2.5f*P) < 29;
 
         bool BuildExchange(int i, int j)
         {
@@ -266,6 +266,7 @@ namespace NightShift
             Glow(tubing,new Color(28,2.5f,.85f));
             Glow(ivory,new Color(16,10,5));
             SpillLight(S(0,0,.6f),new Color(1,.18f,.08f),7,900);
+            BuildTideMarket(host);
             hailSpots.Add(W(1,0,-31.6f));
             return true;
         }

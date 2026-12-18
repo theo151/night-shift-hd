@@ -776,6 +776,7 @@ namespace NightShift
         {
             var side = new Vector3(dir.z, 0, -dir.x);
             if(dir.z!=0 && a.x==P)return;
+            if(Th.key=="lantern" && dir.z!=0 && a.x==2*P && a.z==2*P)return;
             if(dir.z!=0 ? (a.x==0 || a.x==SizeX) : (a.z==0 || a.z==SizeZ)) return;
             int n = r.Range(1, 4);
             for (int c = 0; c < n; c++)

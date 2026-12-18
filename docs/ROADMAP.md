@@ -3,6 +3,13 @@
 
 Check an item after testing it in play. Record the build, location and remaining issues in HANDOFF.md.
 
+## v17 Low Tide
+
+- [x] Build the opposing fish hall and departures arcade, connect the shops to the yard and stage the night shift.
+- [x] Review the avenue from both chase approaches and the driver seat in a moving Windows player.
+- [ ] Walk the shelter corners, check chair and curb contacts, test traffic at variable speed and profile frame times with GPU data.
+- [ ] Bring the east wall and distant tower bases up to the street's standard before extending the district.
+
 ## v16 art direction
 
 - [ ] Review the restaurant from both directions in a moving cab, with wet-road glare, lamp shadows, fog and foot traffic. Compare against the v15 camera before continuing.

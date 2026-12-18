@@ -182,6 +182,7 @@ namespace NightShift
             foreach (var material in skylineMaterials) if (material && !Persistent(material)) Destroy(material);
             foreach(var mesh in generated)if(mesh && !Persistent(mesh))Destroy(mesh);
             foreach(var silk in paper)Destroy(silk);
+            if(tideSheet) Destroy(tideSheet);
             if(coachGlass) Destroy(coachGlass);
             if(retail) Destroy(retail); if(atlas) Destroy(atlas);
             if (line) Destroy(line);

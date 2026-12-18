@@ -2,10 +2,18 @@
 
 The next agent starts here. Update this file in the same commit as every round (see AGENTS.md Â§2).
 
-**Last round:** v16 (18 Dec 2026), tag `v16-round` on `main`.
-**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v16\NightShift.exe`.
+**Last round:** v17 (18 Dec 2026), tag `v17-round` on `main`.
+**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v17\NightShift.exe`.
 
-## Start here for v17
+## Start here for v18
+
+- Theo wants one coherent, cinematic neighbourhood at pedestrian and driving height. Review Low Tide on Lantern Row before extending this work. From the depot go north to z172, east to x172 and north under the viaduct to z258. The west side is the terminal and fish hall. The east side is Motor Works, the kitchen and produce stall. Follow the lanterns through the lane at z225 to the yard.
+- BuildExchange calls BuildTideMarket in Assets/Scripts/World/TideMarket.cs. Keep the shelf of warm light on the fish hall, the cool departure arcade, the sightlines to the silk koi and clear sidewalks. Festival.cs handles moving fish, Peds.cs the market workers and visitors. Rebuild the 2048 print sheet from the project root with Python Tools/pipeline/lantern_prints.py (Pillow and NumPy).
+- Reproduce captures with -reclaimshots <output-directory> -reclaimview Quay,Tables,Cut,Back,East,North,South,Arcade,Foundry,Exchange and a separate run with -reclaimview RideNorth,RideSouth,Wheel. The latter uses actual follow cameras and controlled forward speed for about 49 m. No changes to normal driving. Compare _pipeline/Survey17 and TrialDrive17 with Final17 and Drive17 in the workspace.
+- Windows build succeeded, 0 errors. Quality 2, RT off. Ten static captures 40-60 fps. North chase 40 fps over 44 m, south chase 60 and cockpit north 40 over 49 m. FrameTimingManager returned 0 ms GPU, so do not infer the cause. Sandbox profile read-only warnings.
+- Review the east perimeter, upper storeys and shelter backs next. The service yard still has less visual depth than the avenue. Check pedestrian grounding, collision and the camera transition at each corner by hand. Profile with GPU timestamps before expanding beyond this block.
+
+## v16 baseline
 
 - Theo found the previous city visually cheap, with incoherent art direction and weak lighting. v16 tests a single visual focal point at the late-night kitchen. The global changes are in look.txt. The actual kitchen lighting, bowl emblem and steam are in BuildExchange. Keep the emblem unique to this shop.
 - The two new local shadow lights fade out beyond the block. The market frontage excludes random barriers and extra street props. Test shadow transitions in motion, global fog in flight and vehicle readability across districts before broadening this approach.

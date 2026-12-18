@@ -72,6 +72,21 @@ public partial class City{
             return b.Bake("Silk koi",root,false);
         }
         var school=new GameObject[3];
+        if(Th.key=="lantern"){
+            // Keep the silk well below the rail beams and above the tallest road traffic.
+            void Drift(int type,Vector3 c,float size,float phase){
+                var koi=school[type]?Instantiate(school[type],root):school[type]=Fish(type);
+                koi.transform.localScale=Vector3.one*size;
+                koi.transform.position=c;
+                procession.Add((koi.transform,c,phase));
+            }
+            Drift(0,new Vector3(171,6.9f,191),.88f,1);
+            Drift(2,new Vector3(175,7.4f,196),.54f,4);
+            Drift(1,new Vector3(173,7.1f,236),.79f,6);
+            Drift(2,new Vector3(168,6.55f,231),.46f,9);
+            SpillLight(new Vector3(171,6,191),new Color(1,.31f,.09f),14,3300);
+            SpillLight(new Vector3(173,6,236),new Color(.14f,.71f,1),13,3100);
+        }
         for(int i=1;i<nx;i++)for(int j=0;j<nz;j++){
             if(i==1||i==2||i==7||(i+j)%3!=2)continue;
             var center=new Vector3(i*P,11.35f,j*P+33);

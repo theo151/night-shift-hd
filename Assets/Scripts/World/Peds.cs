@@ -178,6 +178,37 @@ namespace NightShift
                 }
                 if(ped.friend==null && !ped.human && r.Chance(.3f)) Umbrella(ped, r.Chance(.5f));
             }
+            if (City.Th.key=="lantern" && c.transform.Find("Night market"))
+                MarketPeople(walkers+idlers*2);
+        }
+
+        // Use the same pedestrians, grounding, hit reactions and animation clock as the rest of the city.
+        void MarketPeople(int index)
+        {
+            Ped At(float x,float z,float yaw,float floor=City.Kerb)
+            {
+                var p=Spawn(Walkers[index%Walkers.Length],new Vector3(x,floor,z),Quaternion.Euler(0,yaw,0));
+                Dress(p,index++);
+                p.rate=.86f+.19f*Mathf.Repeat(p.phase,1);
+                return p;
+            }
+            void Pair(float x,float z,float dx,float dz)
+            {
+                float angle=Mathf.Atan2(dx,dz)*Mathf.Rad2Deg;
+                var a=At(x,z,angle+12);
+                var b=At(x+dx,z+dz,angle+164);
+                a.friend=b; b.friend=a;
+                a.clip="Talk";
+            }
+            At(190.55f,215.2f,-90,1.25f);
+            At(187.95f,218.9f,105);
+            Pair(185.65f,211.12f,1.17f,-.48f);
+            At(185.1f,233.7f,101);
+            Pair(157.12f,224.9f,-.54f,1.28f);
+            At(158.4f,231.81f,-93);
+            At(159.05f,195.28f,-97);
+            Pair(210.22f,214.76f,-.85f,1.02f);
+            At(211.8f,241.6f,22);
         }
 
         static Mesh umbMesh, rimMesh;
