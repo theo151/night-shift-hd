@@ -3,6 +3,13 @@
 
 Check an item after testing it in play. Record the build, location and remaining issues in HANDOFF.md.
 
+## v15 Lantern Row exterior review
+
+- [x] Remove the repeating v14 gates. Reserve a single market location on block (2,2), facing west toward the street at x=172. Bring in the Future Slums 2 workshop restaurant, fruit shop and mechanic.
+- [ ] Walk the shop thresholds, drive north and south and check the change between mesh levels in rain. Check vendor scale against an adult pedestrian.
+- [ ] Give the businesses activity appropriate to the hour. Keep queueing and counter interactions clear of through traffic. No more identical free-standing structures at every entrance.
+- [ ] Check the crossing at the old v14 Foundry camera for the remaining performance issue. The new Foundry still is a different location.
+
 ## v14 exterior asset review
 
 Inventory checked against project prefabs, script references, OBJ groups and Blender library names. Existing Cyberpunk Mini Kit buildings overlap the wider kit families. Treat each model as a candidate until its silhouette and materials have been checked.

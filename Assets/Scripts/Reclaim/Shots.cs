@@ -26,9 +26,9 @@ namespace Reclaim
             var cab = Game.I.car ? Game.I.car.transform.position : new Vector3(82.7f, 0, 102);
             var views = new (string name, Vector3 at, Vector3 look, float fov)[]
             {
-                ("Arcade", new Vector3(172,1.72f,209), new Vector3(213,10,215), 67),
-                ("Foundry", new Vector3(552,1.7f,172), new Vector3(559,8,212), 68),
-                ("Exchange", new Vector3(378,2,259), new Vector3(387,14,215), 68),
+                ("Arcade", new Vector3(172,1.72f,209), new Vector3(189,4,216), 63),
+                ("Foundry", new Vector3(179,1.7f,205), new Vector3(190,3,197), 61),
+                ("Exchange", new Vector3(180,1.65f,241), new Vector3(186,2,226), 61),
                 ("Street", new Vector3(83.98f,1.72f,128), new Vector3(83.98f,1.775f,127), 74),
                 ("Hero", cab + new Vector3(-1.2f, 1.25f, -9.5f), cab + new Vector3(1.5f, 16f, 480f), 46),
                 ("Avenue", new Vector3(1 * P + 5.5f, 1.7f, 3 * P + 52), new Vector3(1 * P + 2, 70, 9 * P), 58),

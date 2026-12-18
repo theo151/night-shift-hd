@@ -2,10 +2,18 @@
 
 The next agent starts here. Update this file in the same commit as every round (see AGENTS.md Â§2).
 
-**Last round:** v14 (18 Dec 2026), tag `v14-round` on `main`.
-**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v14\NightShift.exe` (Unity build succeeded, zero errors).
+**Last round:** v15 (18 Dec 2026), tag `v15-round` on `main`.
+**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v15\NightShift.exe`.
 
-## Start here for v15
+## Start here for v16
+
+- Theo found v14 messy and repetitive. No more repeated gateway template. City.BuildExchange now serves only Lantern Row block (2,2). Approach via the north-south avenue at x=172 facing east near z=215. The v14 kits remain available locally.
+- The three -reclaimview names now show the kitchen (Arcade), garage (Foundry) and produce stall (Exchange). Their positions changed from v14. Compare those views and a drive past at dusk before expanding the layout.
+- Rebuild from the project directory with background Blender --factory-startup --disable-autoexec --python Tools/pipeline/export_fts.py then Python with Pillow Tools/pipeline/pack_fts.py. Refresh and run Night Shift / Build Future Slums shops. The 76 materials and the close and distant FBX files are local under ThirdParty, preserve their Unity metadata. Never commit raw pack content.
+- Final v15 automated review exited cleanly. Quality 2, ray tracing off. Arcade 40 fps, Foundry 60, Exchange 60. Main thread 13.6 ms at Arcade, no valid GPU timing. Check the restaurant sight line before repeating the kit. No manual driving or collision test yet.
+- Keep performance testing and other districts on the checklist. The last v14 notes below are historical.
+
+## v14 baseline
 
 - Prioritise city exteriors. See docs/ROADMAP.md for the source review and likely next businesses. No window interiors requested.
 - City.BuildExchange uses eight selected ordinary parcels after story and infrastructure reservations. Check Lantern Row at (172,209) looking east, (552,172) looking north and (378,259) looking south. Standalone capture names Arcade, Foundry, Exchange. Compare moving traffic and walk through the gates. Check large mesh cost on Ultra.

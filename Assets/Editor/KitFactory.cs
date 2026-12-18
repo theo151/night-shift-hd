@@ -122,6 +122,59 @@ namespace NightShift.EditorTools
             return cache[key] = m;
         }
 
+        // Background Blender exports the actual storefront and a lighter distance mesh.
+        [MenuItem("Night Shift/Build Future Slums shops")]
+        public static void BuildShops()
+        {
+            var cache = new Dictionary<string,Material>();
+            foreach (string shop in new[] { "FruitShop", "WorkshopRestaurant", "MechanicShop" })
+            {
+                var host = new GameObject("FTS_"+shop);
+                try
+                {
+                    Renderer[] Level(string suffix)
+                    {
+                        var model = AssetDatabase.LoadAssetAtPath<GameObject>($"{KB}/FTS/{shop}{suffix}.fbx");
+                        var go = Object.Instantiate(model, host.transform, false);
+                        go.name = suffix;
+                        var renderers = go.GetComponentsInChildren<MeshRenderer>();
+                        foreach (var mr in renderers)
+                        {
+                            var slots = mr.sharedMaterials;
+                            for (int i=0; i<slots.Length; i++)
+                            {
+                                string key = slots[i].name.Replace("KB3D_", "").Split('.')[0];
+                                if (!T(key,"basecolor")) throw new InvalidDataException("Missing "+key+" on "+mr.name);
+                                if (!cache.TryGetValue(key,out var mat))
+                                {
+                                    mat = KitMat(key,cache);
+                                    if (T(key,"emissive"))
+                                    {
+                                        float power = key.Contains("Lights") ? 12 : 5.5f;
+                                        mat.SetColor("_EmissiveColor",Color.white*power);
+                                    }
+                                    if (key.Contains("Banner") || key.Contains("Fabric") || key.Contains("Tarp"))
+                                        mat.SetFloat("_DoubleSidedEnable",1);
+                                    HDMaterial.ValidateMaterial(mat);
+                                }
+                                slots[i] = mat;
+                            }
+                            mr.sharedMaterials = slots;
+                            if (suffix == "Far" && mr.bounds.min.y < 1.7f && mr.bounds.size.magnitude > .7f)
+                                mr.gameObject.AddComponent<MeshCollider>().sharedMesh = mr.GetComponent<MeshFilter>().sharedMesh;
+                        }
+                        return renderers;
+                    }
+                    var lod = host.AddComponent<LODGroup>();
+                    lod.SetLODs(new[] { new LOD(.23f, Level("Close")), new LOD(.018f, Level("Far")) });
+                    lod.RecalculateBounds();
+                    PrefabUtility.SaveAsPrefabAsset(host, $"{Out}/{host.name}.prefab");
+                }
+                finally { Object.DestroyImmediate(host); }
+            }
+            AssetDatabase.SaveAssets();
+        }
+
         // Run Tools/pipeline/split_tokyo.py first. Meshes and packed materials stay in ThirdParty.
         [MenuItem("Night Shift/Build Neo Tokyo")]
         public static void BuildTokyo()
