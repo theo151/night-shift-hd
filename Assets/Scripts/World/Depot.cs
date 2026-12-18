@@ -664,9 +664,10 @@ namespace NightShift
         void Decal(Transform root, string key, Vector3 at, Vector3 normal, float size, float spin, float fade = 1, float height = -1)
         {
             var m = DepotDecal(key); if (!m) return;
-            var go = new GameObject(key); go.transform.SetParent(root, false);
+            var go = new GameObject(key); go.SetActive(false); go.transform.SetParent(root, false);
             go.transform.SetPositionAndRotation(at + normal * .25f, Quaternion.LookRotation(-normal, Mathf.Abs(normal.y) > .9f ? Vector3.forward : Vector3.up) * Quaternion.Euler(0, 0, spin));
             var dp = go.AddComponent<DecalProjector>(); dp.material = m; dp.size = new Vector3(size, height > 0 ? height : size, .6f); dp.fadeFactor = fade; dp.drawDistance = 80;
+            go.SetActive(true);
         }
 
         /// <summary>A scanned prop from Resources/Megascans, scaled to `size` metres across and stood on `at`.</summary>

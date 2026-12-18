@@ -253,11 +253,12 @@ namespace NightShift
         {
             if (!decalsLooked) { decalsLooked = true; oilDecal = Resources.Load<Material>("Mats/Surfaces/decal_oil"); tyreDecal = Resources.Load<Material>("Mats/Surfaces/decal_tyre"); }
             var m = r.Chance(.7f) ? oilDecal : tyreDecal; if (!m) return;
-            var go = new GameObject("Stain"); go.transform.SetParent(spineRoot, false);
+            var go = new GameObject("Stain"); go.SetActive(false); go.transform.SetParent(spineRoot, false);
             go.transform.SetPositionAndRotation(p + Vector3.up * .3f, Quaternion.Euler(90, r.Range(0f, 360f), 0));
             var dp = go.AddComponent<DecalProjector>(); dp.material = m;
             float s = r.Range(1.1f, 2.1f); dp.size = new Vector3(s, s * r.Range(.7f, 1.2f), .8f); dp.fadeFactor = r.Range(.55f, 1f);
             dp.drawDistance = 60;
+            go.SetActive(true);
         }
     }
 }

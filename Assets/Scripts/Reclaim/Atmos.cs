@@ -98,9 +98,9 @@ namespace Reclaim
                 var pos = l.transform.position;
                 float zone = Mathf.PerlinNoise(pos.x / 210f + 3.7f, pos.z / 210f + .8f);
                 bool cool = zone > .57f || (++k % 7 == 0);
-                l.color = cool ? new Color(.59f, .77f, 1f) : new Color(1f, .61f, .32f);
-                l.intensity = (cool ? 5500 : 7400) * Mathf.Lerp(.84f, 1.11f, zone);
-                if (l.TryGetComponent<HDAdditionalLightData>(out var hd)) hd.volumetricDimmer = .75f;
+                l.color = cool ? new Color(.38f, .81f, 1f) : new Color(1f, .54f, .24f);
+                l.intensity = (cool ? 7900 : 9600) * Mathf.Lerp(.84f, 1.11f, zone);
+                if (l.TryGetComponent<HDAdditionalLightData>(out var hd)) hd.volumetricDimmer = 2.15f;
             }
             var lm = Mats.City("Lamp"); var e = lm.GetColor("_EmissiveColor"); lm.SetColor("_EmissiveColor", new Color(1f, .5f, .18f) * Mathf.Max(e.r, Mathf.Max(e.g, e.b)));
             GroundMist(c, root);
@@ -131,11 +131,28 @@ namespace Reclaim
             var f = go.AddComponent<LocalVolumetricFog>();
             var p = f.parameters;
             p.albedo = new Color(.78f, .84f, .86f);
-            p.meanFreePath = 155f;   // a breath of ground mist, never a wall: the street ahead must stay readable
+            p.meanFreePath = 95f;   // a breath of ground mist, never a wall: the street ahead must stay readable
             p.size = new Vector3(c.SizeX + 700, 4f, c.SizeZ + 700);
             p.positiveFade = new Vector3(0, .9f, 0); p.negativeFade = new Vector3(0, .05f, 0);
             p.distanceFadeStart = 160; p.distanceFadeEnd = 240;
-            p.volumeMask = noise; p.textureTiling = new Vector3(9, 1, 9); p.textureScrollingSpeed = new Vector3(.004f, 0, .002f);
+            p.volumeMask = noise; p.textureTiling = new Vector3(9, 1, 9); p.textureScrollingSpeed = new Vector3(.42f, 0, .19f);
+            f.parameters = p;
+
+            // Broken low cloud. Leave the first storeys clear and hide alternating tower crowns.
+            var bank = new GameObject("Storm ceiling");
+            bank.transform.SetParent(root, false);
+            bank.transform.position = new Vector3(c.SizeX / 2, 74f, c.SizeZ / 2);
+            f = bank.AddComponent<LocalVolumetricFog>();
+            p = f.parameters;
+            p.size = new Vector3(c.SizeX + 700, 118, c.SizeZ + 700);
+            p.albedo = new Color(.59f, .78f, .98f);
+            p.meanFreePath = 49f;
+            p.negativeFade = new Vector3(0, .39f, 0);
+            p.positiveFade = new Vector3(0, .47f, 0);
+            p.volumeMask = noise;
+            p.textureTiling = new Vector3(2.3f, .39f, 2.7f);
+            p.textureScrollingSpeed = new Vector3(3.2f, 0, 1.4f);
+            p.distanceFadeStart = 210; p.distanceFadeEnd = 320;
             f.parameters = p;
         }
 

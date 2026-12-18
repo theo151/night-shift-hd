@@ -70,6 +70,32 @@ namespace Reclaim
                 Bx(mb, con, p - side * (Half * .75f) - dir * 1.4f + Vector3.up * (y - 4.9f), p + side * (Half * .75f) + dir * 1.4f + Vector3.up * (y - 3.4f));
                 if (inside)
                 {
+                    // Recessed service lights beneath the near edges of the hammerhead.
+                    var tube = alongZ ? K.M("LampCool") : lamp;
+                    var tint = alongZ ? new Color(.23f, .81f, 1f) : new Color(1f, .39f, .13f);
+                    for (int sign = -1; sign <= 1; sign += 2)
+                    {
+                        float o = sign * 4.4f, h = y - 4.9f;
+                        Bx(mb, dark, W(s-1.23f, o-.45f, h-.22f), W(s+1.23f, o+.45f, h+.03f));
+                        for (int row = -1; row <= 1; row++)
+                            Bx(glow, tube, W(s-1.07f, o+row*.25f-.07f, h-.28f), W(s+1.07f, o+row*.25f+.07f, h-.23f));
+                        c.SpillLight(W(s, o, h-.85f), tint, h+6f, h*680f);
+                        // Shielded vertical markers at wheel height, recessed inside the traffic envelope.
+                        float face = sign * 1.3f;
+                        for (int edge = -1; edge <= 1; edge += 2)
+                        {
+                            float x = edge * .74f;
+                            Bx(mb, dark, W(s+face, x-.11f, .24f), W(s+face+sign*.055f, x+.11f, 1.08f));
+                            Bx(glow, tube, W(s+face+sign*.057f, x-.046f, .34f), W(s+face+sign*.07f, x+.046f, .98f));
+                        }
+                        c.SpillLight(W(s+face+sign*.82f, 0, .68f), tint, 4.8f, 490f);
+                        // Reflective bands on the traffic-facing edges of the pier.
+                        for (int stripe = 0; stripe < 3; stripe++)
+                        {
+                            float level = 1.14f + stripe * .43f;
+                            Bx(glow, stripe == 2 ? white : yellow, W(s+sign*1.31f,-.84f,level), W(s+sign*1.33f,.84f,level+.19f));
+                        }
+                    }
                     K.Collider(root, Vector3.Min(lo, hi), Vector3.Max(lo, hi), "Expressway pier");
                     Solid(s-1.4f,s+1.4f,-Half*.75f,Half*.75f,y-4.9f,y-3.4f,"Expressway pier cap");
                 }

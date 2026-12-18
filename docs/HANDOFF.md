@@ -2,10 +2,17 @@
 
 The next agent starts here. Update this file in the same commit as every round (see AGENTS.md Â§2).
 
-**Last round:** v12 (18 Dec 2026), tag `v12-round` on `main`.
-**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v12\NightShift.exe` (zero build errors).
+**Last round:** v13 (18 Dec 2026), tag `v13-round` on `main`.
+**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v13\NightShift.exe` (Unity build succeeded, zero errors). VisualPreview-v13 was an intermediate test only.
 
-## Start here for v13
+## Start here for v14
+
+- Theo's first priority is cinematic beauty during gameplay. Keep the cab readable, let warm occupied spaces stand apart from blue streets and separate the skyline into layers. Avoid raising every light together.
+- v13 reworked the live look.txt overrides and Atmos. Two scrolling noise volumes for street mist and broken cloud, low warm key, stronger light cones, blue shadows. Highway uses pooled lights with emissive underside fixtures and road-level pier markers. Garage and depot decals now enable after assignment.
+- Standalone -reclaimshots with -reclaimview Street,Hero,Avenue,Underpass,Crossing now resumes the world camera after the title. World seeds vary across launches. Test a moving chase view and Ultra separately. Check near-field marker glare, sky clarity in flight, street detail and district changes.
+- Next visual work should address repeated lit window patterns and flat, inactive ground floors. Develop distinct occupied storefronts and a cab interior with motivated lighting. See ROADMAP for the door and physics work and outstanding geometry investigations.
+
+## v12 baseline
 
 - In Lantern Row, inspected street and tower views in Editor. Corrected structural repeat spacing on towers 02/03/08 and grounded MidRiseG and TowerF. Keep CPK shells visible across trim LOD changes. Check moving views for intermittent flicker and locate Theo's damaged facade before touching normals. Both z-fight scanners use current Unity queries. Scanners run only on request.
 - Removed road and sidewalk tufts, restricted scanned weeds to walls, added steam grates and layered fog. Verified look.txt fog.mfp 310.

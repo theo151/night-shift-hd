@@ -3,6 +3,12 @@
 
 Check an item after testing it in play. Record the build, location and remaining issues in HANDOFF.md.
 
+## v13 visual direction
+- [x] Separate the distant skyline, street mist and lamplight. Check the cab and both elevated routes in stills.
+- [ ] Check motion on Ultra, including low marker glare, fog transitions during flight, and long sight lines through rain.
+- [ ] Give shopfronts and upper windows different patterns of occupancy, silhouettes and depth. Stage a late shift around one recognisable business.
+- [ ] Carry street colour into the cockpit. Test dashboard readability against headlights and dark tunnels.
+
 ## v12 retest
 - [ ] Approach stacked towers slowly, orbit at facade height and back away. Record any visible gaps or flashing, district, time and graphics preset.
 - [ ] Check gutters, paving, vents and wall vegetation in multiple districts.

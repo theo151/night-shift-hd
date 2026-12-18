@@ -18,10 +18,15 @@ namespace Reclaim
             float t = 0;
             while ((Director.I == null || !Director.I.ready || Game.I == null || !Game.I.prepared || ChaseCam.I == null) && t < 400) { t += Time.unscaledDeltaTime; yield return null; }
             yield return new WaitForSecondsRealtime(4);
+            // The title suspends the world camera. Resume it for the standalone review path.
+            Screens.I.ClearAll();
+            Look.I.cam.gameObject.SetActive(true);
+            Look.I.cam.enabled = true;
             var only = Entry.ArgValue("-reclaimview");
             var cab = Game.I.car ? Game.I.car.transform.position : new Vector3(82.7f, 0, 102);
             var views = new (string name, Vector3 at, Vector3 look, float fov)[]
             {
+                ("Street", new Vector3(83.98f,1.72f,128), new Vector3(83.98f,1.775f,127), 74),
                 ("Hero", cab + new Vector3(-1.2f, 1.25f, -9.5f), cab + new Vector3(1.5f, 16f, 480f), 46),
                 ("Avenue", new Vector3(1 * P + 5.5f, 1.7f, 3 * P + 52), new Vector3(1 * P + 2, 70, 9 * P), 58),
                 ("Underpass", new Vector3(4 * P + 20, 2.2f, 9 * P + 3.5f), new Vector3(12 * P, 34, 9 * P - 6), 60),
