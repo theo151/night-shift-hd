@@ -719,8 +719,7 @@ namespace NightShift
                     var face = Quaternion.LookRotation(-side * k, Vector3.up);
                     float roll = r.Value;
                     // The night market already has a lit counter, furniture and a drinks machine.
-                    if (Th.key == "lantern" && Mathf.Abs(p.x-(2*P+Road+Walk-.5f)) < .1f &&
-                        Mathf.Abs(p.z-2.5f*P) < 28 && roll < .21f) continue;
+                    if (MarketFront(p) && roll < .34f) continue;
                     if (roll < .16f) { DynProp("Prop_vend", p, face, 0); SpillLight(p + face * new Vector3(0, 1.2f, .8f), new Color(.75f, .9f, 1f), 6, 260); }
                     else if (roll < .21f) { DynProp("Prop_stall", p - side * k * .6f, face, 0); SpillLight(p + Vector3.up * 2.2f - side * k * 1.2f, new Color(1f, .5f, .2f), 9, 900); }
                     else if (roll < .34f)   // planters and street trees: green against the neon

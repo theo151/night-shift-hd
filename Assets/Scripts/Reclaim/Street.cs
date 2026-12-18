@@ -86,7 +86,7 @@ namespace Reclaim
                 for (int k = 0; k < cnt; k++)
                 {
                     var p = W(s + k * 2.55f + r.Range(-.1f, .1f), sgn * (Road + .75f), Kerb);
-                    if (City.I && City.I.InDepotDrive(p, 1.5f)) continue;
+                    if (City.MarketFront(p) || (City.I && City.I.InDepotDrive(p, 1.5f))) continue;
                     Barrier(solid, root, p, Quaternion.LookRotation(dir) * Quaternion.Euler(0, r.Range(-6f, 6f), 0), r);
                 }
             }

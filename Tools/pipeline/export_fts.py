@@ -1,5 +1,5 @@
 """Run in background Blender from the Unity project. The source file is never saved."""
-import bpy, mathutils, json
+import bpy, bmesh, mathutils, json, sys
 from pathlib import Path
 src=next(Path('../../Assets/Models').glob('*Slums*/*.blend')).resolve()
 out=Path('Assets/ThirdParty/KB3D/FTS').resolve()
@@ -11,11 +11,23 @@ def parts(k):
 mats=sorted(set(m.name for k in keys for o in parts(k) for m in o.data.materials if m))
 (out/'slots.json').write_text(json.dumps(mats))
 for k in keys:
+    if '--kitchen' in sys.argv and k != 'WorkshopRestaurant': continue
     objs=parts(k)
     pts=[o.matrix_world@mathutils.Vector(p) for o in objs for p in o.bound_box]
     offset=mathutils.Vector([(min(v)+max(v))/2 if i<2 else min(v) for i,v in enumerate(zip(*pts))])
     for o in objs:
         o.modifiers.clear()
+        # Open only the restaurant's front security screen on this export.
+        if k=='WorkshopRestaurant' and o.name.endswith('_BuildingC'):
+            o.data=o.data.copy()
+            bm=bmesh.new()
+            bm.from_mesh(o.data)
+            grille=[f for f in bm.faces if o.data.materials[f.material_index].name.endswith('_MetalFenceDoor')
+                    and (o.matrix_world@f.calc_center_median()-offset).x > 5.1]
+            print('Removed screen faces:',len(grille),flush=True)
+            bmesh.ops.delete(bm,geom=grille,context='FACES')
+            bm.to_mesh(o.data)
+            bm.free()
         matrix=o.matrix_world.copy()
         o.parent=None
         o.matrix_world=matrix

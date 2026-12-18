@@ -3,6 +3,13 @@
 
 Check an item after testing it in play. Record the build, location and remaining issues in HANDOFF.md.
 
+## v16 art direction
+
+- [ ] Review the restaurant from both directions in a moving cab, with wet-road glare, lamp shadows, fog and foot traffic. Compare against the v15 camera before continuing.
+- [ ] Give the counter a believable late shift with staff and nearby customers. Keep people grounded and avoid collisions with chairs.
+- [ ] Resolve the blank lower floors flanking the market. Use shadow, texture variation and locally grounded architecture. Reserve the bowl sign for the restaurant.
+- [ ] Profile render cost across a moving route with GPU timestamps. Fixed camera readings alone do not measure gameplay.
+
 ## v15 Lantern Row exterior review
 
 - [x] Remove the repeating v14 gates. Reserve a single market location on block (2,2), facing west toward the street at x=172. Bring in the Future Slums 2 workshop restaurant, fruit shop and mechanic.

@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace NightShift
 {
@@ -143,6 +145,9 @@ namespace NightShift
 
         // One destination on Lantern Row. Coordinates run along the frontage and into the block.
         // Negative depth faces the road. Keep the two narrow service lanes between businesses open.
+        public static bool MarketFront(Vector3 p) => Th.key == "lantern" &&
+            p.x > 2*P+Road-2 && p.x < 2*P+Road+Walk+1 && Mathf.Abs(p.z-2.5f*P) < 29;
+
         bool BuildExchange(int i, int j)
         {
             if (Th.key != "lantern" || i != 2 || j != 2) return false;
@@ -174,15 +179,93 @@ namespace NightShift
 
             // The last open kitchen is the visual centre. Spill onto the pavement from
             // below the menu, pick up the fruit under canvas, then cool off at the garage.
-            var tungsten = new Color(1,.53f,.23f);
-            SpillLight(W(-1.6f,3.38f,-26.76f),tungsten,7,860);
-            SpillLight(W(1.72f,3.32f,-26.83f),new Color(1,.36f,.17f),6,730);
-            SpillLight(W(-20.3f,2.24f,-27.96f),new Color(1,.75f,.46f),5,690);
-            SpillLight(W(-15.6f,1.98f,-28.4f),tungsten,4,335);
-            SpillLight(W(16,3.6f,-26.1f),new Color(.45f,.84f,1),9,1280);
-            WallWash(W(9.9f,.5f,-16),new Vector3(.36f,1,.22f),new Color(.29f,.65f,.91f),19,3900,54);
-            WallWash(W(-10.6f,.45f,-19),new Vector3(.26f,1,-.28f),tungsten,15,2400,62);
-            Steam.Vent(W(-9.55f,.08f,-23),host,new Vector3(-.21f,1,.12f),.82f);
+            var tungsten = new Color(1,.56f,.26f);
+            SpillLight(W(-1.5f,3.12f,-24.7f),tungsten,6,235);
+            SpillLight(W(1.7f,2.8f,-24.2f),new Color(1,.32f,.14f),5,170);
+            SpillLight(W(-20.3f,2.24f,-27.96f),new Color(1,.75f,.46f),5,420);
+            SpillLight(W(-15.6f,1.98f,-28.4f),tungsten,4,245);
+            SpillLight(W(16,3.6f,-26.1f),new Color(.44f,.73f,.87f),9,510);
+            WallWash(W(9.9f,.5f,-16),new Vector3(.36f,1,.22f),new Color(.35f,.48f,.83f),19,3000,54);
+            WallWash(W(-10.6f,.45f,-19),new Vector3(.26f,1,-.28f),tungsten,15,1950,62);
+
+            // Pool lights have no shadows. Reserve two local shadow maps for the awning
+            // and the alley, so furniture, cables and people break up the light on the paving.
+            void Key(string label,Vector3 from,Vector3 target,Color tint,float beam,float power,float reach)
+            {
+                var fixture = new GameObject(label);
+                fixture.transform.SetParent(host,false);
+                fixture.transform.SetPositionAndRotation(from, Quaternion.LookRotation(target-from));
+                var light = fixture.AddComponent<Light>();
+                fixture.AddHDLight(LightType.Spot);
+                light.type=LightType.Spot;
+                light.spotAngle=beam;
+                light.innerSpotAngle=beam*.56f;
+                light.color=tint;
+                light.lightUnit=LightUnit.Lumen;
+                light.intensity=power;
+                light.range=reach;
+                light.shadows=LightShadows.Soft;
+                var hd=fixture.GetComponent<HDAdditionalLightData>();
+                hd.SetShadowResolution(1024);
+                hd.fadeDistance=85;
+                hd.shadowFadeDistance=65;
+                hd.volumetricFadeDistance=70;
+                hd.volumetricDimmer=2.4f;
+                light.shapeRadius=.19f;
+            }
+            Key("Kitchen pass", W(-1.68f,3.57f,-26.68f),W(.6f,0,-30.7f),tungsten,89,4400,13);
+            Key("Service lane",W(-9.7f,6.5f,-14),W(-10,0,-31),new Color(.52f,.73f,1),40,15400,29);
+            Steam.Vent(W(-9.55f,.08f,-23),host,new Vector3(-.21f,1,.12f),1.15f);
+            Steam.Vent(W(.4f,2.1f,-25.95f),host,new Vector3(-.32f,1,.16f),.37f);
+
+            // Bent glass bowl and three rising wisps on a steel rack above the eaves.
+            var rack=new MeshBuilder();
+            var tubing=new MeshBuilder();
+            var ivory=new MeshBuilder();
+            Vector3 S(float x,float y,float d=0) => W(x+1.8f,y+6.26f,-26.28f+d);
+            void Rail(float x,float y,float d,float width,float height,float depth)
+            {
+                var c=S(x,y,d);
+                var e=new Vector3(depth,height,width)*.5f;
+                rack.Box(M("Metal"),c-e,c+e);
+            }
+            foreach(float x in new[]{-.71f,.71f})
+            {
+                Rail(x,-.4f,.19f,.065f,2.6f,.08f);
+                Rail(x,-1.32f,.87f,.095f,.09f,1.67f);
+            }
+            Rail(0,.01f,.13f,2.85f,.058f,.08f);
+            Rail(0,-.72f,.13f,1.99f,.054f,.08f);
+            var line=new List<Vector3>();
+            for(int n=0;n<=48;n++)
+            {
+                float t=n*Mathf.PI/48;
+                line.Add(S(1.29f*Mathf.Cos(t),-.03f-.89f*Mathf.Sin(t)));
+            }
+            tubing.Tube(M("NeonOrange"),line,.047f,10);
+            tubing.Tube(M("NeonOrange"),new[]{S(-1.39f,.08f),S(1.39f,.08f)},.046f,10);
+            tubing.Tube(M("NeonOrange"),new[]{S(-.52f,-1.04f),S(.52f,-1.04f)},.04f,10);
+            for(int k=-1;k<=1;k++)
+            {
+                line.Clear();
+                for(int n=0;n<=32;n++)
+                {
+                    float t=n/32f;
+                    line.Add(S(.46f*k+.092f*Mathf.Sin(t*6.28f),.32f+t*(k==0?1.04f:.74f)));
+                }
+                ivory.Tube(M("NeonWhite"),line,.036f,9);
+            }
+            rack.Bake("Enamel rack",host);
+            void Glow(MeshBuilder geometry,Color radiance)
+            {
+                var mr=geometry.Bake("Kitchen glass",host,false).GetComponent<MeshRenderer>();
+                var block=new MaterialPropertyBlock();
+                block.SetVector("_EmissiveColor",radiance);
+                mr.SetPropertyBlock(block);
+            }
+            Glow(tubing,new Color(28,2.5f,.85f));
+            Glow(ivory,new Color(16,10,5));
+            SpillLight(S(0,0,.6f),new Color(1,.18f,.08f),7,900);
             hailSpots.Add(W(1,0,-31.6f));
             return true;
         }

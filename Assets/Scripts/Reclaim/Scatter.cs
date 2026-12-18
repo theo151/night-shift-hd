@@ -50,7 +50,7 @@ namespace Reclaim
                     for (float s = 2.5f; s < len - 2.5f; s += r.Range(1.2f, 3.4f))
                     {
                         var basis = a + d * s;
-                        if (c.InDepotDrive(basis, 1.5f)) continue;
+                        if (City.MarketFront(basis) || c.InDepotDrive(basis, 1.5f)) continue;
                         float dens = Mathf.PerlinNoise(seed + s * .05f, seed * 1.7f);
                         // wall base: the pavement's inner edge
                         var wall = basis - n * (Walk - .25f) + Vector3.up * Kerb;

@@ -2,10 +2,18 @@
 
 The next agent starts here. Update this file in the same commit as every round (see AGENTS.md Â§2).
 
-**Last round:** v15 (18 Dec 2026), tag `v15-round` on `main`.
-**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v15\NightShift.exe`.
+**Last round:** v16 (18 Dec 2026), tag `v16-round` on `main`.
+**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v16\NightShift.exe`.
 
-## Start here for v16
+## Start here for v17
+
+- Theo found the previous city visually cheap, with incoherent art direction and weak lighting. v16 tests a single visual focal point at the late-night kitchen. The global changes are in look.txt. The actual kitchen lighting, bowl emblem and steam are in BuildExchange. Keep the emblem unique to this shop.
+- The two new local shadow lights fade out beyond the block. The market frontage excludes random barriers and extra street props. Test shadow transitions in motion, global fog in flight and vehicle readability across districts before broadening this approach.
+- Re-export both local restaurant mesh levels with Blender using Tools/pipeline/export_fts.py -- --kitchen. This removes the exterior grille faces in the exported copy only. Preserve FBX metadata. The source .blend and licensed assets stay local.
+- v16 Windows build succeeded with zero errors. Standalone captures in _pipeline/Lantern16 completed with exit 0, quality 2 RT off. Arcade 40 fps, Foundry, Exchange and Hero 60 fps. No valid GPU times or moving tests.
+- Street life and neighbouring building quality still need work. Check pedestrian and staff placement at the counter. Compare the same restaurant camera at x=172 z=209 against v15. The surrounding procedural dressing can change across runs.
+
+## v15 baseline
 
 - Theo found v14 messy and repetitive. No more repeated gateway template. City.BuildExchange now serves only Lantern Row block (2,2). Approach via the north-south avenue at x=172 facing east near z=215. The v14 kits remain available locally.
 - The three -reclaimview names now show the kitchen (Arcade), garage (Foundry) and produce stall (Exchange). Their positions changed from v14. Compare those views and a drive past at dusk before expanding the layout.
