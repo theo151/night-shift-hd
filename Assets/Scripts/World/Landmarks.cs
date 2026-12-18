@@ -141,6 +141,140 @@ namespace NightShift
             return host.gameObject;
         }
 
+        // A walkable arcade between two street buildings, with a taller silhouette behind it.
+        // Only ordinary lots reach here. Keep clear of the later Reclaim tower replacements.
+        bool BuildExchange(int i, int j)
+        {
+            int site = (i, j) switch
+            {
+                (2, 2) => 0, (4, 2) => 1, (5, 2) => 2, (6, 2) => 3,
+                (3, 5) => 4, (6, 4) => 5, (7, 6) => 6, (2, 6) => 7, _ => -1
+            };
+            if (site < 0) return false;
+            bool works = site == 3 || site == 5;
+            string[] towers = { "LargeD", "LargeF", "LargeB" };
+            string[] shops = { "MediumH", "SmallC", "MediumI", "SmallH", "MediumF", "SmallA" };
+            int variant = (site + System.Array.IndexOf(Themes, Th) + 6) % 6;
+            string rear = "NT2_" + towers[variant % 3];
+            string left = site == 5 ? "MTM_BldgSmScienceLab_A" : "NT2_" + shops[variant];
+            string right = site == 3 ? "MTM_Equip3DPrinter_A" : "NT2_" + shops[(variant + 2) % 6];
+            if (!KitPrefab(rear) || !KitPrefab(left) || !KitPrefab(right)) return false;
+            var host = new GameObject($"Exchange {i}-{j}").transform;
+            host.SetParent(root, false);
+            var origin = new Vector3((i+.5f)*P, Kerb, (j+.5f)*P);
+            float yaw = site switch { 0 => 90, 1 => 180, 2 => 0, 3 => 0, _ => (site % 4)*90 };
+            var turn = Quaternion.Euler(0, yaw, 0);
+            Vector3 W(float x, float y, float z) => origin + turn * new Vector3(x,y,z);
+            Color accent = works ? new Color(1,.47f,.12f) : Th.key switch
+            {
+                "drowned" => new Color(.17f,.82f,1), "stacks" => new Color(1,.17f,.12f),
+                "orchard" => new Color(.42f,1,.65f), "spire" => new Color(.63f,.66f,1),
+                _ => new Color(1,.28f,.14f)
+            };
+            void Place(string key, float x, float z, float angle, float fit)
+            {
+                var go = Kit(key,W(x,0,z),yaw+angle,host,fit);
+                var b = KitBounds(go);
+                // Authoring feet extend 118 cm below the walking surface.
+                float sink = key.StartsWith("NT2_") ? 1.15f * go.transform.localScale.y : 0;
+                var delta = W(x,-sink,z) - new Vector3(b.center.x,b.min.y,b.center.z);
+                go.transform.position += delta;
+                b.center += delta;
+                buildings.Add(b);
+                RecordRoof(b.min,b.max,b.max.y);
+            }
+            Place(rear,0,16,site % 2 == 0 ? 0 : 180,40);
+            Place(left,-16,-12.5f,site == 5 ? 90 : 0,23);
+            Place(right,16,-12.5f,site == 3 ? 90 : 180,24);
+            WallWash(W(-6,.45f,1),turn * new Vector3(.2f,1,.42f),accent,36,11500,61);
+            WallWash(W(8,.45f,1),turn * new Vector3(-.1f,1,.46f),new Color(.38f,.67f,1),32,9300,64);
+
+            // A steel sign bridge frames the pedestrian cut. All geometry stays inside the lot.
+            var mb = new MeshBuilder();
+            void Box(string material, float x, float y, float z, float w, float h, float d)
+            {
+                var c = W(x,y,z);
+                var e = turn * new Vector3(w,h,d) * .5f;
+                mb.Box(M(material),Vector3.Min(c-e,c+e),Vector3.Max(c-e,c+e));
+            }
+            string lit = works ? "LanternW" : "LampCool";
+            foreach (int side in new[] {-1,1})
+            {
+                float x = side*3.3f;
+                Box("Metal",x,3.55f,-27,.32f,7.1f,.46f);
+                Box("Trim",x,.48f,-27,.54f,.96f,.64f);
+                Box(lit,x,3.1f,-27.25f,.075f,3.85f,.055f);
+                var post = host.gameObject.AddComponent<BoxCollider>();
+                post.center = host.InverseTransformPoint(W(x,3.55f,-27));
+                post.size = new Vector3(.44f,7.1f,.44f);
+                for (int k=0;k<4;k++)
+                    Box("Trim",x,5.1f+k*.47f,-27,.54f,.10f,.67f);
+                SpillLight(W(x,3.8f,-28),accent,10,1200);
+            }
+            Box("Dark",0,6.1f,-27,7.1f,2.15f,.38f);
+            Box("Metal",0,7.24f,-27,7.8f,.18f,1.15f);
+            Box(lit,0,4.98f,-27,6.3f,.07f,.26f);
+            // Leaded glass on both approaches, with a different central sun for each arcade.
+            foreach (int face in new[] { -1, 1 })
+            for (int pane = -1; pane <= 1; pane++)
+            {
+                var mid = W(pane*2.04f,6.1f, -27+face*.225f);
+                var u = turn * Vector3.right * (-face*.97f);
+                var v = Vector3.up * .945f;
+                mb.Quad(Glasswork((variant+Mathf.Abs(pane))%5),mid-u-v,mid+u-v,mid+u+v,mid-u+v,
+                    Vector2.zero,Vector2.right,Vector2.one,Vector2.up);
+            }
+            // Use the clear strip between the shop plinth and the pavement for covered stalls.
+            var front = turn * Quaternion.Euler(0,180,0);
+            var blades = new MeshBuilder();
+            var vertical = slots["v"];
+            foreach (int side in new[] {-1,1})
+            {
+                float x = side * (works ? 11 : 14);
+                if (works)
+                {
+                    Kit("MTM_PropCrate_A",W(x,0,-26),yaw,host);
+                    Kit("MTM_PropGenerator_A",W(x+side*2,0,-26),yaw,host);
+                    continue;
+                }
+                Box("Dark",x,3.64f,-26,11.8f,.25f,3.4f);
+                Box("Trim",x,3.86f,-26,12.2f,.21f,3.65f);
+                Box("LanternW",x,3.48f,-27.64f,11.7f,.07f,.09f);
+                foreach (int end in new[] {-1,1})
+                {
+                    float edge = x+end*5.65f;
+                    Box("Metal",edge,1.82f,-26,.19f,3.64f,.25f);
+                    var leg = host.gameObject.AddComponent<BoxCollider>();
+                    leg.center = host.InverseTransformPoint(W(edge,1.82f,-26));
+                    leg.size = new Vector3(.22f,3.64f,.22f);
+                }
+                float blade = x-side*5.65f;
+                Box("Dark",blade,5.99f,-26,1.32f,4.12f,.28f);
+                SignQuad(blades,W(blade,5.99f,-26.19f),turn,1.22f,3.98f,vertical[(site*5+side+2)%vertical.Count],false);
+                for (int k=-4;k<=4;k++)
+                {
+                    float u = x + k*1.18f;
+                    Box("Metal",u,3.33f,-27.33f,.026f,.4f,.026f);
+                    Lantern(mb,M((k+site)%3 == 0 ? "LanternW" : "Lantern"),W(u,2.92f,-27.33f),.21f,.6f);
+                }
+                DynProp("Prop_stall",W(x-side*2.7f,0,-26),front,0);
+                DynProp("Prop_vend",W(x+side*3.8f,0,-26),front,0);
+                Kit("MTM_PropKiosk_A",W(x+side*.8f,0,-26),yaw+180,host);
+                SpillLight(W(x,2.7f,-26.9f),new Color(1,.55f,.27f),8,1360);
+            }
+            if (blades.VertexCount > 0)
+            {
+                var renderer = blades.Bake("Exchange blades",host,false).GetComponent<MeshRenderer>();
+                var tint = new MaterialPropertyBlock();
+                tint.SetColor("_EmissiveColor",Color.white*8);
+                renderer.SetPropertyBlock(tint);
+            }
+            mb.Bake("Exchange marquee",host);
+            SpillLight(W(0,4.6f,-26.8f),accent,11,2300);
+            hailSpots.Add(W(0,0,-31.5f));
+            return true;
+        }
+
         void KitBlock(int i, int j)
         {
             float x0 = i * P + Road + Walk, x1 = (i + 1) * P - Road - Walk, z0 = j * P + Road + Walk, z1 = (j + 1) * P - Road - Walk;

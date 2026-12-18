@@ -2,10 +2,18 @@
 
 The next agent starts here. Update this file in the same commit as every round (see AGENTS.md Â§2).
 
-**Last round:** v13 (18 Dec 2026), tag `v13-round` on `main`.
-**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v13\NightShift.exe` (Unity build succeeded, zero errors). VisualPreview-v13 was an intermediate test only.
+**Last round:** v14 (18 Dec 2026), tag `v14-round` on `main`.
+**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v14\NightShift.exe` (Unity build succeeded, zero errors).
 
-## Start here for v14
+## Start here for v15
+
+- Prioritise city exteriors. See docs/ROADMAP.md for the source review and likely next businesses. No window interiors requested.
+- City.BuildExchange uses eight selected ordinary parcels after story and infrastructure reservations. Check Lantern Row at (172,209) looking east, (552,172) looking north and (378,259) looking south. Standalone capture names Arcade, Foundry, Exchange. Compare moving traffic and walk through the gates. Check large mesh cost on Ultra.
+- Neo Tokyo 2 import uses the local KitBash OBJ and existing packed NT2 textures under Assets/ThirdParty/KB3D/Tex. If repacking, use Tools/pipeline/kit_pack.py with NT2, the pack .mtl, its texture directory and Assets/ThirdParty/KB3D/Tex. From project root run Tools/pipeline/split_tokyo.py with Python, refresh Unity then Night Shift / Build Neo Tokyo. Preserve local .meta files. Plain glass and light slots use authored HDRP values. Only prefab references go into Git. Raw OBJ and material assets stay local.
+- Keep the high vertex count science lab (6,4) and printer (6,2) on separate parcels. Separation did not improve Foundry. Final standalone stills at quality 2 with RT off measured Arcade 57, Foundry 40, Exchange 60 fps. Profile the sight line and nearby content before attributing cost to a specific mesh. Final gates have three glass panels instead of the earlier overexposed atlas.
+- Existing v13 issues and vehicle tasks below remain on the backlog.
+
+## v13 baseline
 
 - Theo's first priority is cinematic beauty during gameplay. Keep the cab readable, let warm occupied spaces stand apart from blue streets and separate the skyline into layers. Avoid raising every light together.
 - v13 reworked the live look.txt overrides and Atmos. Two scrolling noise volumes for street mist and broken cloud, low warm key, stronger light cones, blue shadows. Highway uses pooled lights with emissive underside fixtures and road-level pier markers. Garage and depot decals now enable after assignment.

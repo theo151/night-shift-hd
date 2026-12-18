@@ -122,6 +122,50 @@ namespace NightShift.EditorTools
             return cache[key] = m;
         }
 
+        // Run Tools/pipeline/split_tokyo.py first. Meshes and packed materials stay in ThirdParty.
+        [MenuItem("Night Shift/Build Neo Tokyo")]
+        public static void BuildTokyo()
+        {
+            var mats = new Dictionary<string, Material>();
+            foreach (var file in Directory.GetFiles(KB + "/NT2", "NT2_*.obj"))
+            {
+                string name = Path.GetFileNameWithoutExtension(file);
+                var src = AssetDatabase.LoadAssetAtPath<GameObject>(file.Replace('\\','/'));
+                var go = Object.Instantiate(src);
+                go.name = name;
+                try
+                {
+                    foreach (var mr in go.GetComponentsInChildren<MeshRenderer>())
+                    {
+                        string slot = mr.name.Substring(mr.name.IndexOf('_') + 1);
+                        string key = "NT2_" + slot;
+                        if (slot != "Glass" && slot != "Light" && !T(key, "basecolor"))
+                            throw new InvalidDataException(key + " needs a base colour");
+                        var mat = KitMat(key, mats);
+                        if (slot == "Glass")
+                        {
+                            mat.SetColor("_BaseColor", new Color(.12f,.21f,.28f));
+                            mat.SetFloat("_Smoothness", .88f);
+                            mat.SetFloat("_Metallic", .44f);
+                        }
+                        if (slot == "Ads" || slot == "Light")
+                        {
+                            mat.SetTexture("_EmissiveColorMap", T(key, "basecolor"));
+                            mat.SetColor("_EmissiveColor", slot == "Ads" ? Color.white * 9 : new Color(1,.69f,.41f) * 17);
+                        }
+                        HDMaterial.ValidateMaterial(mat);
+                        mr.sharedMaterial = mat;
+                        // Keep architectural recesses open. Plinths are sunk into the sidewalk.
+                        if (slot != "Light" && slot != "Ads" && slot != "Grass" && slot != "Props")
+                            mr.gameObject.AddComponent<MeshCollider>().sharedMesh = mr.GetComponent<MeshFilter>().sharedMesh;
+                    }
+                    PrefabUtility.SaveAsPrefabAsset(go, $"{Out}/{name}.prefab");
+                }
+                finally { Object.DestroyImmediate(go); }
+            }
+            AssetDatabase.SaveAssets();
+        }
+
         // ------------------------------------------------------------------ Cyberpunk Mini Kit
         /// <summary>
         /// The Cyberpunk Mini Kit, split per building by _pipeline/export_cpk.py (modular towers per section) with its

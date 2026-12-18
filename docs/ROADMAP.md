@@ -3,6 +3,17 @@
 
 Check an item after testing it in play. Record the build, location and remaining issues in HANDOFF.md.
 
+## v14 exterior asset review
+
+Inventory checked against project prefabs, script references, OBJ groups and Blender library names. Existing Cyberpunk Mini Kit buildings overlap the wider kit families. Treat each model as a candidate until its silhouette and materials have been checked.
+
+- [x] Neo Tokyo 2. Bring nine selected buildings into the kit, reserve sight lines through covered market entrances, and give industrial lots real fabrication equipment. Reuse Mission to Minerva science lab and 3D printer.
+- [ ] Future Slums 2. Start with BldgSmFruitShop, BldgMdWorkshopRestaurant, BldgMdMarketplace and BldgMdMechanicShop. Pair with payphones, fuse boxes, pipe clusters and wall lamps. Use individual businesses to distinguish the two sides of the arcade.
+- [ ] Neo Shanghai. Inspect BusShelter, HandTruck, SignageBoard, WallPlatformB, AirHandler and RoofPipes meshes and their texture coverage. Replace repetitive street furniture and add service access to otherwise blank elevations.
+- [ ] Construction Vehicles. Stage a forklift beside loaded pallets at a service entrance. Reserve loader, excavator, dump truck and crane for an actual roadworks site outside through traffic.
+- [ ] Cyberpunk Vehicles. Check completeness, pivots, materials and wheel separation on the motorcycle, lowrider, police car, sports car and SUV before traffic integration. Object names alone do not establish completeness.
+- [ ] Defer Cyberpunk Interiors and room dressing behind windows. Exterior street identity comes first.
+
 ## v13 visual direction
 - [x] Separate the distant skyline, street mist and lamplight. Check the cab and both elevated routes in stills.
 - [ ] Check motion on Ultra, including low marker glare, fog transitions during flight, and long sight lines through rain.
