@@ -14,7 +14,7 @@ namespace NightShift
         {
             public Vector3 mount;            // local position of the suspension top (at rest wheel centre = mount - up * rest)
             public bool front, driven; public float compression, lastCompression, load, spin, steerDeg; public bool grounded;
-            public Vector3 contact, normal; public float slip;
+            public Vector3 contact, normal; public bool pavement; public float slip;
             public Transform visual;         // pivot moved to the wheel centre each frame
         }
         public Rigidbody rb; public Transform t; public Wheel[] wheels;
@@ -89,6 +89,7 @@ namespace NightShift
                     if (!wasGrounded)
                         w.lastCompression = Mathf.Clamp01(w.compression + Vector3.Dot(rb.GetPointVelocity(hit.point), up) * dt / rest);
                     w.contact = hit.point; w.normal = hit.normal;
+                    w.pavement = City.I && hit.collider == City.I.Pavement;
                 }
                 else { w.grounded = false; w.compression = Mathf.MoveTowards(w.compression, 0, dt * 4); }
             }

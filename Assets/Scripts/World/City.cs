@@ -193,7 +193,8 @@ namespace NightShift
             for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++)
             {
                 float x0 = i * P + Road, x1 = (i + 1) * P - Road, z0 = j * P + Road, z1 = (j + 1) * P - Road;
-                const float approach = 1.48f;
+                // Keep the bevel within roughly one tyre diameter so the axles climb separately.
+                const float approach = .65f;
                 var nw = new Vector3(x0, Kerb, z1); var ne = new Vector3(x1, Kerb, z1);
                 var sw = new Vector3(x0, Kerb, z0); var se = new Vector3(x1, Kerb, z0);
                 var nwRoad = new Vector3(x0 - approach, -.008f, z1 + approach);

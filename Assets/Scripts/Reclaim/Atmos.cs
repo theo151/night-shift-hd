@@ -39,7 +39,7 @@ namespace Reclaim
 
             fog = Add<Fog>(prof);
             fog.enabled.Override(true);
-            fog.meanFreePath.Override(330f);
+            fog.meanFreePath.Override(285f);
             fog.baseHeight.Override(6f); fog.maximumHeight.Override(420f);
             fog.maxFogDistance.Override(5000f);
             fog.colorMode.Override(FogColorMode.SkyColor);
@@ -94,9 +94,12 @@ namespace Reclaim
             foreach (var l in c.lamps)
             {
                 if (!l) continue;
-                bool cool = (k++ % 4) == 3;
+                // Group lamps by neighbourhood, keeping warm shop streets distinct from cold transit corridors.
+                var pos = l.transform.position;
+                float zone = Mathf.PerlinNoise(pos.x / 210f + 3.7f, pos.z / 210f + .8f);
+                bool cool = zone > .57f || (++k % 7 == 0);
                 l.color = cool ? new Color(.59f, .77f, 1f) : new Color(1f, .61f, .32f);
-                l.intensity = cool ? 5300 : 7400;
+                l.intensity = (cool ? 5500 : 7400) * Mathf.Lerp(.84f, 1.11f, zone);
                 if (l.TryGetComponent<HDAdditionalLightData>(out var hd)) hd.volumetricDimmer = .75f;
             }
             var lm = Mats.City("Lamp"); var e = lm.GetColor("_EmissiveColor"); lm.SetColor("_EmissiveColor", new Color(1f, .5f, .18f) * Mathf.Max(e.r, Mathf.Max(e.g, e.b)));
@@ -124,15 +127,15 @@ namespace Reclaim
                 noise.SetPixels32(px); noise.Apply();
             }
             var go = new GameObject("StreetMist"); go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(c.SizeX / 2, 3.6f, c.SizeZ / 2);
+            go.transform.position = new Vector3(c.SizeX / 2, 2.4f, c.SizeZ / 2);
             var f = go.AddComponent<LocalVolumetricFog>();
             var p = f.parameters;
             p.albedo = new Color(.78f, .84f, .86f);
-            p.meanFreePath = 260f;   // a breath of ground mist, never a wall: the street ahead must stay readable
+            p.meanFreePath = 155f;   // a breath of ground mist, never a wall: the street ahead must stay readable
             p.size = new Vector3(c.SizeX + 700, 4f, c.SizeZ + 700);
             p.positiveFade = new Vector3(0, .9f, 0); p.negativeFade = new Vector3(0, .05f, 0);
             p.distanceFadeStart = 160; p.distanceFadeEnd = 240;
-            p.volumeMask = noise; p.textureTiling = new Vector3(14, 1, 14); p.textureScrollingSpeed = new Vector3(.004f, 0, .002f);
+            p.volumeMask = noise; p.textureTiling = new Vector3(9, 1, 9); p.textureScrollingSpeed = new Vector3(.004f, 0, .002f);
             f.parameters = p;
         }
 

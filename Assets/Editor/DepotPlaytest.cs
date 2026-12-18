@@ -9,7 +9,7 @@ namespace NightShift.EditorTools
         static bool OnFootNow => Application.isPlaying && OnFoot.I != null && City.I != null;
         static void GoTo(string who, float dist)
         {
-            foreach (var it in Object.FindObjectsByType<Interactable>(FindObjectsSortMode.None))
+            foreach (var it in Object.FindObjectsByType<Interactable>())
             {
                 if (it.who != who) continue;
                 var p = it.transform.position; var f = it.transform.forward; f.y = 0; f.Normalize();
@@ -23,7 +23,7 @@ namespace NightShift.EditorTools
         [MenuItem("Night Shift/Playtest/Depot: talk to Moss")] static void Moss() => GoTo("moss", 1.7f);
         [MenuItem("Night Shift/Playtest/Depot: stand by the cab")] static void Cab()
         {
-            foreach (var it in Object.FindObjectsByType<Interactable>(FindObjectsSortMode.None))
+            foreach (var it in Object.FindObjectsByType<Interactable>())
                 if (it.name == "Driver door") { var at = it.transform.position + it.transform.right * 3f - Vector3.up * .8f; OnFoot.I.Teleport(at, Mathf.Atan2(-it.transform.right.x, -it.transform.right.z) * Mathf.Rad2Deg); return; }
         }
         [MenuItem("Night Shift/Playtest/Drive: Halo Loop ramp")] static void Ramp()

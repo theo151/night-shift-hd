@@ -6,8 +6,8 @@ using NightShift;
 namespace Reclaim
 {
     /// <summary>
-    /// Scanned set dressing (Quixel Megascans prefabs from Resources/Megascans): curbside weeds in the gutters and along
-    /// building bases, ivy and leafy weeds where walls meet the pavement, rubble piles, trash bags, dustbins and concrete
+    /// Scanned set dressing (Quixel Megascans prefabs from Resources/Megascans): scanned foliage along
+    /// building bases, leafy weeds where walls meet the pavement, rubble piles, trash bags, dustbins and concrete
     /// barriers. Grouped per block and shown within ~230 m of the camera so it costs nothing far away.
     /// </summary>
     public class Scatter : MonoBehaviour
@@ -29,11 +29,11 @@ namespace Reclaim
         {
             var host = new GameObject("Scanned").AddComponent<Scatter>(); host.transform.SetParent(parent, false);
             var weeds = Concat(Set("Curbside_Weeds"), Set("Leafy_Weeds"));
-            var ivy = Set("English_Ivy"); var rubble = Concat(Set("Urban_Ruin_Rubble"), Set("Asphalt_Debris"));
+            var rubble = Concat(Set("Urban_Ruin_Rubble"), Set("Asphalt_Debris"));
             var trash = Concat(Set("Trash_Bag"), Set("Urban_Trash")); var barrier = Set("Concrete_Barrier");
             var wallKit = Concat(Set("Industrial_AbandonedFactory_Box"), Concat(Set("Industrial_AbandonedFactory_Panel"), Concat(Set("Industrial_AbandonedFactory_Switch"), Concat(Set("Industrial_AbandonedFactory_Installation"), Set("Industrial_Purification_Plant_Console")))));
             var junk = Concat(Set("Construction_Barrel"), Concat(Set("Industrial_Construction"), Concat(Set("Industrial_Junkyard"), Concat(Set("Industrial_AbandonedFactory_Debris"), Concat(Set("Industrial_Purification_Plant_Pipe"), Concat(Set("Industrial_Purification_Plant_Elbow"), Set("Industrial_Purification_Plant_Valve")))))));
-            Debug.Log($"[Reclaim] scanned sets: wall kit {wallKit.Length}, junk {junk.Length}, weeds {weeds.Length}, ivy {ivy.Length}, rubble {rubble.Length}, trash {trash.Length}, barriers {barrier.Length}");
+            Debug.Log($"[Reclaim] scanned sets: wall kit {wallKit.Length}, junk {junk.Length}, weeds {weeds.Length}, rubble {rubble.Length}, trash {trash.Length}, barriers {barrier.Length}");
             if (weeds.Length == 0) { Destroy(host.gameObject); yield break; }
             int placed = 0;
             for (int bi = 0; bi < c.nx; bi++) for (int bj = 0; bj < c.nz; bj++)
@@ -52,11 +52,17 @@ namespace Reclaim
                         var basis = a + d * s;
                         if (c.InDepotDrive(basis, 1.5f)) continue;
                         float dens = Mathf.PerlinNoise(seed + s * .05f, seed * 1.7f);
-                        // gutter: weeds pushing up where the kerb meets the road
-                        if (dens > .42f && r.Chance(.8f)) { Put(g, weeds, basis + n * r.Range(.05f, .4f), r.Range(.7f, 1.25f), r); placed++; }
                         // wall base: the pavement's inner edge
                         var wall = basis - n * (Walk - .25f) + Vector3.up * Kerb;
-                        if (dens > .35f && r.Chance(.55f)) { Put(g, r.Chance(.35f) && ivy.Length > 0 ? ivy : weeds, wall, r.Range(.9f, 1.6f), r); placed++; }
+                        if (dens > .62f && r.Chance(.26f) && s > 6 && s < len - 6)
+                        {
+                            var plant = Put(g, weeds, wall, r.Range(1.2f, 1.8f), r);
+                            var renderers = plant.GetComponentsInChildren<Renderer>();
+                            float bottom = float.PositiveInfinity;
+                            foreach (var part in renderers) bottom = Mathf.Min(bottom, part.bounds.min.y);
+                            if (!float.IsInfinity(bottom)) plant.transform.position += Vector3.up * (Kerb - bottom - .005f);
+                            placed++;
+                        }
                         if (r.Chance(.035f) && trash.Length > 0) { for (int k = 0; k < r.Range(1, 4); k++) Put(g, trash, wall + d * r.Range(-.9f, .9f) + n * r.Range(0f, .5f), r.Range(.9f, 1.1f), r); placed++; }
                         // utility boxes and consoles bolted to the walls, facing the street; junk left on the pavement
                         if (r.Chance(.03f) && wallKit.Length > 0) { Put(g, wallKit, wall - n * .05f, 1, r, Quaternion.LookRotation(n)); placed++; }

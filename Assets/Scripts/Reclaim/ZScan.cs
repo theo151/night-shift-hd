@@ -8,7 +8,7 @@ namespace Reclaim
         struct Tri { public int r; public float u0, v0, u1, v1, area; }
         public static void Run()
         {
-            var rs = Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
+            var rs = Object.FindObjectsByType<MeshRenderer>();
             var names = new List<string>(); var planes = new Dictionary<(int, int, int, int), List<Tri>>();
             long tris = 0;
             foreach (var mr in rs)

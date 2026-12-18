@@ -34,8 +34,33 @@ namespace NightShift
                 var b = KitBounds(go); float s = Mathf.Min(maxScale, fit / Mathf.Max(.1f, Mathf.Max(b.size.x, b.size.z)));
                 go.transform.localScale = Vector3.one * s;
             }
-            var bb = KitBounds(go); go.transform.position += Vector3.up * (at.y - bb.min.y);   // stand it on the ground whatever the pivot
+            // Railing feet and hanging glass extend below these facades. Seat the masonry on the paving.
+            float toe = name switch { "CPK_MidRiseG" => 1.17f, "CPK_TowerF" => .23f, _ => 0 };
+            var bb = KitBounds(go);
+            go.transform.position += Vector3.up * (at.y - bb.min.y - toe * go.transform.localScale.y);
+            KeepStructure(go);
             return go;
+        }
+
+        // The imported LODs reuse the same facade renderer twice. Fade only the accessories,
+        // leaving walls, frames and foundations continuously visible through the transition.
+        static void KeepStructure(GameObject go)
+        {
+            if (!go.name.StartsWith("CPK_") || !go.TryGetComponent<LODGroup>(out var group)) return;
+            var levels = group.GetLODs();
+            if (levels.Length != 2) return;
+            var shell = new HashSet<Renderer>(levels[1].renderers);
+            var trim = new List<Renderer>();
+            foreach (var part in levels[0].renderers)
+            {
+                if (!part || shell.Contains(part)) continue;
+                string n = part.name;
+                if (n.Contains("Door") || n.Contains("Frame") || n.Contains("Mull") ||
+                    n.Contains("Construction") || n.Contains("Railing") || n.Contains("Beam")) continue;
+                trim.Add(part);
+            }
+            group.SetLODs(trim.Count == 0 ? System.Array.Empty<LOD>() :
+                new[] { new LOD(.22f, trim.ToArray()) });
         }
 
         // landmark blocks: which tower stands where (skipped if the block is taken by something with a story role)
@@ -101,12 +126,14 @@ namespace NightShift
             var host = new GameObject(tower.TrimStart('@')).transform; host.SetParent(parent, false);
             host.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
             string n = "CPK_" + tower.TrimStart('@');
-            var mid = KitPrefab(n + "_Mid"); if (!mid) { Destroy(host.gameObject); return null; }
-            float midH = 0; { var tmp = Instantiate(mid); midH = KitBounds(tmp).size.y; Destroy(tmp); }
-            void Part(string s, float lift) { var src = KitPrefab(n + s); if (!src) return; var g = Instantiate(src, host); g.transform.localPosition = Vector3.up * lift; g.transform.localRotation = Quaternion.identity; }
+            // Repeat between corresponding wall seams. Bounds include aerials, laundry and scaffolding.
+            float midH = tower switch { "@Tower_02" => 11f, "@Tower_03" => 29.5f, "@Tower_08" => 31.9f, _ => 0f };
+            if (midH == 0 || !KitPrefab(n + "_Base") || !KitPrefab(n + "_Low") ||
+                !KitPrefab(n + "_Mid") || !KitPrefab(n + "_Top")) { Destroy(host.gameObject); return null; }
+            void Part(string s, float lift) { var src = KitPrefab(n + s); if (!src) return; var g = Instantiate(src, host); KeepStructure(g); g.transform.localPosition = Vector3.up * lift; g.transform.localRotation = Quaternion.identity; }
             Part("_Base", 0); Part("_Low", 0);
-            for (int k = 0; k < mids; k++) Part("_Mid", k * midH * .985f);
-            Part("_Top", (mids - 1) * midH * .985f);
+            for (int k = 0; k < mids; k++) Part("_Mid", k * midH);
+            Part("_Top", (mids - 1) * midH);
             // one collider round the whole stack (the parts carry none)
             var b = KitBounds(host.gameObject); var bc = host.gameObject.AddComponent<BoxCollider>();
             bc.center = host.InverseTransformPoint(b.center); var ls = Quaternion.Inverse(host.rotation) * b.size; bc.size = new Vector3(Mathf.Abs(ls.x) * .88f, b.size.y, Mathf.Abs(ls.z) * .88f);

@@ -9,7 +9,7 @@ namespace NightShift
     public class Boot : MonoBehaviour
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        static void AutoBoot() { if (FindFirstObjectByType<Boot>() == null) new GameObject("NightShift").AddComponent<Boot>(); }
+        static void AutoBoot() { if (FindAnyObjectByType<Boot>() == null) new GameObject("NightShift").AddComponent<Boot>(); }
 
         System.Collections.IEnumerator Start()
         {

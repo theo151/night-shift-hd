@@ -1,7 +1,12 @@
-# Night Shift • playtest priorities
-18 December 2026 • Baseline v10-round • Theo confirmed the wet-road improvement.
+# Night Shift â€¢ playtest priorities
+18 December 2026 â€¢ Baseline v10-round â€¢ Theo confirmed the wet-road improvement.
 
 Check an item after testing it in play. Record the build, location and remaining issues in HANDOFF.md.
+
+## v12 retest
+- [ ] Approach stacked towers slowly, orbit at facade height and back away. Record any visible gaps or flashing, district, time and graphics preset.
+- [ ] Check gutters, paving, vents and wall vegetation in multiple districts.
+- [ ] Drive onto and off a kerb at an angle. Compare braking, drift entry and sustained slides by ear.
 
 ## 1. Make the street trustworthy
 - [x] v11 stopped district cleanup from claiming shared prefab meshes. Same-name regression passed in the Editor.

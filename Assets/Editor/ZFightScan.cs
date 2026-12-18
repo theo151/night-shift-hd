@@ -27,7 +27,7 @@ namespace NightShift.EditorTools
             const float tol = .006f;   // same-facing surfaces closer than this fight in the depth buffer; further apart they don't
             var names = new List<string>(); var planes = new Dictionary<(int, int, int, int), List<Tri>>();
             int skipped = 0;
-            foreach (var mr in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+            foreach (var mr in Object.FindObjectsByType<MeshRenderer>())
             {
                 if (!mr.enabled || !mr.gameObject.activeInHierarchy) continue;
                 var mf = mr.GetComponent<MeshFilter>(); if (!mf || !mf.sharedMesh) continue;

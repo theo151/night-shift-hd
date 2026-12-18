@@ -1,12 +1,18 @@
 # HANDOFF: state of Night Shift
 
-The next agent starts here. Update this file in the same commit as every round (see AGENTS.md §2).
+The next agent starts here. Update this file in the same commit as every round (see AGENTS.md Â§2).
 
-**Last round:** v11 (18 Dec 2026), tag `v11-round` on `main`.
-**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v11\NightShift.exe` (zero build errors).
-v10 remains in Builds/Playtest because it was running. See docs/ROADMAP.md for the updated playtest checklist.
+**Last round:** v12 (18 Dec 2026), tag `v12-round` on `main`.
+**Latest Windows playtest:** `E:\Night Shift V3 Project\Builds\Playtest-v12\NightShift.exe` (zero build errors).
 
-## Start here for v12
+## Start here for v13
+
+- In Lantern Row, inspected street and tower views in Editor. Corrected structural repeat spacing on towers 02/03/08 and grounded MidRiseG and TowerF. Keep CPK shells visible across trim LOD changes. Check moving views for intermittent flicker and locate Theo's damaged facade before touching normals. Both z-fight scanners use current Unity queries. Scanners run only on request.
+- Removed road and sidewalk tufts, restricted scanned weeds to walls, added steam grates and layered fog. Verified look.txt fog.mfp 310.
+- Editor test from (88,0,127) east at 9 m/s registered four tyre impulses, peak vertical speed 0.94 m/s. Test angled drops and fast crossings. Six generated tyre clips loaded and had distinct RMS. Listen for repeated timbre and transitions in player.
+- Built Windows successfully. Standalone driving, flicker and listening checks remain. Keep v11 priorities below.
+
+## v11 baseline
 
 - Theo confirmed v10's reflections improved. The Git tracking ref origin/main recorded a successful push at ea2b225.
 - In v10, after changing to The Drowned Mile, a paved lot next to a bright vending machine under elevated roads
@@ -73,7 +79,7 @@ This is a side effect of the v9 flicker fix. Read both halves before touching an
   moves (the sparkle while moving, settling after ~1 s). Theo dislikes this. Do NOT simply go back to Approximation
   with the old 6 cm thickness: that brings the blinking back. (Approximation with .3 thickness was also tested: still blinks.)
 - **Next things to try, in this order, each verified with the Flicker lab:**
-  a. Approximation + `ssr.rayMaxIterations` higher + thickness .3–.6 + `screenFadeDistance` .2, AND reduce what the rays
+  a. Approximation + `ssr.rayMaxIterations` higher + thickness .3â€“.6 + `screenFadeDistance` .2, AND reduce what the rays
      hit-or-miss: lower road/glass smoothness slightly at distance or raise `minSmoothness` so only puddles/very wet areas
      use SSR; let the rest use the sky/reflection probes (stable).
   b. Keep Approximation but switch the camera AA from DLAA to TAA with `taaAntiFlicker 1`, `taaBaseBlendFactor .95`
@@ -83,19 +89,19 @@ This is a side effect of the v9 flicker fix. Read both halves before touching an
      low-res render. Try resolution/LOD limits. This is the most likely "beautiful and stable" answer.
   d. If PBR accumulation stays, lower biasFactor noise is NOT the fix; instead cut road normal-map strength (Look.cs
      `_NormalScale` .18, `Reclaim/Atmos.Wet`) and window glass normal/smoothness so there is less per-pixel variance.
-- **How to test (Editor, Play mode):** Night Shift → Diagnostics → **Flicker lab** (`Assets/Editor/FlickerLab.cs`):
+- **How to test (Editor, Play mode):** Night Shift â†’ Diagnostics â†’ **Flicker lab** (`Assets/Editor/FlickerLab.cs`):
   Restore viewpoint (Theo's saved worst spot, stored in EditorPrefs `NS.FlickerView`), then toggle SSR (all volumes),
   SSR algorithm, SSR depth thickness (cycles .06/.15/.3/.6), anti-aliasing off (no jitter), DLAA, bloom, lens flare,
-  contact shadows, film grain, SSAO, SSGI, volumetric fog, rain, puddles, city lights, grade pass, road (normals off →
-  matte → restore). Pause the game (Esc) and capture the same region repeatedly: a still scene must give identical frames.
+  contact shadows, film grain, SSAO, SSGI, volumetric fog, rain, puddles, city lights, grade pass, road (normals off â†’
+  matte â†’ restore). Pause the game (Esc) and capture the same region repeatedly: a still scene must give identical frames.
   Lab toggles are runtime-only and reset on the next Play (except the road cycle, which edits `Resources/Mats/City/Asphalt.mat`;
   Look re-applies road values on start, but cycle it back to "restore" before stopping).
 
 ## Done in v9 (included in v10)
 - Flicker hunt (above). Also: pooled car headlights no longer jump between cars (Traffic.cs, hysteresis + fades);
   patrol drone strobes are a soft pulse (Drones.cs; police chase strobes unchanged); every point/spot light gets a
-  physical emitter size (Look.ShapeLights); puddles .84–.9 smoothness (Reclaim/Street.cs, Skyline.cs pools);
-  `maxLightsPerClusterCell` 24 → 64 in `Assets/Settings/NightShiftHDRP.asset` (that setting is the ray-tracing light
+  physical emitter size (Look.ShapeLights); puddles .84â€“.9 smoothness (Reclaim/Street.cs, Skyline.cs pools);
+  `maxLightsPerClusterCell` 24 â†’ 64 in `Assets/Settings/NightShiftHDRP.asset` (that setting is the ray-tracing light
   cluster; harmless, can be reverted).
 - Rain audio uses Theo's `Resources/StreetAudio/RainLoop.wav`: two layers (open + low-passed), louder outdoors, rises
   smoothly toward doorways (`Render/Rain.Openness`, `Core/Sfx.cs`); in the cab with the canopy shut it is softer, but less
@@ -131,7 +137,7 @@ This is a side effect of the v9 flicker fix. Read both halves before touching an
 - Every round: playtest build + git commit + tag + update this file.
 
 ## Done in v8
-- **Window size:** the game starts at 1920x1080 borderless. Settings → Resolution / Display (`Core/VideoMode.cs`). The old
+- **Window size:** the game starts at 1920x1080 borderless. Settings â†’ Resolution / Display (`Core/VideoMode.cs`). The old
   native-resolution start broke streaming through Parsec.
 - **Anti-aliasing:** DLAA on NVIDIA (DLSS at 100%, `Look.SetQuality`) against flicker on thin and distant detail. The depot
   ceiling-light wires went from 12 mm to 22 mm.

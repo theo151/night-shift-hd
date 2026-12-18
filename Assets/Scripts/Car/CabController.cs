@@ -23,6 +23,7 @@ namespace NightShift
         bool wasDrifting, landing; float driftLatch, slideBlend;
         ParticleSystem spray;
         float sprayClock, curbSound;
+        readonly float[] curbCooldown = new float[4];
         Collider pavement;
         Collider[] chassis;
         public float SlipAngle { get; private set; }
@@ -235,15 +236,24 @@ namespace NightShift
             slideBlend = Mathf.MoveTowards(slideBlend, sliding ? 1 : 0, dt * (sliding ? 10 : 4));
             ArcadeGrip(dt, vf, sliding);
             curbSound = Mathf.Max(0, curbSound - dt);
-            if (curbSound == 0 && speed > 3)
+            // One impulse per tyre crossing, proportional to speed across the kerb, not along it.
+            for (int i = 0; i < veh.wheels.Length; i++)
             {
-                foreach (var wheel in veh.wheels)
-                {
-                    if (!wheel.grounded || wheel.normal.y >= .995f || wheel.contact.y <= .015f || wheel.contact.y >= City.Kerb + .01f) continue;
-                    Sfx.Play("kerb", Mathf.Lerp(.32f, .73f, Mathf.InverseLerp(4, 19, speed)));
-                    curbSound = .26f;
-                    break;
-                }
+                curbCooldown[i] = Mathf.Max(0, curbCooldown[i] - dt);
+                var wheel = veh.wheels[i];
+                if (!wheel.grounded || !wheel.pavement || wheel.normal.y >= .995f || curbCooldown[i] > 0) continue;
+                var outwards = Vector3.ProjectOnPlane(wheel.normal, Vector3.up).normalized;
+                float approach = -Vector3.Dot(rb.GetPointVelocity(wheel.contact), outwards);
+                float hit = Mathf.InverseLerp(.7f, 10f, Mathf.Abs(approach));
+                if (hit <= 0) continue;
+                curbCooldown[i] = .18f;
+                float kick = (approach > 0 ? 1 : -.48f) * hit;
+                rb.AddForceAtPosition(Vector3.up * (rb.mass * .105f * kick), wheel.contact, ForceMode.Impulse);
+                if (curbSound > 0) continue;
+                Sfx.Play("kerb", .32f + .45f * hit, wheel.front ? 1.06f : .91f);
+                Controls.Rumble(.14f * hit, .35f * hit, .08f);
+                CamShake.Kick(.055f * hit);
+                curbSound = .075f;
             }
             SlipAngle = Vector3.SignedAngle(transform.forward, Vector3.ProjectOnPlane(rb.linearVelocity, transform.up), transform.up);
             if (veh.Grounded >= 2 && vf > 5 && !frozen)

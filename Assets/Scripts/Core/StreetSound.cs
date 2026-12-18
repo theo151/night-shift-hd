@@ -6,10 +6,15 @@ namespace NightShift
     public partial class Sfx
     {
         const float Tau = 2 * Mathf.PI;
+        // Three brake voices and three lateral skid voices. Overlap tails on a quick re-entry.
+        readonly AudioSource[] skids = new AudioSource[6];
+        readonly int[] lastSkid = { -1, -1 };
+        int currentSkid;
+        float skidAge;
         bool squealing;
         float squealPitch = 1;
         readonly System.Random tyreVoice = new System.Random();
-        AudioSource wetTyres, slip, wind, motorLoad, boostAir, growl, turbine, squeal;
+        AudioSource wetTyres, slip, wind, motorLoad, boostAir, growl, turbine;
         readonly AudioSource[] worldPool = new AudioSource[12];
         readonly AudioSource[] passBys = new AudioSource[5];
         readonly TrafficCar[] trackedTraffic = new TrafficCar[5];
@@ -59,17 +64,25 @@ namespace NightShift
             clips["turbine"] = Make("Lift turbine", 2f, t =>
                 (.21f * Osc(t, 53) + .13f * Osc(t, 106) + .055f * Osc(t, 159)) * (.92f + .08f * Osc(t, 3))
                 + .035f * Osc(t, 424) + .018f * Osc(t, 636) + .21f * Band(.23f, .032f));
-            // tyre squeal: white noise through two tight resonators (about 1.15 and 2.3 kHz) with a slow wobble
+            // Each tyre has independent resonances, stick-slip pulses and broadband wet friction.
+            float[] tones = { 780, 1080, 1390, 550, 850, 1160 };
+            for (int i = 0; i < tones.Length; i++)
             {
-                float y1 = 0, y2 = 0, z1 = 0, z2 = 0;
-                clips["squeal"] = Make("Tyre squeal", 4f, t =>
+                float y1 = 0, y2 = 0, z1 = 0, z2 = 0, hiss = 0;
+                float tone = tones[i], ratio = 1.43f + .14f * i;
+                float radius = i < 3 ? .996f : .991f;
+                float pulse = 7 + 2.7f * i, flutter = 2.3f + .7f * i;
+                clips["skid" + i] = Make("Wet tyre " + i, 3.6f, t =>
                 {
                     float w = White();
-                    float f1 = 1150 + 60 * Osc(t, 3), f2 = 2310 + 90 * Osc(t, 5);
-                    float r = .9965f, a1 = 2 * r * Mathf.Cos(Tau * f1 / SR), b1 = 2 * r * Mathf.Cos(Tau * f2 / SR), r2 = r * r;
-                    float y = w + a1 * y1 - r2 * y2; y2 = y1; y1 = y;
-                    float z = w + b1 * z1 - r2 * z2; z2 = z1; z1 = z;
-                    return Mathf.Clamp((y * .011f + z * .006f) * (.8f + .2f * Osc(t, 11)), -1, 1);
+                    hiss += .16f * (w - hiss);
+                    float drift = .07f * Osc(t, flutter) + .035f * Osc(t, .91f) + .013f * Osc(t, pulse);
+                    float f = tone * (1 + drift);
+                    float y = w + 2 * radius * Mathf.Cos(Tau * f / SR) * y1 - radius * radius * y2;
+                    float z = w + 1.98f * Mathf.Cos(Tau * (tone * ratio - 70 * drift) / SR) * z1 - .9801f * z2;
+                    y2 = y1; y1 = y; z2 = z1; z1 = z;
+                    float rasp = (.76f + .24f * Osc(t, pulse + Osc(t, .6f))) * (.84f + .16f * Osc(t, flutter));
+                    return Mathf.Clamp((y * tone * .000008f + z * .006f) * rasp + hiss * (i < 3 ? .15f : .42f), -.95f, .95f);
                 }, true);
             }
             // the cab's canopy: latch, a pneumatic sigh as it rises; and the heavy, sealed thunk as it shuts
@@ -171,7 +184,8 @@ namespace NightShift
             wind = Loop(clips["wind"], 0);
             motorLoad = Loop(clips["motorLoad"], 0);
             boostAir = Loop(clips["boostAir"], 0);
-            growl = Loop(clips["growl"], 0); turbine = Loop(clips["turbine"], 0); squeal = Loop(clips["squeal"], 0);
+            growl = Loop(clips["growl"], 0); turbine = Loop(clips["turbine"], 0);
+            for (int i = 0; i < skids.Length; i++) skids[i] = Loop(clips["skid" + i], 0);
         }
 
         static void SetLayer(AudioSource source, float gain, float pitch, float dt, float rate = 9)
@@ -215,14 +229,26 @@ namespace NightShift
             SetLayer(motorLoad, volume * ground * (.03f + .12f * load + .06f * flow), .86f + 1.19f * rotation, dt, 6);
             SetLayer(wetTyres, volume * ground * roadContact * .22f * flow, .79f + .45f * flow, dt, 6);
             SetLayer(slip, volume * ground * roadContact * .25f * slipPressure * Mathf.InverseLerp(7, 24, speed), .94f + .24f * flow, dt, 8);
-            // Hold one tyre voice through small grip changes during a slide.
+            int family = cab && (cab.drifting || slipAngle > 16) ? 1 : 0;
+            skidAge += dt;
             if (squealK < .035f) squealing = false;
-            if (!squealing && squealK > .12f)
+            if (squealK > .12f && (!squealing || (currentSkid / 3 != family && skidAge > .35f)))
             {
+                int candidate = tyreVoice.Next(3);
+                if (candidate == lastSkid[family]) candidate = (candidate + 1 + tyreVoice.Next(2)) % 3;
+                lastSkid[family] = candidate;
+                currentSkid = family * 3 + candidate;
                 squealing = true;
-                squealPitch = .88f + .22f * (float)tyreVoice.NextDouble();
+                skidAge = 0;
+                squealPitch = .90f + .18f * (float)tyreVoice.NextDouble();
             }
-            SetLayer(squeal, volume * ground * .55f * squealK, squealPitch * (.9f + .18f * squealK + .09f * flow), dt, squealing ? 14 : 6);
+            float bend = .82f + .20f * squealK + .14f * flow + .08f * Mathf.Exp(-skidAge * 9);
+            for (int i = 0; i < skids.Length; i++)
+            {
+                bool active = squealing && i == currentSkid;
+                SetLayer(skids[i], active ? volume * ground * .54f * squealK : 0,
+                    active ? squealPitch * bend : skids[i].pitch, dt, active ? 19 : 11);
+            }
             SetLayer(thrust, volume * air * (.30f + .28f * field), .83f + .51f * field, dt, 4);
             SetLayer(turbine, volume * air * (.22f + .34f * field), .82f + .52f * field, dt, 3);
             SetLayer(wind, volume * (.18f * flow * flow + air * (.08f + .14f * field)), .82f + .40f * flow, dt, 4);

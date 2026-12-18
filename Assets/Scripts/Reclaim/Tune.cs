@@ -66,7 +66,7 @@ namespace Reclaim
         // what is in the ray-tracing scene, and optional switches to take whole groups out of it
         void RtDiag()
         {
-            var rs = Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var rs = Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude);
             int stat = 0, dyn = 0, off = 0, skin = 0, part = 0, verts = 0, cut = 0;
             var byRoot = new Dictionary<string, int>();
             foreach (var r in rs)
@@ -81,7 +81,7 @@ namespace Reclaim
                 if (Has("rt.maxverts") && r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var mf2) && mf2.sharedMesh != null && mf2.sharedMesh.vertexCount > F("rt.maxverts", 1e9f)) { r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off; if (cut++ < 12) Debug.Log($"[Reclaim]   RT cut {r.name} ({mf2.sharedMesh.vertexCount / 1000}k verts)"); }
                 if (Get("rt.skinoff") == "1" && (r is SkinnedMeshRenderer || r is ParticleSystemRenderer)) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
             }
-            var ls = Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+            var ls = Object.FindObjectsByType<Light>();
             int sh = 0, vol = 0; foreach (var l in ls) { if (l.shadows != LightShadows.None) sh++; if (l.TryGetComponent<HDAdditionalLightData>(out var hd) && hd.affectsVolumetric) vol++; }
             Debug.Log($"[Reclaim] lights: {ls.Length}, shadowed {sh}, volumetric {vol}");
             Debug.Log($"[Reclaim] RT scene: {rs.Length} renderers, static {stat}, dynamic {dyn}, off {off}, skinned {skin}, particles {part}, {verts / 1000}k verts, lights {ls.Length}, cut by vertex cap {cut}");

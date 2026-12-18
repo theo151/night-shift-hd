@@ -6,9 +6,7 @@ using NightShift;
 namespace Reclaim
 {
     /// <summary>
-    /// The street, reclaimed: grass bursting from gutters, kerb joints, cracks and the centre seam; shrubs on the
-    /// pavements; leaf litter; mirror-black puddles; rubble piles and broken slabs; striped concrete barriers;
-    /// abandoned cars left in the kerb lane, dead, dusty and grown over; and more steam from the manholes.
+    /// Wet paving, wrecks and steam vents. Scanned vegetation is confined to building edges by Scatter.
     /// Driving lanes stay clear of anything solid.
     /// </summary>
     public static class Street
@@ -29,7 +27,7 @@ namespace Reclaim
                 puddle.SetFloat("_SmoothnessRemapMin", .84f); puddle.SetFloat("_SmoothnessRemapMax", .9f); puddle.SetFloat("_Smoothness", .9f);
                 puddle.SetFloat("_NormalScale", .04f); puddle.SetFloat("_MetallicRemapMax", 0f); puddle.SetFloat("_Metallic", 0f);
             }
-            var weeds = new MeshBuilder(); var solid = new MeshBuilder(); var wet = new MeshBuilder();
+            var solid = new MeshBuilder(); var wet = new MeshBuilder();
             var blocked = new HashSet<Vector2Int>();
             for (int line = 0; line < 2; line++)
             {
@@ -40,60 +38,22 @@ namespace Reclaim
                     {
                         var a = alongZ ? new Vector3(i * P, 0, j * P) : new Vector3(j * P, 0, i * P);
                         var dir = alongZ ? Vector3.forward : Vector3.right; var side = new Vector3(dir.z, 0, -dir.x);
-                        Segment(c, r, a, dir, side, weeds, solid, wet, root, i, j);
+                        Segment(c, r, a, dir, side, solid, wet, root, i, j);
                     }
-                    // junction cracks
-                    K.Flush(weeds, "Weeds", root, false, 120000); K.Flush(solid, "Rubble", root, false, 120000); K.Flush(wet, "Puddles", root, false, 60000);
+                    K.Flush(solid, "Rubble", root, false, 120000); K.Flush(wet, "Puddles", root, false, 60000);
                 }
                 yield return null;
             }
             // wrecks in the kerb lane
             Wrecks(c, root, r);
-            K.Flush(weeds, "Weeds", root, false); K.Flush(solid, "Rubble", root, false); K.Flush(wet, "Puddles", root, false);
+            K.Flush(solid, "Rubble", root, false); K.Flush(wet, "Puddles", root, false);
         }
 
-        static void Segment(City c, Rng r, Vector3 a, Vector3 dir, Vector3 side, MeshBuilder weeds, MeshBuilder solid, MeshBuilder wet, Transform root, int i, int j)
+        static void Segment(City c, Rng r, Vector3 a, Vector3 dir, Vector3 side, MeshBuilder solid, MeshBuilder wet, Transform root, int i, int j)
         {
             Vector3 W(float s, float o, float h = 0) => a + dir * s + side * o + Vector3.up * h;
             float s0 = Road + .5f, s1 = P - Road - .5f;
             float seed = (a.x * .37f + a.z * .91f) * .01f;
-            // grass lines: gutters, kerb joints, building bases, centre seam
-            foreach (var (o, h, dens, size) in new[] {
-                (-(Road - .3f), 0f, 1f, 1f), (Road - .3f, 0f, 1f, 1f),
-                (-(Road + .1f), Kerb, .55f, .8f), (Road + .1f, Kerb, .55f, .8f),
-                (-(Road + Walk - .35f), Kerb, .8f, 1.1f), (Road + Walk - .35f, Kerb, .8f, 1.1f),
-                (0f, 0f, .4f, .8f) })
-            {
-                for (float s = s0; s < s1; s += r.Range(.35f, 1.1f))
-                {
-                    float wild = Mathf.PerlinNoise((a.x + dir.x * s) * .045f + o, (a.z + dir.z * s) * .045f + seed);
-                    if (wild < .42f || !r.Chance(dens * (wild - .3f) * 1.6f)) continue;
-                    K.Tuft(weeds, leaves, W(s, o + r.Range(-.25f, .25f), h), r.Range(.25f, .75f) * size * (.5f + wild), r);
-                }
-            }
-            // cracks across the asphalt with grass along them
-            int cracks = r.Range(0, 4);
-            for (int k = 0; k < cracks; k++)
-            {
-                float s = r.Range(s0, s1), o = r.Range(-Road + 1, Road - 1); float ang = r.Range(-1f, 1f);
-                int len = r.Range(4, 14);
-                for (int q = 0; q < len; q++) { s += Mathf.Cos(ang) * .45f; o += Mathf.Sin(ang) * .45f; ang += r.Range(-.4f, .4f); if (Mathf.Abs(o) > Road - .3f || s > s1) break; if (r.Chance(.7f)) K.Tuft(weeds, leaves, W(s, o), r.Range(.18f, .45f), r); }
-            }
-            // shrubs on the pavement
-            for (int k = 0; k < 2; k++)
-            {
-                if (!r.Chance(.55f)) continue;
-                float o = (k == 0 ? -1 : 1) * (Road + Walk - r.Range(.6f, 1.2f)); float s = r.Range(s0 + 4, s1 - 4); float sz = r.Range(1f, 2.2f);
-                K.Bush(weeds, leaves, W(s, o, Kerb + sz * .38f), sz, r, 11);
-                for (int q = 0; q < 6; q++) K.Tuft(weeds, leaves, W(s + r.Range(-1.4f, 1.4f), o + r.Range(-.6f, .6f), Kerb), r.Range(.3f, .7f), r);
-            }
-            // leaf litter by the gutters
-            for (int k = 0; k < 14; k++)
-            {
-                float o = (r.Chance(.5f) ? -1 : 1) * r.Range(Road - 1.6f, Road - .2f);
-                var p = W(r.Range(s0, s1), o, .012f + k * .0004f);
-                K.Leaf(weeds, leaves, p, Vector3.up, r.Range(.25f, .55f), r.Chance(.6f) ? 2 : 0, r);
-            }
             // puddles in the ruts
             int pools = r.Range(1, 6);
             for (int k = 0; k < pools; k++)
@@ -117,7 +77,7 @@ namespace Reclaim
                 float o = sgn * (walk ? Road + r.Range(.8f, Walk - .6f) : Road - r.Range(.4f, 1.1f));
                 var ctr = W(r.Range(s0 + 3, s1 - 3), o, walk ? Kerb : 0);
                 if (City.I && City.I.InDepotDrive(ctr, 2.5f)) continue;
-                Rubble(solid, weeds, ctr, r.Range(.8f, 2f), r);
+                Rubble(solid, ctr, r.Range(.8f, 2f), r);
             }
             // a run of striped barriers on the pavement edge
             if (r.Chance(.22f))
@@ -130,11 +90,29 @@ namespace Reclaim
                     Barrier(solid, root, p, Quaternion.LookRotation(dir) * Quaternion.Euler(0, r.Range(-6f, 6f), 0), r);
                 }
             }
+            // Recessed district-heating grilles. Reuse the pooled vapour and street lights.
+            if (r.Chance(.28f))
+            {
+                float edge = r.Chance(.5f) ? 1 : -1;
+                var vent = W(r.Range(s0 + 6, s1 - 6), edge * (Road + .85f), Kerb);
+                if (!c.InDepotDrive(vent, 3))
+                {
+                    var rot = Quaternion.LookRotation(dir);
+                    K.OBox(solid, dark, vent, rot, new Vector3(.58f, .045f, 1.38f));
+                    for (int bar = -6; bar <= 6; bar++)
+                        K.OBox(solid, metal, vent + dir * (bar * .10f) + Vector3.up * .035f, rot, new Vector3(.54f, .026f, .046f));
+                    var amber = K.M("Lamp");
+                    for (int end = -1; end <= 1; end += 2)
+                        K.OBox(solid, amber, vent + dir * (end * .55f) + Vector3.up * .029f, rot, new Vector3(.36f, .022f, .032f));
+                    c.SpillLight(vent + Vector3.up * .38f, new Color(1f, .38f, .13f), 3.8f, 105);
+                    Steam.Vent(vent + Vector3.up * .06f, root, Vector3.up - side * edge * .19f, 1.08f);
+                }
+            }
             // steam from a manhole
             if (r.Chance(.12f)) Steam.Spawn(W(r.Range(s0 + 6, s1 - 6), r.Range(-1.5f, 1.5f), .05f), root);
         }
 
-        static void Rubble(MeshBuilder mb, MeshBuilder weeds, Vector3 c, float size, Rng r)
+        static void Rubble(MeshBuilder mb, Vector3 c, float size, Rng r)
         {
             int n = Mathf.RoundToInt(size * 14);
             var mats = new[] { con, con, con, dark, kerb, brick, metal, wood };
@@ -145,7 +123,6 @@ namespace Reclaim
                 K.OBox(mb, mats[r.Range(0, mats.Length)], c + o + Vector3.up * Mathf.Max(s.y * .4f, hgt * r.Range(.2f, 1f)), Quaternion.Euler(r.Range(-35f, 35f), r.Range(0f, 360f), r.Range(-35f, 35f)), s);
             }
             if (r.Chance(.5f)) { var dir = Quaternion.Euler(0, r.Range(0f, 360f), 0) * Vector3.forward; mb.Tube(metal, new[] { c, c + dir * r.Range(.6f, 1.6f) + Vector3.up * r.Range(.3f, 1f) }, .02f, 4); }
-            for (int k = 0; k < 5; k++) K.Tuft(weeds, leaves, c + new Vector3(r.Range(-1f, 1f), 0, r.Range(-1f, 1f)) * size * .7f, r.Range(.3f, .6f), r);
         }
 
         static void Barrier(MeshBuilder mb, Transform root, Vector3 p, Quaternion q, Rng r)
@@ -202,8 +179,6 @@ namespace Reclaim
                 {
                     var col = new GameObject("Wreck"); col.layer = 10; col.transform.SetParent(root, false);
                     var bc = col.AddComponent<BoxCollider>(); bc.center = b.center; bc.size = b.size * .92f;
-                    // weeds around the wheels, leaves on the roof, a vine over the bonnet
-                    for (int k = 0; k < 14; k++) K.Tuft(weeds, leaves, new Vector3(b.center.x + r.Range(-b.extents.x - .3f, b.extents.x + .3f), 0, b.center.z + r.Range(-b.extents.z - .3f, b.extents.z + .3f)), r.Range(.3f, .8f), r);
                     for (int k = 0; k < 10; k++) K.Leaf(weeds, leaves, new Vector3(b.center.x + r.Range(-b.extents.x, b.extents.x) * .6f, b.max.y + .01f, b.center.z + r.Range(-b.extents.z, b.extents.z) * .6f), Vector3.up, r.Range(.2f, .4f), 2, r);
                 }
             }
